@@ -59,6 +59,12 @@ export default {
         <div
             :style="'width: ' + navWidth + 'px;'"
             class="cheat-navigation fill-height pa-2 overflow-y-auto hide-scrollbar">
+            <div v-if="showCloseButton" class="d-flex justify-end">
+                <v-btn icon size="32" variant="text" aria-label="Close cheat overlay" title="Close cheat overlay"
+                    @pointerdown.stop @mousedown.stop @touchstart.stop @click.stop.prevent="$emit('close')">
+                    <v-icon size="20">mdi-close</v-icon>
+                </v-btn>
+            </div>
             <v-treeview
                 v-model:activated="navTreeModel"
                 transition
@@ -88,9 +94,10 @@ export default {
 </v-card>
     `,
 
-    emits: ['update:currentComponentName'],
+    emits: ['update:currentComponentName', 'close'],
 
     props: {
+        showCloseButton: Boolean,
         currentComponentName: {
             type: String,
         },

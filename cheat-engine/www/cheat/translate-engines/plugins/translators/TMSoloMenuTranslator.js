@@ -1,5 +1,11 @@
+import { collectEventScriptDisplaySources } from '../EventScriptDisplaySources.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import {
+    parseJsonSafely,
+    readOriginalPluginJson,
+    readOriginalPluginEventLists,
+} from './TranslatorHelpers.js';
+import { readOriginalUiPlugins } from './MyGameTextCatalog.js';
 import { parse } from '../../../libs/acorn.js';
 
 /**
@@ -15,6 +21,8 @@ import { parse } from '../../../libs/acorn.js';
  *   so only TMSoloMenu-specific labels are translated without broad Window_Base hooks.
  * - RJ316098 profiles use free-text variable references. Catalog literal event
  *   assignments for those variables and translate their values only at drawing.
+ * - v0.1.3b (MV, RJ276433): actor profiles, including event setProfile scripts,
+ *   supply Guidance. Scan original text and translate only the window draw argument.
  */
 
 const PLUGIN_NAME = 'TMSoloMenu';
@@ -141,26 +149,21 @@ export class TMSoloMenuTranslator extends BasePluginTranslator {
 
     buildScanEntries() {
         const entries = [];
-
-        const pluginEntry = this.findPluginEntry(this.getPluginName());
-        if (pluginEntry?.parameters) {
-            this.appendEntriesFromParameters(
-                entries,
-                pluginEntry.parameters,
-                'pluginEntryParameters'
-            );
-        }
-
-        const runtimeParameters = window.PluginManager?.parameters?.(this.getPluginName());
-        if (runtimeParameters) {
-            this.appendEntriesFromParameters(
-                entries,
-                runtimeParameters,
-                'runtimePluginManagerParameters'
-            );
-        }
-
+        for (const parameters of this._sourceParameters || [])
+            this.appendEntriesFromParameters(entries, parameters, 'originalPluginParameters');
         return entries;
+    }
+
+    collectProfileAssignments(list, output) {
+        for (const text of collectEventScriptDisplaySources(list).profiles)
+            this.appendEntry(output, text, { scope: 'originalProfileScript' });
+    }
+
+    async collectProfileTexts(output) {
+        for (const actor of await readOriginalPluginJson('Actors'))
+            this.appendEntry(output, actor?.profile, { scope: 'originalActorProfile' });
+        for (const list of await readOriginalPluginEventLists())
+            this.collectProfileAssignments(list, output);
     }
 
     getDisplayVariableIds() {
@@ -252,10 +255,13 @@ export class TMSoloMenuTranslator extends BasePluginTranslator {
             return this._scanPromise;
         }
 
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then(async (entries) => {
+        this._scanPromise = readOriginalUiPlugins([this.getPluginName()])
+            .then(async (plugins) => {
+                this._sourceParameters = plugins.map((plugin) => plugin.parameters);
+                const entries = this.buildScanEntries();
                 await this.collectDisplayVariableTexts(entries);
                 await this.collectSourceDrawingTexts(entries);
+                await this.collectProfileTexts(entries);
                 this._scanEntries = Array.isArray(entries) ? entries : [];
                 this._scanPrepared = true;
                 this._knownTexts = null;
@@ -263,6 +269,7 @@ export class TMSoloMenuTranslator extends BasePluginTranslator {
             })
             .catch((error) => {
                 console.warn('[TMSoloMenuTranslator] Scan failed', error);
+                throw error;
             })
             .finally(() => {
                 this._scanPromise = null;
@@ -455,14 +462,20 @@ export class TMSoloMenuTranslator extends BasePluginTranslator {
         const resolveRuntimeTranslation = this.resolveRuntimeTranslation.bind(this);
         const resolveExpRuntimeText = this.resolveExpRuntimeText.bind(this);
 
-        const originalDrawText = statusWindow.drawText;
-        statusWindow.drawText = function (text, ...args) {
-            return originalDrawText.call(
-                this,
-                resolveKnownRuntimeText(text, getRuntime()),
-                ...args
-            );
-        };
+        for (const method of ['drawText', 'drawTextEx']) {
+            const original = statusWindow[method];
+            if (typeof original !== 'function') continue;
+            statusWindow[method] = function (text, ...args) {
+                if (this.__tmSoloTranslatedRender) return original.call(this, text, ...args);
+                const translated = resolveKnownRuntimeText(text, getRuntime());
+                this.__tmSoloTranslatedRender = true;
+                try {
+                    return original.call(this, translated, ...args);
+                } finally {
+                    this.__tmSoloTranslatedRender = false;
+                }
+            };
+        }
 
         const originalDrawSoloParameter = statusWindow.drawSoloParameter;
         statusWindow.drawSoloParameter = function (actor, code, parameter) {

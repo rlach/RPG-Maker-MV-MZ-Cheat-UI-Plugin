@@ -131,12 +131,11 @@ export class BasePluginTranslator extends BasePhase {
             return null;
         }
 
-        return (
-            window.$plugins.find((plugin) => {
-                const name = normalizeText(plugin?.name?.split('/').pop()?.trim()).toLowerCase();
-                return !!name && name === needle;
-            }) || null
+        const matches = window.$plugins.filter(
+            (plugin) =>
+                normalizeText(plugin?.name?.split('/').pop()?.trim()).toLowerCase() === needle
         );
+        return matches.find((plugin) => plugin.status === true) || matches[0] || null;
     }
 
     enablePluginTranslation() {
@@ -455,6 +454,7 @@ export class BasePluginTranslator extends BasePhase {
      * @param {boolean} [options.requireRuntimeTranslationActive=false] - Require runtime translation active state
      * @param {*} [options.missValue] - Value returned on cache miss/runtime unavailable (defaults to source text)
      * @param {boolean} [options.harvestMissing=true] - Whether to track cache key usage for missing translations
+     * @param {boolean} [options.trackUsage=true] - Disable seen/harvest tracking for background hydration
      * @returns {*} Resolved translated text or fallback
      */
     resolveRuntimeTranslation(
@@ -482,9 +482,10 @@ export class BasePluginTranslator extends BasePhase {
             }
 
             const cacheKey = runtime.getCacheKey(text, currentCacheType);
-            runtime.trackCacheKeyUsage(cacheKey, {
-                harvestMissing: options.harvestMissing ?? true,
-            });
+            if (options.trackUsage !== false)
+                runtime.trackCacheKeyUsage(cacheKey, {
+                    harvestMissing: options.harvestMissing ?? true,
+                });
 
             if (!runtime.hasUsableCacheValue(cacheKey)) {
                 continue;

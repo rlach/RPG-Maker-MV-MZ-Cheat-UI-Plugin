@@ -1,3 +1,4 @@
+import { getCatalogDrawingContext, withCatalogDrawing } from './CatalogDrawingContext.js';
 import { SourceTextCatalogTranslator } from './SourceTextCatalogTranslator.js';
 import {
     extractJavaScriptTextCatalog,
@@ -26,9 +27,13 @@ export class VisuMenuCatalogTranslator extends SourceTextCatalogTranslator {
                 for (const entry of extractJavaScriptTextCatalog(value).entries)
                     this.entries.set(entry.text, entry);
             } else if (this.isDisplayField(field, path)) {
-                this.entries.set(value, { text: value });
-                if (value.includes('\n'))
-                    for (const text of value.split('\n'))
+                const visible =
+                    this.normalizeLabelPrefixes && field.endsWith(':str')
+                        ? value.replace(/^(?:\\[CI]\[\d+\])+/gi, '')
+                        : value;
+                this.entries.set(visible, { text: visible });
+                if (visible.includes('\n'))
+                    for (const text of visible.split('\n'))
                         if (this.isUsableText(text)) this.entries.set(text, { text });
             }
         });
@@ -48,6 +53,7 @@ export class VisuMenuCatalogTranslator extends SourceTextCatalogTranslator {
             typeof prototype?.drawTextEx !== 'function'
         )
             return false;
+        getCatalogDrawingContext().catalogs.add(this);
         const translator = this;
         for (const name of ['drawText', 'drawTextEx', 'textWidth', 'textSizeEx']) {
             if (typeof prototype[name] !== 'function') continue;
@@ -55,15 +61,19 @@ export class VisuMenuCatalogTranslator extends SourceTextCatalogTranslator {
             prototype[name] = function (text, ...args) {
                 if (translator.drawing || !translator.isTargetWindow(this))
                     return original.call(this, text, ...args);
-                const translated = translator.resolveText(text, translator.getRuntime());
-                translator.drawing++;
-                try {
-                    return original.call(this, translated, ...args);
-                } finally {
-                    translator.drawing--;
-                }
+                return withCatalogDrawing(translator, text, (translated) => {
+                    translator.drawing++;
+                    try {
+                        return original.call(this, translated, ...args);
+                    } finally {
+                        translator.drawing--;
+                    }
+                });
             };
         }
+        // Some Visu versions draw assist labels directly on bitmaps.
+        if (window.Bitmap?.prototype.drawText)
+            this.hookDrawing(window.Bitmap.prototype, 'drawText');
         this.precomputeCounts().catch((error) =>
             console.error(`[${this.getPluginName()}] Menu catalog scan failed`, error)
         );

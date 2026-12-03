@@ -1,10 +1,20 @@
+import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 import { mergeKnowledgeEntries } from '../../../js/KnowledgeBaseRuntime.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { parseJsonSafely, readOriginalPluginParameters } from './TranslatorHelpers.js';
 import { TAG_BRACKET, TAG_STYLE, TAG_TYPE } from '../../ai-engine/constants.js';
 
 const RUNTIME_HOOK_GUARD = '__CHEAT_SCENE_GLOSSARY_TRANSLATOR_HOOKED__';
 const NOTE_CACHE_TYPE = 'item_note';
+
+/** SceneGlossary v3.8.1 (MZ), plus legacy MV parameters, with PluginCommonBase: use authored escape tags as UI keys.
+ * PluginCommonBase may expose the same color code as a backslash or ESC character.
+ */
+export function normalizeGlossaryUiText(text) {
+    return typeof text === 'string'
+        ? text.replaceAll('\x1b', '\\').replace(/\\\\(?=[A-Za-z]+\[)/g, '\\')
+        : text;
+}
 
 const GLOSSARY_TEXT_FIELDS = [
     'CommandName',
@@ -582,7 +592,7 @@ function extractDescriptionFromNoteText(noteText, pageIndex) {
 }
 
 function appendEntryFromGlossaryInfoField(glossaryInfo, field, scope, glossaryIndex, output) {
-    const text = typeof glossaryInfo[field] === 'string' ? glossaryInfo[field] : '';
+    const text = normalizeGlossaryUiText(glossaryInfo[field]);
     if (!(typeof text === 'string' && text.trim() !== '')) {
         return;
     }
@@ -625,6 +635,8 @@ function appendEntriesFromParameters(parameters, scope, output) {
     for (const field of ['HelpText', 'HelpText2', 'ヘルプテキスト', 'ヘルプテキスト2']) {
         pushScanEntry(output, parameters[field], { scope, field }, 'plugin_scene_glossary');
     }
+    for (const field of GLOSSARY_TEXT_FIELDS)
+        appendEntryFromGlossaryInfoField(parameters, field, scope, -1, output);
     const glossaryInfoList = parseStructArray(parameters.GlossaryInfo);
     appendEntriesFromGlossaryInfo(glossaryInfoList, scope, output);
 
@@ -644,9 +656,16 @@ function appendEntriesFromParameters(parameters, scope, output) {
 }
 
 function resolveRuntimeTranslation(translator, text, cacheTypes) {
-    return translator.resolveRuntimeTranslation(text, translator.getRuntime(), cacheTypes, {
-        requireRuntimeTranslationActive: true,
-    });
+    const runtime = translator.getRuntime();
+    if (!translator.isRuntimeTranslationActive(runtime)) return text;
+    return translator.resolveRuntimeTranslation(
+        normalizeGlossaryUiText(text),
+        runtime,
+        cacheTypes,
+        {
+            requireRuntimeTranslationActive: true,
+        }
+    );
 }
 
 function installGlossaryDescriptionHooks(translator, glossaryWindowPrototype) {
@@ -953,6 +972,7 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
     constructor() {
         super();
         this._scanPrepared = false;
+        this.displayTexts = new PluginDisplayVariables(this);
         this._scanEntries = [];
         this._scanPromise = null;
         this._customTagSymbols = new Set();
@@ -983,12 +1003,28 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
             const original = scene.updateHelp;
             const translator = this;
             scene.updateHelp = function (text) {
-                return original.call(
-                    this,
-                    resolveRuntimeTranslation(translator, text, ['plugin_scene_glossary'])
+                return translator.displayTexts.withDisplay(() =>
+                    original.call(
+                        this,
+                        resolveRuntimeTranslation(translator, text, ['plugin_scene_glossary'])
+                    )
                 );
             };
         }
+        const prototype = window.Window_Base?.prototype;
+        if (typeof prototype?.drawTextEx === 'function') {
+            const native = prototype.drawTextEx,
+                translator = this;
+            prototype.drawTextEx = function (...args) {
+                return this.constructor.name.startsWith('Window_Glossary')
+                    ? translator.displayTexts.withDisplay(() => native.apply(this, args))
+                    : native.apply(this, args);
+            };
+        }
+        if (this._pluginDetected)
+            this.ensureSourceCatalog().catch((error) =>
+                console.error('[SceneGlossaryTranslator] Source hydration failed', error)
+            );
         patchGlossaryCategoryWindow(this);
         patchGlossaryPartyMessages(this);
         patchGlossaryMenuCommand(this);
@@ -999,10 +1035,10 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
+        return this.ensureSourceCatalog();
+    }
 
+    async ensureSourceCatalog() {
         if (this._scanPrepared) {
             return;
         }
@@ -1011,7 +1047,15 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
             return this._scanPromise;
         }
 
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
+        this._scanPromise = readOriginalPluginParameters(this.getPluginAliases())
+            .then(async (parameters) => {
+                this.displayTexts.collectDisplayReferences(JSON.stringify(parameters));
+                const entries = this.buildScanEntries(parameters);
+                await this.displayTexts.buildCatalog();
+                for (const entry of this.displayTexts.entries.values())
+                    entries.push({ ...entry, cacheType: entry.cacheType || this.getCacheType() });
+                return entries;
+            })
             .then((entries) => {
                 this._scanEntries = Array.isArray(entries) ? entries : [];
                 this._scanPrepared = true;
@@ -1026,37 +1070,12 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
         return this._scanPromise;
     }
 
-    buildScanEntries() {
+    buildScanEntries(parameters = {}) {
         const entries = [];
-
         this._customTagSymbols = new Set();
-
-        const pluginEntry = this.findPluginEntry();
-        if (pluginEntry?.parameters) {
-            appendEntriesFromParameters(pluginEntry.parameters, 'pluginEntryParameter', entries);
-            const pluginCustomTagSymbols = collectConfiguredCustomTagSymbols(
-                pluginEntry.parameters
-            );
-            for (const symbol of pluginCustomTagSymbols) {
-                if (!isSceneGlossaryDefaultTagSymbol(symbol)) {
-                    this._customTagSymbols.add(symbol);
-                }
-            }
-        }
-
-        if (window.PluginManager && typeof PluginManager.parameters === 'function') {
-            const runtimeParameters = PluginManager.parameters(this.getPluginName());
-            appendEntriesFromParameters(
-                runtimeParameters,
-                'runtimePluginManagerParameter',
-                entries
-            );
-            const runtimeCustomTagSymbols = collectConfiguredCustomTagSymbols(runtimeParameters);
-            for (const symbol of runtimeCustomTagSymbols) {
-                if (!isSceneGlossaryDefaultTagSymbol(symbol)) {
-                    this._customTagSymbols.add(symbol);
-                }
-            }
+        appendEntriesFromParameters(parameters, 'originalPluginParameter', entries);
+        for (const symbol of collectConfiguredCustomTagSymbols(parameters)) {
+            if (!isSceneGlossaryDefaultTagSymbol(symbol)) this._customTagSymbols.add(symbol);
         }
 
         appendEntriesFromGlossaryDatabaseNotes(this._customTagSymbols, entries);
@@ -1065,6 +1084,7 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
     }
 
     buildUniquePendingItems(runtime) {
+        if (this.displayTexts.templates.length) this.displayTexts.prepareDynamicValueTag(runtime);
         const byCacheKey = new Map();
 
         for (const entry of this._scanEntries) {

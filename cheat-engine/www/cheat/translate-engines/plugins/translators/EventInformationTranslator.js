@@ -1,11 +1,12 @@
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
+import { readOriginalPluginEventLists } from './TranslatorHelpers.js';
 
 /**
  * EventInformation.js translator
  *
  * Supported plugin:
  * - EventInformation.js v1.1.0 (MV)
+ * - EventInformation.js v1.0.0 (MV): Game_Event.pd_EI_setInformation before bitmap sizing.
  *
  * Notes:
  * - Collects text from leading comment blocks (code 108/408) in map event pages and common events.
@@ -34,10 +35,6 @@ export class EventInformationTranslator extends BasePluginTranslator {
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
         if (this._scanPrepared) {
             return;
         }
@@ -63,84 +60,9 @@ export class EventInformationTranslator extends BasePluginTranslator {
 
     async buildScanEntries() {
         const entries = [];
-        this.collectCommonEventEntries(entries);
-        await this.collectMapEntries(entries);
+        for (const list of await readOriginalPluginEventLists())
+            this.collectInfoEntriesFromLeadingComments(list, {}, entries);
         return entries;
-    }
-
-    collectCommonEventEntries(output) {
-        if (!Array.isArray(window.$dataCommonEvents)) {
-            return;
-        }
-
-        for (let commonEventId = 0; commonEventId < $dataCommonEvents.length; commonEventId++) {
-            const commonEvent = $dataCommonEvents[commonEventId];
-            if (!commonEvent || !Array.isArray(commonEvent.list)) {
-                continue;
-            }
-
-            this.collectInfoEntriesFromLeadingComments(
-                commonEvent.list,
-                {
-                    scope: 'commonEvent',
-                    commonEventId,
-                },
-                output
-            );
-        }
-    }
-
-    async collectMapEntries(output) {
-        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
-
-        for (const mapInfo of mapInfos) {
-            const mapId = Number(mapInfo?.id);
-            if (!mapId) {
-                continue;
-            }
-
-            try {
-                const mapData = await loadMapDataById(mapId);
-                this.collectMapDataEntries(mapData, mapId, output);
-            } catch (error) {
-                console.warn(`[EventInformationTranslator] Failed to scan map ${mapId}`, error);
-            }
-        }
-    }
-
-    collectMapDataEntries(mapData, mapId, output) {
-        if (!mapData || !Array.isArray(mapData.events)) {
-            return;
-        }
-
-        for (let eventIdx = 0; eventIdx < mapData.events.length; eventIdx++) {
-            const event = mapData.events[eventIdx];
-            if (!event || !Array.isArray(event.pages)) {
-                continue;
-            }
-
-            this.collectMapEventPageEntries(event.pages, mapId, eventIdx, output);
-        }
-    }
-
-    collectMapEventPageEntries(pages, mapId, eventIdx, output) {
-        for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
-            const page = pages[pageIdx];
-            if (!page || !Array.isArray(page.list)) {
-                continue;
-            }
-
-            this.collectInfoEntriesFromLeadingComments(
-                page.list,
-                {
-                    scope: 'mapEvent',
-                    mapId,
-                    eventIdx,
-                    pageIdx,
-                },
-                output
-            );
-        }
     }
 
     collectInfoEntriesFromLeadingComments(list, baseMeta, output) {
@@ -236,18 +158,19 @@ export class EventInformationTranslator extends BasePluginTranslator {
 
     enablePluginTranslation() {
         const eventInformation = globalThis._PD_EventInfomation;
-        if (!eventInformation || typeof eventInformation !== 'function') {
-            console.log(
-                '[EventInformationTranslator] Plugin global object not found, cannot enable translation'
-            );
-            return false;
-        }
-
-        if (typeof eventInformation.convertEscapeCharacters !== 'function') {
-            console.log(
-                '[EventInformationTranslator] Plugin method to patch not found, cannot enable translation'
-            );
-            return false;
+        if (typeof eventInformation?.convertEscapeCharacters !== 'function') {
+            const prototype = window.Game_Event?.prototype;
+            const draw = prototype?.pd_EI_setInformation;
+            if (typeof draw !== 'function') return false;
+            const translator = this;
+            prototype.pd_EI_setInformation = function (text, ...args) {
+                const runtime = translator.getRuntime();
+                const displayed = translator.isRuntimeTranslationActive(runtime)
+                    ? translator.resolveRuntimeTranslation(text, runtime)
+                    : text;
+                return draw.call(this, displayed, ...args);
+            };
+            return true;
         }
 
         const originalConvertEscapeCharacters = eventInformation.convertEscapeCharacters;

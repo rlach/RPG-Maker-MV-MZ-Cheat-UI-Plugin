@@ -191,8 +191,8 @@ export const translateOnTheFlyMessageMethods = {
         return cleaned;
     },
 
-    getAutomaticTextLayout(type, { preview = false } = {}) {
-        return resolveTextLayout(this, type, undefined, preview);
+    getAutomaticTextLayout(type, { preview = false, sourceText } = {}) {
+        return resolveTextLayout(this, type, undefined, preview, sourceText);
     },
 
     wrapText(text, maxWidth, options = {}) {

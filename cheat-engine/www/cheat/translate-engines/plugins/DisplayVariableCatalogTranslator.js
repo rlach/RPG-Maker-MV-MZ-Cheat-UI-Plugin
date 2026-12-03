@@ -1,5 +1,9 @@
+import { createDisplayReferenceCatalogEntry } from './translators/TranslatorHelpers.js';
 import { SourceTextCatalogTranslator } from './SourceTextCatalogTranslator.js';
-import { extractJavaScriptTextCatalog } from './translators/JavaScriptTextCatalog.js';
+import {
+    extractJavaScriptTextCatalog,
+    readJavaScriptLiteralData,
+} from './translators/JavaScriptTextCatalog.js';
 
 export class DisplayVariableCatalogTranslator extends SourceTextCatalogTranslator {
     constructor() {
@@ -53,25 +57,49 @@ export class DisplayVariableCatalogTranslator extends SourceTextCatalogTranslato
             const response = await fetch(`data/${database}.json`);
             if (!response.ok) throw new Error(`Cannot read ${database}: ${response.status}`);
             for (const item of await response.json()) {
-                for (const text of [item?.name, item?.description])
-                    if (this.isUsableText(text)) this.entries.set(text, { text });
+                for (const field of ['name', 'description']) {
+                    const text = item?.[field];
+                    if (this.isUsableText(text))
+                        this.entries.set(text, {
+                            text,
+                            cacheType: `${database.slice(0, -1).toLowerCase()}_${field}`,
+                        });
+                }
             }
         }
-        for (const [start, end, , type, value] of this.assignments) {
+        const composites = [];
+        const literals = new Map();
+        for (const [start, end, operation, type, expression] of this.assignments) {
+            if (type !== 4) continue;
+            const ids = [...this.displayVariables].filter((id) => id >= start && id <= end);
+            if (!ids.length) continue;
+            const value = readJavaScriptLiteralData(`const display = ${expression}`, ['display'])
+                .bindings.display;
+            for (const id of ids) {
+                const next =
+                    typeof value === 'string'
+                        ? operation === 0
+                            ? value
+                            : operation === 1 && literals.has(id)
+                              ? literals.get(id) + value
+                              : null
+                        : null;
+                if (next === null) literals.delete(id);
+                else {
+                    literals.set(id, next);
+                    if (operation === 1) composites.push([id, id, 0, 4, JSON.stringify(next)]);
+                }
+            }
+        }
+        for (const [start, end, , type, value] of [...this.assignments, ...composites]) {
             if (type !== 4 || ![...this.displayVariables].some((id) => id >= start && id <= end))
                 continue;
             const catalog = extractJavaScriptTextCatalog(`const display = ${value}`);
             for (const entry of catalog.entries) {
-                const parts = entry.parts ? null : entry.text.split(/\\v\[\d+\]/gi);
-                if (parts?.length > 1) {
-                    const text = parts
-                        .map(
-                            (part, index) =>
-                                part + (index < parts.length - 1 ? `\\COT[${index}]` : '')
-                        )
-                        .join('');
-                    this.entries.set(text, { text, parts });
-                } else this.entries.set(entry.text, entry);
+                const formatted = entry.parts
+                    ? entry
+                    : createDisplayReferenceCatalogEntry(entry.text);
+                this.entries.set(formatted.text, formatted);
             }
         }
     }

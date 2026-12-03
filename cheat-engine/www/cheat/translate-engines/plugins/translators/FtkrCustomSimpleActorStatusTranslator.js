@@ -1,3 +1,7 @@
+import { createDisplayReferenceCatalogEntry, readOriginalPluginJson } from './TranslatorHelpers.js';
+import { escapeCatalogPattern } from './JavaScriptTextCatalog.js';
+import { readOriginalUiPlugins } from './MyGameTextCatalog.js';
+import { readFtkrStatusSources, readFtkrItemLabels } from './FtkrStatusSources.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 import { parseJsonSafely } from './TranslatorHelpers.js';
 import { TAG_TYPE, TAG_STYLE, TAG_BRACKET } from '../../ai-engine/constants.js';
@@ -13,7 +17,7 @@ import { TAG_TYPE, TAG_STYLE, TAG_BRACKET } from '../../ai-engine/constants.js';
  * - Most translatable text is stored in plugin parameters and exposed via
  *   FTKR.CSS.cssStatus runtime structures.
  * - Additional display labels can be loaded from actor/class note tags into
- *   cssGauges; this translator scans those parsed runtime objects when present.
+ *   cssGauges; this translator reads original note tags and actor fields.
  * - Runtime hooks patch narrow FTKR draw methods only and preserve plugin code
  *   tokens/command syntax.
  */
@@ -68,16 +72,6 @@ export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator 
 
     getCacheType() {
         return CACHE_TYPE;
-    }
-
-    getRuntimeParameters() {
-        const pluginManager = window.PluginManager;
-        if (!pluginManager || typeof pluginManager.parameters !== 'function') {
-            return null;
-        }
-
-        const parameters = pluginManager.parameters(this.getPluginName());
-        return parameters && typeof parameters === 'object' ? parameters : null;
     }
 
     appendTextEntry(text, source, output) {
@@ -156,35 +150,8 @@ export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator 
         }
     }
 
-    collectCssGaugeNameEntries(databaseObjects, scope, output) {
-        const group = Array.isArray(databaseObjects) ? databaseObjects : [];
-        for (let dataId = 1; dataId < group.length; dataId++) {
-            const obj = group[dataId];
-            const cssGauges = Array.isArray(obj?.cssGauges) ? obj.cssGauges : [];
-            for (let gaugeIndex = 0; gaugeIndex < cssGauges.length; gaugeIndex++) {
-                const gauge = cssGauges[gaugeIndex];
-                this.appendTextEntry(gauge?.name, { scope, dataId, gaugeIndex }, output);
-            }
-        }
-    }
-
-    collectWindowBaseListEntries(output) {
-        const itemTypes = Array.isArray(window.Window_Base?.ITEM_TYPES)
-            ? window.Window_Base.ITEM_TYPES
-            : [];
-        for (let index = 0; index < itemTypes.length; index++) {
-            this.appendTextEntry(itemTypes[index], { scope: 'windowBaseItemTypes', index }, output);
-        }
-
-        const itemScope = Array.isArray(window.Window_Base?.ITEM_SCOPE)
-            ? window.Window_Base.ITEM_SCOPE
-            : [];
-        for (let index = 0; index < itemScope.length; index++) {
-            this.appendTextEntry(itemScope[index], { scope: 'windowBaseItemScope', index }, output);
-        }
-    }
-
     translateCssText(text, runtime) {
+        if (!this._scanEntries.some((entry) => entry.text === text)) return text;
         return this.resolveRuntimeTranslation(text, runtime, this.getCacheType(), {
             requireRuntimeTranslationActive: true,
             harvestMissing: false,
@@ -242,9 +209,63 @@ export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator 
             return false;
         }
 
+        // Native CSS splits profiles into rows, so resolve the whole profile first.
+        if (typeof windowBasePrototype.drawCssProfile === 'function') {
+            const native = windowBasePrototype.drawCssProfile;
+            const translator = this;
+            windowBasePrototype.drawCssProfile = function (actor, ...args) {
+                if (!translator.isRuntimeTranslationActive())
+                    return native.call(this, actor, ...args);
+                const view = Object.create(actor);
+                view.profile = () => {
+                    const rendered = actor.profile();
+                    const source =
+                        translator._profileSources?.find(
+                            (entry) => entry.text === rendered || entry.pattern?.test(rendered)
+                        )?.text || rendered;
+                    return translator._scanEntries.some(
+                        (entry) => entry.cacheType === 'actor_profile' && entry.text === source
+                    )
+                        ? translator.resolveRuntimeTranslation(
+                              source,
+                              translator.getRuntime(),
+                              'actor_profile'
+                          )
+                        : source;
+                };
+                return native.call(this, view, ...args);
+            };
+        }
+
+        if (this._pluginDetected)
+            this.ensureSourceCatalog().catch((error) =>
+                console.error(
+                    '[FtkrCustomSimpleActorStatusTranslator] Source hydration failed',
+                    error
+                )
+            );
         const getRuntime = this.getRuntime.bind(this);
         const isRuntimeTranslationActive = this.isRuntimeTranslationActive.bind(this);
         const translateCssText = this.translateCssText.bind(this);
+        const ownsText = (text) => this._scanEntries.some((entry) => entry.text === text);
+
+        const nativeGauge = windowBasePrototype.drawCssActorGauge;
+        const translator = this;
+        windowBasePrototype.drawCssActorGauge = function (actor, x, y, width, gauge) {
+            const source = gauge?.name?.replaceAll(String.fromCharCode(27), '\\');
+            if (!translator.isRuntimeTranslationActive() || !ownsText(source))
+                return nativeGauge.apply(this, arguments);
+            const previous = this.__ftkrCssTranslatedRender;
+            this.__ftkrCssTranslatedRender = true;
+            try {
+                return nativeGauge.call(this, actor, x, y, width, {
+                    ...gauge,
+                    name: translateCssText(source, getRuntime()),
+                });
+            } finally {
+                this.__ftkrCssTranslatedRender = previous;
+            }
+        };
 
         const originalDrawCssActorStatusBase = windowBasePrototype.drawCssActorStatusBase;
         windowBasePrototype.drawCssActorStatusBase = function () {
@@ -264,8 +285,8 @@ export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator 
             windowBasePrototype[method] = function (text, ...args) {
                 if (this.__ftkrCssTranslatedRender || !(Number(this.__ftkrCssTranslationDepth) > 0))
                     return original.call(this, text, ...args);
+                if (!ownsText(text)) return original.call(this, text, ...args);
                 const translated = translateCssText(text, getRuntime());
-                if (translated === text) return original.call(this, text, ...args);
                 this.__ftkrCssTranslatedRender = true;
                 try {
                     return original.call(this, translated, ...args);
@@ -317,10 +338,10 @@ export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator 
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
+        return this.ensureSourceCatalog();
+    }
 
+    async ensureSourceCatalog() {
         if (this._scanPrepared) {
             return;
         }
@@ -336,6 +357,7 @@ export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator 
             })
             .catch((error) => {
                 console.warn('[FtkrCustomSimpleActorStatusTranslator] Scan failed', error);
+                throw error;
             })
             .finally(() => {
                 this._scanPromise = null;
@@ -346,26 +368,40 @@ export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator 
 
     async buildScanEntries() {
         const entries = [];
-        const globals = /** @type {any} */ (globalThis);
-
-        const pluginEntry = this.findPluginEntry(this.getPluginName());
-        if (pluginEntry?.parameters) {
-            this.collectParameterEntries(pluginEntry.parameters, 'pluginEntryParameter', entries);
+        this._profileSources = [];
+        for (const actor of await readOriginalPluginJson('Actors')) {
+            if (!actor?.profile) continue;
+            const reference = createDisplayReferenceCatalogEntry(actor.profile);
+            this._profileSources.push({
+                text: actor.profile,
+                pattern: reference.parts
+                    ? new RegExp(
+                          '^' + reference.parts.map(escapeCatalogPattern).join('[\\s\\S]*?') + '$'
+                      )
+                    : null,
+            });
+            entries.push({ text: actor.profile, cacheType: 'actor_profile' });
         }
-
-        const runtimeParameters = this.getRuntimeParameters();
-        if (runtimeParameters) {
-            this.collectParameterEntries(
-                runtimeParameters,
-                'runtimePluginManagerParameter',
-                entries
-            );
+        for (const plugin of await readOriginalUiPlugins([this.getPluginName()])) {
+            this.collectParameterEntries(plugin.parameters, 'originalPluginParameter', entries);
+            const response = await fetch(`js/plugins/${plugin.name}.js`);
+            if (!response.ok) throw new Error('Cannot read FTKR item labels');
+            for (const text of readFtkrItemLabels(await response.text()))
+                this.appendTextEntry(text, { scope: 'originalItemLabel' }, entries);
         }
+        const profileRows = new Set(
+            this._profileSources.flatMap((entry) => [entry.text, ...entry.text.split(/\r?\n/)])
+        );
+        for (const text of await readFtkrStatusSources())
+            if (!profileRows.has(text))
+                this.appendTextEntry(text, { scope: 'originalActorDisplay' }, entries);
 
-        this.collectCssGaugeNameEntries(globals.$dataActors, 'actorCssGaugeMeta', entries);
-        this.collectCssGaugeNameEntries(globals.$dataClasses, 'classCssGaugeMeta', entries);
-        this.collectWindowBaseListEntries(entries);
-
+        const { collectEventScriptDisplaySources } =
+            await import('../EventScriptDisplaySources.js');
+        const { readOriginalPluginEventLists } = await import('./TranslatorHelpers.js');
+        for (const list of await readOriginalPluginEventLists())
+            for (const text of collectEventScriptDisplaySources(list).profiles)
+                entries.push({ text, cacheType: 'actor_profile' });
         return entries;
     }
 
@@ -378,13 +414,14 @@ export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator 
                 continue;
             }
 
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
+            const cacheType = entry.cacheType || this.getCacheType();
+            const cacheKey = runtime.getCacheKey(text, cacheType);
             if (byCacheKey.has(cacheKey)) {
                 continue;
             }
 
             byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
+                type: cacheType,
                 id: `plugin_ftkr_custom_simple_actor_status_${byCacheKey.size}`,
                 value: text,
                 cacheKey,

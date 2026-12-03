@@ -1,3 +1,4 @@
+import { samplingProfileKey, normalizeSamplingValue } from './ModelSampling.js';
 import { TAG_FORMAT_OPTIONS } from './TagSyntax.js';
 /**
  * ConfigManager
@@ -165,6 +166,13 @@ export class ConfigManager {
                class="mb-2"
              ></v-textarea>
 
+             <v-btn
+               v-if="aiSystemPromptIsModified"
+               @click="resetAiSystemPrompt"
+               variant="text" size="small"
+               class="mb-2"
+             >Reset</v-btn>
+
              <v-text-field
                v-model="aiReasoningOpenToken"
                label="Reasoning open token (e.g. <think>)" variant="outlined" density="compact"
@@ -193,10 +201,12 @@ export class ConfigManager {
                class="mb-2"
              ></v-checkbox>
              <v-select
-               v-model="aiReasoningEffort"
+               :model-value="aiProvider === 'openApi' && aiUseStrataConstrained ? 'none' : aiReasoningEffort"
+               :disabled="aiProvider === 'openApi' && aiUseStrataConstrained"
+               :hint="aiProvider === 'openApi' && aiUseStrataConstrained ? 'Disabled while Strata constrained is enabled.' : ''"
+               persistent-hint
                :items="aiReasoningEffortOptions"
                label="Reasoning effort" variant="outlined" density="compact"
-               hide-details
                @update:model-value="onChangeAiReasoningEffort"
                class="mb-2"
               item-title="text"></v-select>
@@ -256,6 +266,7 @@ export class ConfigManager {
             aiReasoningCloseToken: this.aiEngine.reasoningCloseToken,
             aiReasoningEffort: this.aiEngine.reasoningEffort,
             aiUseStrataConstrained: this.aiEngine.useStrataConstrained,
+            aiModelSamplingSettings: this.aiEngine.modelSamplingSettings,
             aiReasoningEffortOptions: this.aiEngine.aiReasoningEffortOptions,
         };
     }
@@ -266,6 +277,23 @@ export class ConfigManager {
      */
     getMethods() {
         return {
+            onChangeAiSampling: this._createPersistedHandler((key, value) => {
+                if (!this.aiEngine.selectedModel) throw new Error('Select a model first.');
+                const normalized = normalizeSamplingValue(key, value);
+                const profileKey = samplingProfileKey(this.aiEngine);
+                this.aiEngine.modelSamplingSettings = {
+                    ...this.aiEngine.modelSamplingSettings,
+                    [profileKey]: {
+                        ...this.aiEngine.modelSamplingSettings[profileKey],
+                        [key]: normalized,
+                    },
+                };
+            }),
+            resetAiSampling: this._createPersistedHandler(() => {
+                const profiles = { ...this.aiEngine.modelSamplingSettings };
+                delete profiles[samplingProfileKey(this.aiEngine)];
+                this.aiEngine.modelSamplingSettings = profiles;
+            }),
             fetchAiModels: () => this._fetchAiModels(),
             checkAiConnection: async () => {
                 const models = await this._requestModels();

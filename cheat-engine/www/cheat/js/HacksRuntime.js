@@ -1,4 +1,5 @@
 import { installResourceUnicodeNormalization } from './ResourceUnicodeNormalization.js';
+import { getUnsafeMvSavePath } from './SavePathWarning.js';
 import { KeyValueStorage } from './KeyValueStorage.js';
 import { GameTranslationSettings } from './GameTranslationSettings.js';
 import { FailedResourcesModal } from './FailedResourcesModal.js';
@@ -6,10 +7,12 @@ import {
     ensureRootWindowStateValue,
     getRootWindow,
     setRootWindowStateValue,
+    notifyRootWindowEvent,
 } from './RootWindowState.js';
 
 const HACKS_STORAGE = new KeyValueStorage('./www/cheat-settings/hacks.json');
 const STORAGE_KEY = 'data';
+export const HACKS_SETTINGS_EVENT = 'cheat:hacks-settings';
 const BITMAP_GET_PIXEL_LONG_FIX_KEY = 'bitmapGetPixelLongFix';
 const PATCH_GUARD_KEY = '__CHEAT_BITMAP_GET_PIXEL_LONG_FIX_PATCHED__';
 const PATCH_ORIGINAL_KEY = '__CHEAT_BITMAP_GET_PIXEL_LONG_FIX_ORIGINAL__';
@@ -138,6 +141,7 @@ class HacksRuntime {
         } catch (err) {
             console.warn('[HacksRuntime] Failed to save settings', err);
         }
+        notifyRootWindowEvent(HACKS_SETTINGS_EVENT);
     }
 
     getState() {
@@ -303,6 +307,10 @@ class HacksRuntime {
 
     isMvLocalSavePathFixEnabled() {
         return !!this.state[MV_LOCAL_SAVE_PATH_FIX_KEY];
+    }
+
+    getUnsafeMvSavePath() {
+        return this.isMvLocalSavePathFixEnabled() ? null : getUnsafeMvSavePath(getRootWindow());
     }
 
     setMvLocalSavePathFixEnabled(enabled) {

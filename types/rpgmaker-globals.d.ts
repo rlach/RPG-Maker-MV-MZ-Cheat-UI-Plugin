@@ -230,6 +230,7 @@ declare interface Window {
     Sprite_Character?: any;
     MUUI_Localization?: any;
     Window_SavefileList?: any;
+    Window_EroStaNPC?: any;
     Window_Options?: any;
     Window_MenuCommand?: any;
     Window_ActorCommand?: any;
@@ -243,6 +244,17 @@ declare interface Window {
     Window_Prompt?: any;
     JavaHut?: any;
     Window_InfoMenu?: any;
+    Scene_MapTravel?: any;
+    Scene_CompositeMenu?: any;
+    Window_CompositeIndex?: any;
+    Window_CompositeStatus?: any;
+    Window_RTK_SingleCommand?: any;
+    Window_ATSelAct?: any;
+    Window_ViewAct?: any;
+    Window_Wake?: any;
+    Window_SoloInfo?: any;
+    Window_SoloStatus?: any;
+    Window_SoloEquip?: any;
     Window_Help?: any;
     Window_CustomMenuCommand?: any;
     Window_CustomMenu?: any;
@@ -298,4 +310,26 @@ interface Window {
         [key: string]: unknown;
     }>;
     PIXI?: { Text?: { prototype: object } };
+}
+
+declare const $dataContainerProperties: any;
+
+declare function RYBA_CreateSkillDescriptionForCommand(skill: any): string;
+
+declare function RYBA_GetItemDescription(item: any): string;
+
+// FTKR CustomSimpleActorStatus presentation entry points (MV).
+interface Window_Base {
+    drawCssActorEquip(actor: any, x: number, y: number, width: number, equipId: number): number;
+    drawCssProfile(actor: any, x: number, y: number, width: number): number;
+}
+
+// Native battle input lifecycle used before forced victory (MV/MZ).
+interface Scene_Battle {
+    _partyCommandWindow: any;
+    _actorCommandWindow: any;
+    _skillWindow: any;
+    _itemWindow: any;
+    _actorWindow: any;
+    _enemyWindow: any;
 }

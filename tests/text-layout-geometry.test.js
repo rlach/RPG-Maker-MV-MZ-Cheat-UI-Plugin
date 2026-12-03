@@ -164,14 +164,14 @@ describe('automatic text layout', () => {
         );
     });
 
-    it('wraps by glyph advances and carries escape-controlled sizes through line breaks', () => {
+    it('enforces the geometry capacity even for narrow glyphs and carries escape-controlled sizes through line breaks', () => {
         const root = { Bitmap, $gameSystem: {}, $gameMessage: { faceName: () => '' } };
         const { font } = resolveTextLayout(
             { currentMessageWindow: makeMessageWindow() },
             'message',
             root
         );
-        expect(wrapTextByVisibleWidth('ii ii', 50, { font })).toBe('ii ii');
+        expect(wrapTextByVisibleWidth('ii ii', 50, { font })).toBe('ii\nii');
         expect(wrapTextByVisibleWidth('WW WW', 50, { font })).toBe('WW\nWW');
         expect(wrapTextByVisibleWidth('\\{00 00', 70, { font })).toBe('\\{00\n00');
         expect(wrapTextByVisibleWidth('\\FS[40]00\n00 00', 70, { font })).toBe(

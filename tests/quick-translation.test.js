@@ -13,6 +13,10 @@ import { countNamesInCache } from '../cheat-engine/www/cheat/js/translation-runt
 import { TranslationSuspicionStore } from '../cheat-engine/www/cheat/js/TranslationSuspicionStore.js';
 import { createTranslationBatchManager } from '../cheat-engine/www/cheat/translate-engines/batch-manager/TranslationBatchManagerFactory.js';
 
+vi.mock('../cheat-engine/www/cheat/js/translation-runtime/NamePatternReview.js', () => ({
+    reviewNamePatternCandidates: vi.fn(async (_engine, candidates) => candidates[0] || null),
+    generateNamePattern: vi.fn(async () => null),
+}));
 vi.mock(
     '../cheat-engine/www/cheat/translate-engines/batch-manager/TranslationBatchManagerFactory.js',
     () => ({
@@ -134,6 +138,7 @@ describe('Quick translation', () => {
             const runtime = {
                 manuallySetTextWidths: manual,
                 sourceLang: 'ja',
+                quickStartUseAiNamePatternSelection: true,
                 targetLang: 'en',
                 translationCache,
                 getTranslationSuspicionStore: () => suspicionStore,

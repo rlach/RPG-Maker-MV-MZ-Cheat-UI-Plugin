@@ -121,3 +121,109 @@ it('scans the same multiline comment block used by MPP 4.3.5 at runtime', () => 
     expect(entries[0].text).toBe(source.join('\n'));
     expect(entries[0].cacheType).toBe('plugin_mpp_choice_ex');
 });
+
+it('preserves cache wrapping while displaying modern choice help', () => {
+    runtime.maxLineWidth = 4;
+    runtime.wrapText = vi.fn(() => 'should not be called');
+    runtime.translationCache.set(source.join('\n'), 'Saved line one\nSaved line two');
+    choices.updateHelp();
+    expect(choices.rendered).toBe('Saved line one\nSaved line two');
+    expect(runtime.wrapText).not.toHaveBeenCalled();
+});
+
+it('initializes MV 2.1 without help APIs and translates only drawn captions, leaving branch data intact', () => {
+    vi.stubGlobal('__CHEAT_MPP_CHOICE_EX_TRANSLATOR_HOOKED__', false);
+    class LegacyMessage {
+        choiceEnables() {
+            return [true, false];
+        }
+    }
+    class LegacyChoices {
+        commandName(index) {
+            return this.commands[index].name;
+        }
+        drawItem(index) {
+            this.drawn = this.commandName(index);
+            if (this.fail) throw Error('draw failed');
+        }
+    }
+    vi.stubGlobal('Game_Message', LegacyMessage);
+    vi.stubGlobal('Window_ChoiceList', LegacyChoices);
+    const t = new MppChoiceExTranslator();
+    const r = {
+        enabled: true,
+        isTranslationEnabled() {
+            return this.enabled;
+        },
+        getCacheKey: (s) => s,
+        translationCache: new Map([['日本語', 'English']]),
+        hasUsableCacheValue: (k) => r.translationCache.has(k),
+        trackCacheKeyUsage: vi.fn(),
+    };
+    vi.spyOn(t, 'getRuntime').mockReturnValue(r);
+    expect(t.enablePluginTranslation()).toBe(true);
+    const list = new LegacyChoices();
+    list.commands = [{ name: '日本語', symbol: 'choice', enabled: false, ext: 20 }];
+    for (let i = 0; i < 3; i++) {
+        list.drawItem(0);
+        expect(list.drawn).toBe('English');
+    }
+    expect(list.commands).toEqual([{ name: '日本語', symbol: 'choice', enabled: false, ext: 20 }]);
+    expect(Object.hasOwn(list, 'commandName')).toBe(false);
+    list.fail = true;
+    expect(() => list.drawItem(0)).toThrow('draw failed');
+    expect(Object.hasOwn(list, 'commandName')).toBe(false);
+    list.fail = false;
+    r.enabled = false;
+    list.drawItem(0);
+    expect(list.drawn).toBe('日本語');
+    r.enabled = true;
+    list.commands[0].name = 'English';
+    list.drawItem(0);
+    expect(list.drawn).toBe('English');
+    expect(r.trackCacheKeyUsage.mock.calls.every(([key]) => key === '日本語')).toBe(true);
+});
+
+it('translates cached captions in modern MPP builds that also expose choice help', () => {
+    class ModernMessage {
+        choiceEnables() {
+            return [true];
+        }
+        setChoiceHelpTexts() {}
+    }
+    class ModernChoices {
+        commandName(i) {
+            return this.commands[i].name;
+        }
+        drawItem(i) {
+            this.drawn = this.commandName(i);
+        }
+        updateHelp() {}
+    }
+    vi.stubGlobal('Game_Message', ModernMessage);
+    vi.stubGlobal('Window_ChoiceList', ModernChoices);
+    vi.stubGlobal('__CHEAT_MPP_CHOICE_EX_TRANSLATOR_HOOKED__', false);
+    const t = new MppChoiceExTranslator();
+    const r = {
+        isTranslationEnabled: () => true,
+        getCacheKey: (s, type) => type + ':' + s,
+        translationCache: new Map([['choice:移動しない', 'Do not move']]),
+        hasUsableCacheValue(key) {
+            return this.translationCache.has(key);
+        },
+        trackCacheKeyUsage: vi.fn(),
+    };
+    t.getRuntime = () => r;
+    t.enablePluginTranslation();
+    const panel = new ModernChoices();
+    panel.commands = [{ name: '移動しない', symbol: 'choice', enabled: true }];
+    const callback = panel.drawItem.bind(panel);
+    callback(0);
+    callback(0);
+    expect(panel.drawn).toBe('Do not move');
+    expect(panel.commands[0].name).toBe('移動しない');
+    expect(Object.hasOwn(panel, 'commandName')).toBe(false);
+    expect(r.trackCacheKeyUsage.mock.calls.every(([key]) => key === 'choice:移動しない')).toBe(
+        true
+    );
+});

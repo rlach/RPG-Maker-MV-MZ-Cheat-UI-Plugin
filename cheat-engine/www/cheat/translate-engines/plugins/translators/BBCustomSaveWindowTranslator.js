@@ -1,3 +1,4 @@
+import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
 /**
  * BBCustomSaveWindowTranslator
  *
@@ -19,6 +20,7 @@ export class BBCustomSaveWindowTranslator extends SourceTextCatalogTranslator {
     constructor() {
         super();
         this._scanPrepared = false;
+        this.displayTexts = new PluginDisplayVariables(this);
         this._scanEntries = [];
         this._scanPromise = null;
     }
@@ -43,10 +45,6 @@ export class BBCustomSaveWindowTranslator extends SourceTextCatalogTranslator {
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
         if (this._scanPrepared) {
             return;
         }
@@ -60,6 +58,20 @@ export class BBCustomSaveWindowTranslator extends SourceTextCatalogTranslator {
                 this._scanEntries = Array.isArray(entries) ? entries : [];
                 for (const entry of this._scanEntries) this.entries.set(entry.text, entry);
                 await super.buildCatalog();
+                for (const [key, value] of Object.entries(this._resolvePluginParameters() || {}))
+                    if (/^ItemValue\d+$/.test(key) && Number(value) > 0)
+                        this.displayTexts.displayVariables.add(Number(value));
+                await this.displayTexts.buildCatalog();
+                for (const entry of this.displayTexts.entries.values()) {
+                    this.entries.set(entry.text, entry);
+                    this._scanEntries.push({
+                        ...entry,
+                        cacheType: entry.cacheType || this.getCacheType(),
+                    });
+                }
+                this.templates = [...this.templates, ...this.displayTexts.templates].sort(
+                    (a, b) => b.fixedLength - a.fixedLength
+                );
                 this._scanPrepared = true;
             })
             .catch((error) => {
@@ -141,13 +153,22 @@ export class BBCustomSaveWindowTranslator extends SourceTextCatalogTranslator {
         }
 
         const original = prototype.drawContents;
+        const translator = this;
         prototype.drawContents = function (info, rect, valid) {
             const previousContext = this._bbCustomSaveWindowTranslatorDrawContext;
             const previousMapName = this._bbCustomSaveWindowTranslatorMapName;
             this._bbCustomSaveWindowTranslatorDrawContext = true;
             this._bbCustomSaveWindowTranslatorMapName = info?.mapname;
             try {
-                return original.call(this, info, rect, valid);
+                const view = { ...info };
+                if (translator.isRuntimeTranslationActive())
+                    for (const field of ['value1', 'value2', 'value3', 'value4', 'value5'])
+                        if (typeof view[field] === 'string')
+                            view[field] = translator.displayTexts.resolveText(
+                                view[field],
+                                translator.getRuntime()
+                            );
+                return original.call(this, view, rect, valid);
             } finally {
                 this._bbCustomSaveWindowTranslatorDrawContext = previousContext;
                 this._bbCustomSaveWindowTranslatorMapName = previousMapName;
@@ -326,13 +347,14 @@ export class BBCustomSaveWindowTranslator extends SourceTextCatalogTranslator {
                 continue;
             }
 
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
+            const cacheType = entry.cacheType || this.getCacheType();
+            const cacheKey = runtime.getCacheKey(text, cacheType);
             if (byCacheKey.has(cacheKey)) {
                 continue;
             }
 
             byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
+                type: cacheType,
                 id: `bb_custom_save_window_${byCacheKey.size}`,
                 value: text,
                 cacheKey,

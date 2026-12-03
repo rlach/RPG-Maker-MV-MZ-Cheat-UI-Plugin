@@ -1,3 +1,4 @@
+import { extractJavaScriptTextCatalog } from './JavaScriptTextCatalog.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 
 /**
@@ -5,11 +6,12 @@ import { BasePluginTranslator } from '../BasePluginTranslator.js';
  *
  * Plugin: FTKR_SkillTreeSystem.js
  * Supported versions:
- * - v1.18.3 (MV): skill-tree scene/window UI labels and formatted titles.
+ * - v1.18.3 (MV), including RJ309663 hardcoded drawing captions:
+ * skill-tree scene/window UI labels and formatted titles.
  *
  * Notes:
  * - This translator only scans plugin-owned UI strings from plugin parameters
- *   and FTKR.STS runtime format fields.
+ *   original drawing literals and FTKR.STS runtime format fields.
  * - Skill names and skill descriptions are intentionally resolved through
  *   existing caches (`skill_name`, `skill_description`) at runtime instead of
  *   duplicating those keys into the plugin cache.
@@ -247,10 +249,6 @@ export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
         if (this._scanPrepared) {
             return;
         }
@@ -275,8 +273,15 @@ export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
         return this._scanPromise;
     }
 
-    buildScanEntries() {
-        return this.buildSeedEntries();
+    async buildScanEntries() {
+        const entries = this.buildSeedEntries();
+        const plugin = this.findPluginEntry(this.getPluginName());
+        if (!plugin?.status) return entries;
+        const response = await fetch(`js/plugins/${plugin.name}.js`);
+        if (!response.ok) throw new Error(`Cannot read ${plugin.name}: ${response.status}`);
+        for (const entry of extractJavaScriptTextCatalog(await response.text()).entries)
+            this.appendTextEntry(entries, entry.text, { scope: 'source', field: 'drawing' });
+        return entries;
     }
 
     buildUniquePendingItems(runtime) {

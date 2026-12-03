@@ -1,3 +1,4 @@
+import { applyModelSampling, normalizeSamplingProfiles } from './ModelSampling.js';
 import { TagFormatRecovery } from './TagFormatRecovery.js';
 import { getTagConsistencyMode } from './constants.js';
 import { detectTranslationSuspicions, isCutOffTranslation } from './TranslationSuspicions.js';
@@ -79,6 +80,7 @@ class AIEngine extends BaseTranslationEngine {
         this.reasoningCloseToken = DEFAULT_REASONING_CLOSE_TOKEN;
         this.reasoningEffort = DEFAULT_REASONING_EFFORT;
         this.useStrataConstrained = false;
+        this.modelSamplingSettings = {};
         this.customTags = [];
         this.pluginTags = []; // auto-registered by plugin translators, not user-editable
         this.tagOverrides = {};
@@ -229,6 +231,12 @@ class AIEngine extends BaseTranslationEngine {
                 set: (v) => {
                     this.reasoningEffort =
                         typeof v === 'string' && v ? v : DEFAULT_REASONING_EFFORT;
+                },
+            },
+            aiModelSamplingSettings: {
+                get: () => this.modelSamplingSettings,
+                set: (value) => {
+                    this.modelSamplingSettings = normalizeSamplingProfiles(value);
                 },
             },
             aiUseStrataConstrained: {
@@ -1289,12 +1297,12 @@ class AIEngine extends BaseTranslationEngine {
 
                         // Try to parse retry response
                         try {
-                            translatedMap = this.parseTranslatedMapFromText(
-                                retryResult.response || retryResult.repaired,
-                                expectedKeys
-                            );
                             rawTranslated =
                                 retryResult.response || JSON.stringify(retryResult.repaired);
+                            translatedMap = this.parseTranslatedMapFromText(
+                                rawTranslated,
+                                expectedKeys
+                            );
                         } catch (retryParseError) {
                             console.error(
                                 '[AIEngine] Retry parse failed:',
@@ -1321,7 +1329,18 @@ class AIEngine extends BaseTranslationEngine {
             // 5. VALIDATION
             // Extract kbase entries before shape validation so they don't interfere
             if (askLlmForKbase && translatedMap) {
-                const kbaseEntries = extractKbaseEntries(translatedMap);
+                const knownKeys = new Set([
+                    ...knowledgeEntries.map((entry) => entry.key),
+                    ...nameCacheEntries.map((entry) => entry.key),
+                ]);
+                const actorPrefix = `actor_name:${this.runtime.sourceLang}-${this.runtime.targetLang}-`;
+                for (const [key, value] of this.runtime.translationCache || []) {
+                    if (key.startsWith(actorPrefix) && typeof value === 'string' && value.trim())
+                        knownKeys.add(key.slice(actorPrefix.length).trim());
+                }
+                const kbaseEntries = extractKbaseEntries(translatedMap).filter(
+                    (entry) => !knownKeys.has(entry.key)
+                );
                 if (kbaseEntries.length > 0) {
                     mergeKnowledgeEntries(kbaseEntries);
                     console.log(
@@ -1366,12 +1385,12 @@ class AIEngine extends BaseTranslationEngine {
                     }
 
                     try {
-                        translatedMap = this.parseTranslatedMapFromText(
-                            retryResult.response || retryResult.repaired,
-                            expectedKeys
-                        );
                         rawTranslated =
                             retryResult.response || JSON.stringify(retryResult.repaired);
+                        translatedMap = this.parseTranslatedMapFromText(
+                            rawTranslated,
+                            expectedKeys
+                        );
                         shapeCheck = this.validationService.validateTranslatedMapShape(
                             translatedMap,
                             itemData
@@ -1494,6 +1513,7 @@ class AIEngine extends BaseTranslationEngine {
                         translatedValue: rawSlice,
                         postprocessedValue: postprocessResult.text,
                         unresolvedTags: postprocessResult.unresolvedTags,
+                        tagValidation: postprocessResult,
                         rejectReason: postprocessResult.errorReason || 'Tag count mismatch',
                         cancelReason: shouldPreserveCancelReason ? cancelReason : null,
                     });
@@ -1509,6 +1529,8 @@ class AIEngine extends BaseTranslationEngine {
                     failures.push({
                         ...itemD,
                         translatedValue: rawSlice,
+                        postprocessedValue: postprocessResult.text,
+                        tagValidation: { ...postprocessResult, ...newlineValidation },
                         rejectReason: newlineValidation.errorReason,
                         cancelReason: shouldPreserveCancelReason ? cancelReason : null,
                     });
@@ -1520,6 +1542,13 @@ class AIEngine extends BaseTranslationEngine {
                     postprocessResult.text,
                     options
                 );
+
+                const cachedBoxSuspicions = this.getDescriptionOverflowSuspicions(
+                    itemD.type,
+                    finalTranslated,
+                    options
+                );
+                if (cachedBoxSuspicions.length) newlineValidation.suspicions = cachedBoxSuspicions;
 
                 if (isCutOffTranslation(itemD.value, finalTranslated, this.tagManager)) {
                     failures.push({
@@ -1566,6 +1595,7 @@ class AIEngine extends BaseTranslationEngine {
                         postprocessedValue: failure.postprocessedValue,
                         unresolvedTags: failure.unresolvedTags,
                         reason: failure.rejectReason || 'unknown',
+                        tagValidation: failure.tagValidation,
                     }))
                 );
             }
@@ -1634,6 +1664,7 @@ class AIEngine extends BaseTranslationEngine {
                 } else {
                     processedPayload.max_tokens = outputTokenLimit;
                 }
+                applyModelSampling(processedPayload, this);
                 processedPayload.reasoning_effort = this.reasoningEffort || 'none';
                 Object.assign(
                     processedPayload,
@@ -1955,6 +1986,21 @@ class AIEngine extends BaseTranslationEngine {
             return 2;
         }
         return Math.max(1, Math.floor(parsed));
+    }
+
+    getDescriptionOverflowSuspicions(type, text, options) {
+        if (!this.isDescriptionType(type)) return [];
+        const rows = text.split('\n').length;
+        const maxRows = this.getDescriptionBoxMaxRows(options);
+        return rows > maxRows
+            ? [
+                  {
+                      id: 'newlines-outside-box',
+                      label: 'Newlines outside box',
+                      message: `The cached description has ${rows} lines, exceeding the box height limit of ${maxRows} lines.`,
+                  },
+              ]
+            : [];
     }
 
     validateNewlineCounts(item, postprocessResult, options) {

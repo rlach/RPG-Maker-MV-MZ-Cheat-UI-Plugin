@@ -1,4 +1,9 @@
 import {
+    getOverlayDimWhenNotHovered,
+    setOverlayDimWhenNotHovered,
+    OVERLAY_APPEARANCE_EVENT,
+} from '../js/OverlayAppearanceSettings.js';
+import {
     GeneralCheat,
     GameSpeedCheat,
     SpeedCheat,
@@ -8,6 +13,13 @@ import {
 } from '../js/CheatHelper.js';
 import { CHEAT_WINDOW_MANAGER } from '../js/CheatWindowManager.js';
 import { getRpgMakerName } from '../js/RpgMakerRuntime.js';
+import {
+    getOverlayLauncherSettings,
+    setOverlayLauncherSettings,
+    OVERLAY_LAUNCHER_EVENT,
+    OVERLAY_LAUNCHER_CORNERS,
+} from '../js/OverlayLauncherSettings.js';
+import { subscribeRootWindowEvent } from '../js/RootWindowState.js';
 
 export default {
     name: 'GeneralPanel',
@@ -20,6 +32,16 @@ export default {
 
     <v-card-text  class="cheat-panel-header py-0 caption text-grey-lighten-1">
         Cheat version: {{cheatVersion}}, RPG maker: {{rpgMakerName}}, nwjs: {{nwjsNodeWebkitVersion}} {{nwjsFlavor}}
+    </v-card-text>
+
+    <v-card-text class="py-0">
+        <v-checkbox v-model="dimOverlayWhenNotHovered" label="Make overlay translucent when not hovered"
+            hide-details density="compact" @update:model-value="onOverlayAppearanceChange" />
+        <v-checkbox v-model="launcher.enabled" label="Show on-screen overlay button"
+            hide-details density="compact" @update:model-value="onLauncherChange" />
+        <v-select v-if="launcher.enabled" v-model="launcher.corner" :items="launcherCorners"
+            label="Overlay button position" variant="outlined" density="compact" hide-details
+            class="mb-3" @update:model-value="onLauncherChange" />
     </v-card-text>
 
     <v-card-text
@@ -183,6 +205,9 @@ export default {
     data() {
         return {
             godMode: false,
+            dimOverlayWhenNotHovered: getOverlayDimWhenNotHovered(),
+            launcher: { ...getOverlayLauncherSettings() },
+            launcherCorners: OVERLAY_LAUNCHER_CORNERS,
             noClip: false,
             gold: 0,
             speed: 0,
@@ -228,6 +253,12 @@ export default {
     },
 
     created() {
+        this.unsubscribeAppearance = subscribeRootWindowEvent(OVERLAY_APPEARANCE_EVENT, () => {
+            this.dimOverlayWhenNotHovered = getOverlayDimWhenNotHovered();
+        });
+        this.unsubscribeLauncher = subscribeRootWindowEvent(OVERLAY_LAUNCHER_EVENT, () => {
+            this.launcher = { ...getOverlayLauncherSettings() };
+        });
         const root =
             window.__CHEAT_EXTERNAL_WINDOW__ && window.opener && !window.opener.closed
                 ? window.opener
@@ -248,7 +279,17 @@ export default {
         this.initializeVariables();
     },
 
+    beforeUnmount() {
+        this.unsubscribeAppearance?.();
+        this.unsubscribeLauncher?.();
+    },
     methods: {
+        onOverlayAppearanceChange() {
+            setOverlayDimWhenNotHovered(this.dimOverlayWhenNotHovered);
+        },
+        onLauncherChange() {
+            setOverlayLauncherSettings(this.launcher);
+        },
         getRootWindow() {
             const root = this.rootWindow;
             if (root && root.closed !== true) {

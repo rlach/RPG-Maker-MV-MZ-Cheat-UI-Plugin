@@ -1,4 +1,5 @@
 import { guessConfigFromPattern } from '../../translate-engines/ai-engine/UnknownTagConfig.js';
+import { PREDEFINED_NAME_PATTERNS } from './NamePatterns.js';
 
 export function getQuickTagConfigs(rows, registeredPatterns) {
     const specialSymbols = [...registeredPatterns]
@@ -61,6 +62,9 @@ export function chooseNamePattern(candidates, skillNames = new Set()) {
             coverage += weight;
         }
         const recurringScore = (recurring * recurring) / candidate.names.size;
+        // The broad first-line fallback must not win merely by matching thousands
+        // of distinct lines when there is no evidence of recurring speakers.
+        if (!recurring && candidate.pattern === PREDEFINED_NAME_PATTERNS.at(-1).pattern) continue;
         if (
             recurringScore > bestRecurring ||
             (recurringScore === bestRecurring && coverage > bestCoverage)
@@ -92,4 +96,54 @@ export function getNameDetectionEvidence(cacheKeys, languagePrefix) {
         }
     }
     return { dialogueKeys, skillNames };
+}
+
+/** Up to ten distinct names: the five most common, then five rarest remaining. */
+export function getNameFrequencySample(names, databaseNames = new Set()) {
+    const entries = [...names]
+        .filter(([name]) => !databaseNames.has(name))
+        .map(([name, count]) => ({ name, count }));
+    const alphabetical = (a, b) => a.name.localeCompare(b.name, 'en');
+    entries.sort((a, b) => b.count - a.count || alphabetical(a, b));
+    const top = entries.slice(0, 5);
+    const bottom = entries
+        .slice(5)
+        .sort((a, b) => a.count - b.count || alphabetical(a, b))
+        .slice(0, 5);
+    return [
+        ...top.map((row) => ({ ...row, group: 'Most common' })),
+        ...bottom.map((row) => ({ ...row, group: 'Least common' })),
+    ];
+}
+
+/** Database coverage is an intersection, independent of extra regex matches. */
+export function getNameDetectionSummary(patternNames, databaseNames, nativeNames) {
+    const matchedDatabaseNames = patternNames
+        ? [...databaseNames].filter((name) => patternNames.has(name)).length
+        : null;
+    return {
+        patternCount: patternNames?.size ?? null,
+        databaseCount: databaseNames.size,
+        nativeCount: nativeNames.size,
+        matchedDatabaseNames,
+        databaseCoverage:
+            patternNames && databaseNames.size
+                ? (matchedDatabaseNames * 100) / databaseNames.size
+                : null,
+    };
+}
+
+/** Explicit speaker escapes are authoritative only with their enabled parser. */
+export function getAutomaticPluginNamePattern(plugins, getNames) {
+    const enabled = new Set(
+        (plugins || [])
+            .filter((plugin) => plugin?.status === true && typeof plugin.name === 'string')
+            .map((plugin) => plugin.name.split('/').pop().toLowerCase())
+    );
+    for (const rule of PREDEFINED_NAME_PATTERNS) {
+        if (!rule.automaticPlugins?.some((name) => enabled.has(name))) continue;
+        const names = getNames(rule.pattern);
+        if (names.size) return { pattern: rule.pattern, names };
+    }
+    return null;
 }

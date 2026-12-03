@@ -3,7 +3,7 @@ import { ensureTranslationRuntime } from '../js/translation-runtime/TranslationR
 import { createTranslationBatchManager } from '../translate-engines/batch-manager/TranslationBatchManagerFactory.js';
 import { getRowsPerPage, setRowsPerPage } from '../js/TableSettings.js';
 import { ConfirmDialog } from '../js/DialogHelper.js';
-import { PREDEFINED_NAME_PATTERNS } from '../js/translation-runtime/NamePatterns.js';
+import NamePatternPicker from '../components/NamePatternPicker.js';
 import {
     addNamesToCache,
     findNamesInCache,
@@ -19,6 +19,7 @@ import { PLUGIN_TRANSLATOR_REGISTRY } from '../translate-engines/plugins/PluginT
 
 export default {
     name: 'TranslateNamesPanel',
+    components: { NamePatternPicker },
 
     template: `
 <v-card flat class="ma-0 pa-0 fill-height panel-with-sticky-table cheat-names-panel">
@@ -169,46 +170,7 @@ export default {
             </v-card-actions>
         </v-card>
     </v-dialog>
-    <v-dialog v-model="patternPickerOpen" max-width="860">
-        <v-card>
-            <v-card-title class="text-subtitle-1 font-weight-bold">
-                Select name pattern
-            </v-card-title>
-            <v-card-text>
-                <div class="text-caption mb-3">
-                    Patterns are used case-insensitively. Capture group 1 must be the character name.
-                </div>
-                <v-table density="compact">
-                    <thead>
-                        <tr>
-                            <th class="text-left caption text-white" style="width: 40%;">Pattern</th>
-                            <th class="text-left caption text-white">Example</th>
-                            <th class="text-right caption text-white" style="width: 92px;"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="item in predefinedNamePatterns" :key="item.pattern">
-                            <td>
-                                <pre class="text-caption mb-0" style="white-space: pre-wrap;">{{ item.pattern }}</pre>
-                            </td>
-                            <td>
-                                <pre class="text-caption mb-0" style="white-space: pre-wrap;">{{ item.example }}</pre>
-                            </td>
-                            <td class="text-right">
-                                <v-btn size="x-small" color="primary" @click="selectNamePattern(item.pattern)">
-                                    Use
-                                </v-btn>
-                            </td>
-                        </tr>
-                    </tbody>
-                </v-table>
-            </v-card-text>
-            <v-card-actions>
-                <v-spacer></v-spacer>
-                <v-btn variant="text" @click="patternPickerOpen = false">Close</v-btn>
-            </v-card-actions>
-        </v-card>
-    </v-dialog>
+    <name-pattern-picker v-model="patternPickerOpen" @select="selectNamePattern" />
 
     <v-data-table return-object
         class="mt-2 table-with-sticky-footer"
@@ -335,7 +297,6 @@ export default {
                     value: 'fill_before_llm',
                 },
             ],
-            predefinedNamePatterns: PREDEFINED_NAME_PATTERNS,
             tableHeaders: [
                 {
                     text: 'Lp.',
@@ -379,7 +340,13 @@ export default {
         this.refresh();
         const runtime = ensureTranslationRuntime();
         this.unsubscribeNames = onTranslateCacheRuntimeChanged(({ reason }) => {
-            if (reason === 'quick-translation-name-pattern') {
+            if (
+                [
+                    'quick-translation-name-pattern',
+                    'quick-translation-generated-name-pattern',
+                    'quick-translation-rejected-name-pattern',
+                ].includes(reason)
+            ) {
                 this.namePattern = runtime.namePatternForEnforcing;
             }
             if (reason === 'quick-translation-found-names' || reason === 'settings-language') {

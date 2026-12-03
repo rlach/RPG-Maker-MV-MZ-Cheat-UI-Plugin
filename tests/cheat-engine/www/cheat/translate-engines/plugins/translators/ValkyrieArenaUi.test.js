@@ -73,6 +73,7 @@ it('collects note fields referenced by drawNoteText, including multiline Breaker
         'fetch',
         vi.fn(async (url) => ({
             ok: true,
+            text: async () => 'var $plugins = '+JSON.stringify(window.$plugins.map(p => ({...p,status:true})))+';',
             json: async () =>
                 url === 'data/Armors.json'
                     ? [null, { id: 26, note: '<noteValue:非生物を破壊出来る\n斧を召喚\n>' }]

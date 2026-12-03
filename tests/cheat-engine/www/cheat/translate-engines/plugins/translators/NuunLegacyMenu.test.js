@@ -37,6 +37,13 @@ it('detects and scans the flat legacy menu layout without evaluating scripts', a
             },
         },
     ]);
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({
+            ok: true,
+            text: async () => `var $plugins = ${JSON.stringify($plugins)};`,
+        }))
+    );
     const translator = new NuunMenuScreenExTranslator();
     expect(translator.detectPlugin()).toBe(true);
     const entries = await translator.buildScanEntries();
@@ -107,7 +114,9 @@ it('renders menu locations through existing map translations and preserves map d
     runtime.translationCache.set('map_name:ビスクの港', 'Bisk Port');
     const drawn = [];
     const prototype = {
-        drawText(text) { drawn.push(text); },
+        drawText(text) {
+            drawn.push(text);
+        },
         nuun_DrawMenuInfoContentsCurrentLocation() {
             this.drawText('Current Location');
             this.drawText($gameMap.displayName());
@@ -119,7 +128,9 @@ it('renders menu locations through existing map translations and preserves map d
     expect(drawn).toEqual(['Current Location', 'Bisk Port']);
     expect($gameMap.displayName()).toBe('ビスクの港');
     expect(Object.hasOwn(instance, 'drawText')).toBe(false);
-    expect(runtime.trackCacheKeyUsage).toHaveBeenCalledWith('map_name:ビスクの港', { harvestMissing: true });
+    expect(runtime.trackCacheKeyUsage).toHaveBeenCalledWith('map_name:ビスクの港', {
+        harvestMissing: true,
+    });
     runtime.enabled = false;
     instance.nuun_DrawMenuInfoContentsCurrentLocation();
     expect(drawn.slice(-2)).toEqual(['Current Location', 'ビスクの港']);
@@ -128,7 +139,11 @@ it('renders menu locations through existing map translations and preserves map d
 it('translates map values in closure-local NUUN info windows', () => {
     vi.stubGlobal('window', globalThis);
     vi.stubGlobal('$gameMap', { displayName: () => 'ビスクの港' });
-    class WindowBase { drawText(text) { return text; } }
+    class WindowBase {
+        drawText(text) {
+            return text;
+        }
+    }
     class Window_InfoMenu extends WindowBase {}
     vi.stubGlobal('Window_Base', WindowBase);
     const translator = new NuunMenuScreenExTranslator();

@@ -1,3 +1,4 @@
+import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 import { DATA_CONTAINER_TRANSLATION_DEFINITIONS } from '../../translation-phases/DataContainerDefinitions.js';
 
@@ -9,6 +10,8 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
         this._scanPrepared = false;
         this._scanEntries = [];
         this._scanPromise = null;
+        this.sourceRecords = new Map();
+        this.displayTexts = new PluginDisplayVariables(this);
     }
 
     getPluginName() {
@@ -67,6 +70,10 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
             return '';
         }
 
+        const type = this.getDataTypeByObject(dataObject);
+        const source = this.sourceRecords.get(`${type}:${dataObject.id}`);
+        if (source) return source[field] || '';
+
         const originalMap =
             dataObject._translateOriginal && typeof dataObject._translateOriginal === 'object'
                 ? dataObject._translateOriginal
@@ -76,16 +83,26 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
             return originalMap[field];
         }
 
-        const raw = dataObject[field];
-        return this.isUsableText(raw) ? raw : '';
+        return '';
     }
 
-    resolveRuntimeTranslation(runtime, dataObject, field) {
-        if (!runtime) {
+    resolveDatabaseFieldTranslation(runtime, dataObject, field) {
+        if (!runtime || !this.isRuntimeTranslationActive(runtime)) {
             return null;
         }
 
         const originalText = this.getOriginalFieldValue(dataObject, field);
+        const variable = /^\\V\[(\d+)\]$/i.exec(originalText);
+        if (variable) {
+            const value = window.$gameVariables?.value(Number(variable[1]));
+            if (typeof value === 'string') {
+                const type = this.getDataTypeByObject(dataObject);
+                const translated = this.displayTexts.entries.has(value)
+                    ? super.resolveRuntimeTranslation(value, runtime, `${type}_${field}`)
+                    : this.displayTexts.resolveText(value, runtime);
+                if (translated !== value) return translated;
+            }
+        }
         if (!this.isUsableText(originalText)) {
             return null;
         }
@@ -100,7 +117,9 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
                 { missValue: null }
             );
             if (this.isUsableText(directCached)) {
-                return directCached;
+                return window.PluginManagerEx?.convertEscapeCharacters
+                    ? window.PluginManagerEx.convertEscapeCharacters(directCached)
+                    : directCached;
             }
         }
 
@@ -140,7 +159,11 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
         Window_Base.prototype.drawItemName = function (item) {
             try {
                 const runtime = translator.getRuntime();
-                const translatedName = translator.resolveRuntimeTranslation(runtime, item, 'name');
+                const translatedName = translator.resolveDatabaseFieldTranslation(
+                    runtime,
+                    item,
+                    'name'
+                );
 
                 if (translator.isUsableText(translatedName) && item && typeof item === 'object') {
                     arguments[0] = {
@@ -167,7 +190,7 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
             Window_Help.prototype.setItem = function (item) {
                 try {
                     const runtime = translator.getRuntime();
-                    const translatedDescription = translator.resolveRuntimeTranslation(
+                    const translatedDescription = translator.resolveDatabaseFieldTranslation(
                         runtime,
                         item,
                         'description'
@@ -194,46 +217,77 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
             };
         }
 
+        // FTKR bypasses drawItemName and reads DynamicDatabase getters directly.
+        const prototype = window.Window_Base.prototype;
+        if (typeof prototype.drawCssActorEquip === 'function') {
+            const native = prototype.drawCssActorEquip;
+            prototype.drawCssActorEquip = function (actor, ...args) {
+                if (!translator.isRuntimeTranslationActive())
+                    return native.call(this, actor, ...args);
+                const view = Object.create(actor);
+                view.equips = () =>
+                    actor.equips().map((item) =>
+                        item
+                            ? {
+                                  ...item,
+                                  name:
+                                      translator.resolveDatabaseFieldTranslation(
+                                          translator.getRuntime(),
+                                          item,
+                                          'name'
+                                      ) || item.name,
+                              }
+                            : item
+                    );
+                return native.call(this, view, ...args);
+            };
+        }
+
         window[RUNTIME_HOOK_GUARD] = true;
         return true;
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
+        if (this._scanPrepared) return;
+        this._scanPromise ??= this.buildScanEntries()
             .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
+                this._scanEntries = entries;
                 this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[DynamicDatabaseTranslator] Scan failed', error);
             })
             .finally(() => {
                 this._scanPromise = null;
             });
-
         return this._scanPromise;
     }
 
-    buildScanEntries() {
+    async buildScanEntries() {
         const entries = [];
+        const files = {
+            item: 'Items',
+            skill: 'Skills',
+            class: 'Classes',
+            enemy: 'Enemies',
+            armor: 'Armors',
+            weapon: 'Weapons',
+            map: 'MapInfos',
+            state: 'States',
+        };
+        const sources = new Map(
+            await Promise.all(
+                Object.entries(files).map(async ([type, file]) => {
+                    const response = await fetch(`data/${file}.json`);
+                    if (!response.ok)
+                        throw new Error(`Cannot read original ${file}: ${response.status}`);
+                    const records = await response.json();
+                    for (const record of records)
+                        if (record) this.sourceRecords.set(`${type}:${record.id}`, record);
+                    return [type, records];
+                })
+            )
+        );
 
         for (const definition of DATA_CONTAINER_TRANSLATION_DEFINITIONS) {
-            const container =
-                definition && typeof definition.getContainer === 'function'
-                    ? definition.getContainer()
-                    : null;
+            const container = sources.get(definition.cachePrefix);
             const fields = Array.isArray(definition && definition.fields) ? definition.fields : [];
             const cachePrefix = String((definition && definition.cachePrefix) || '').trim();
 
@@ -248,7 +302,7 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
                 }
 
                 for (const field of fields) {
-                    const text = this.getOriginalFieldValue(dataObject, field);
+                    const text = dataObject[field];
                     if (!this.isUsableText(text)) {
                         continue;
                     }
@@ -267,6 +321,8 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
             }
         }
 
+        for (const entry of entries) this.displayTexts.collectDisplayReferences(entry.text);
+        await this.displayTexts.buildCatalog();
         return entries;
     }
 

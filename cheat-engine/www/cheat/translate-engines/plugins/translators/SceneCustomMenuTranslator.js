@@ -1,7 +1,10 @@
 import { DisplayVariableCatalogTranslator } from '../DisplayVariableCatalogTranslator.js';
-import { collectScriptVariableAssignments } from '../ScriptVariableAssignments.js';
+import {
+    collectScriptVariableAssignments,
+    collectScriptDisplayVariableIds,
+} from '../ScriptVariableAssignments.js';
 import { extractJavaScriptTextCatalog } from './JavaScriptTextCatalog.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { parseJsonSafely, readOriginalPluginParameters } from './TranslatorHelpers.js';
 
 function normalizeCacheSourceText(value) {
     return typeof value === 'string' ? value : '';
@@ -53,9 +56,11 @@ function extractWindowEntries(win, sceneId, winIdx) {
         }
     }
 
-    const itemDrawScript = parseJsonSafely(win.ItemDrawScript, null);
-    if (Array.isArray(itemDrawScript)) {
-        const catalog = extractJavaScriptTextCatalog(itemDrawScript.join('\n'));
+    for (const field of ['ItemDrawScript', 'ItemDrawMultiLineScript']) {
+        const script = parseJsonSafely(win[field], win[field]);
+        if (!script) continue;
+        const sourceText = Array.isArray(script) ? script.join('\n') : script;
+        const catalog = extractJavaScriptTextCatalog(sourceText);
         for (const entry of catalog.entries) {
             entries.push({ ...entry, kind: 'itemDrawScriptText', source });
         }
@@ -407,10 +412,6 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
         if (this._scanPrepared) {
             return;
         }
@@ -440,20 +441,7 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
     }
 
     async buildScanEntries() {
-        const pluginEntry = Array.isArray(window.$plugins)
-            ? window.$plugins.find(
-                  (p) =>
-                      p &&
-                      typeof p.name === 'string' &&
-                      p.name.trim().toLowerCase() === 'scenecustommenu'
-              )
-            : null;
-
-        if (!pluginEntry?.parameters) {
-            return [];
-        }
-
-        const params = pluginEntry.parameters;
+        const params = await readOriginalPluginParameters([this.getPluginName()]);
         await this._loadActorSourceNames();
         const entries = [];
         const fields = new Set();
@@ -464,7 +452,13 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
                 entries.push(...extractSceneEntries(scene));
                 for (const rawWindow of parseJsonSafely(scene.WindowList, [])) {
                     const win = parseJsonSafely(rawWindow, {});
-                    for (const script of parseJsonSafely(win.ItemDrawScript, [])) {
+                    const scriptFields = ['ItemDrawScript', 'ItemDrawMultiLineScript'];
+                    for (const field of scriptFields) {
+                        const payload = parseJsonSafely(win[field], win[field]);
+                        if (!payload) continue;
+                        const script = Array.isArray(payload) ? payload.join('\n') : payload;
+                        for (const id of collectScriptDisplayVariableIds(script))
+                            this.displayVariables.add(id);
                         for (const match of script.matchAll(/item\.meta\[['"]([^'"]+)['"]\]/g)) {
                             fields.add(match[1]);
                         }

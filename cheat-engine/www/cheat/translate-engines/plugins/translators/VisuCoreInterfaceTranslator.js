@@ -1,5 +1,9 @@
 import { VisuMenuCatalogTranslator } from '../VisuMenuCatalogTranslator.js';
-import { walkNestedJsonLike, parseJsonSafely } from './TranslatorHelpers.js';
+import {
+    walkNestedJsonLike,
+    parseJsonSafely,
+    createPositionalFormatCatalogEntry,
+} from './TranslatorHelpers.js';
 import { extractJavaScriptTextCatalog } from './JavaScriptTextCatalog.js';
 
 /** VisuStella core interfaces: parameter vocabulary and display-only database names. */
@@ -14,6 +18,10 @@ export class VisuCoreInterfaceTranslator extends VisuMenuCatalogTranslator {
             'VisuMZ_1_ItemsEquipsCore',
             'VisuMZ_1_MainMenuCore',
             'VisuMZ_1_SaveCore',
+            'VisuMZ_1_SkillsStatesCore',
+            'VisuMZ_2_PartySystem',
+            'VisuMZ_2_AggroControlSys',
+            'VisuMZ_2_EnhancedTpSystem',
             'VisuMZ_3_FrontviewBattleUI',
             'VisuMZ_3_VictoryAftermath',
             'VisuMZ_4_FullFieldRecovery',
@@ -37,8 +45,12 @@ export class VisuCoreInterfaceTranslator extends VisuMenuCatalogTranslator {
             const field = path.at(-1) || '';
             if (field.endsWith(':func')) {
                 try {
-                    for (const entry of extractJavaScriptTextCatalog(value).entries)
-                        this.entries.set(entry.text, entry);
+                    for (const entry of extractJavaScriptTextCatalog(value).entries) {
+                        const formatted = /%\d+/.test(entry.text)
+                            ? createPositionalFormatCatalogEntry(entry.text)
+                            : entry;
+                        this.entries.set(formatted.text, formatted);
+                    }
                 } catch {
                     /* Expression-only configuration is not a JavaScript statement. */
                 }
@@ -99,6 +111,16 @@ export class VisuCoreInterfaceTranslator extends VisuMenuCatalogTranslator {
     }
     async collectAdditionalTexts() {
         await super.collectAdditionalTexts();
+        if (this.findPluginEntry('VisuMZ_1_SkillsStatesCore')?.status) {
+            const statesResponse = await fetch('data/States.json');
+            if (!statesResponse.ok) throw new Error('Cannot read original state help');
+            for (const state of await statesResponse.json())
+                for (const match of (state?.note || '').matchAll(
+                    /<Help Description>([\s\S]*?)<\/Help Description>/gi
+                ))
+                    for (const text of [match[1].trim(), ...match[1].trim().split('\n')])
+                        if (this.isUsableText(text)) this.entries.set(text, { text });
+        }
         const response = await fetch('data/Enemies.json');
         if (!response.ok) throw Error(`Cannot read Enemies: ${response.status}`);
         const enemies = JSON.parse(await response.text());
@@ -131,11 +153,5 @@ export class VisuCoreInterfaceTranslator extends VisuMenuCatalogTranslator {
         const total = this.entries.size + (this.enemyNames?.size || 0);
         const left = this.collectUntranslated({ runtime }).length;
         return { total, left, totalStrings: total, leftStrings: left };
-    }
-    enablePluginTranslation() {
-        if (!super.enablePluginTranslation()) return false;
-        if (typeof window.Bitmap?.prototype.drawText === 'function')
-            this.hookDrawing(window.Bitmap.prototype, 'drawText');
-        return true;
     }
 }

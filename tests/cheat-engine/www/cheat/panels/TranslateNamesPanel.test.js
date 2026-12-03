@@ -13,12 +13,8 @@ async function loadModules() {
     });
     const [{ translateOnTheFlyCoreMethods }, { ensureTranslationRuntime }, panelModule] =
         await Promise.all([
-            import(
-                '../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslateOnTheFlyCoreMethods.js'
-            ),
-            import(
-                '../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslationRuntime.js'
-            ),
+            import('../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslateOnTheFlyCoreMethods.js'),
+            import('../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslationRuntime.js'),
             import('../../../../../cheat-engine/www/cheat/panels/TranslateNamesPanel.js'),
         ]);
     return {
@@ -28,6 +24,22 @@ async function loadModules() {
 }
 
 describe('TranslateNamesPanel', () => {
+    it('shows a generated regex immediately even when validation rejects its syntax', async () => {
+        const { ensureTranslationRuntime, TranslateNamesPanel } = await loadModules();
+        const runtime = ensureTranslationRuntime();
+        const vm = { ...TranslateNamesPanel.data(), refresh: vi.fn() };
+        TranslateNamesPanel.created.call(vm);
+        try {
+            runtime.namePatternForEnforcing = '[';
+            runtime.notifyCacheRuntime('quick-translation-generated-name-pattern');
+            expect(vm.namePattern).toBe('[');
+            runtime.namePatternForEnforcing = '';
+            runtime.notifyCacheRuntime('quick-translation-rejected-name-pattern');
+            expect(vm.namePattern).toBe('');
+        } finally {
+            vm.unsubscribeNames();
+        }
+    });
     it('persists empty translation when user clears the field and stays empty after refresh', async () => {
         const { ensureTranslationRuntime, TranslateNamesPanel } = await loadModules();
         const runtime = ensureTranslationRuntime();

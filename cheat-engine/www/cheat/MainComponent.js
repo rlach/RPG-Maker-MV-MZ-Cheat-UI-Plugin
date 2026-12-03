@@ -1,3 +1,7 @@
+import {
+    getOverlayDimWhenNotHovered,
+    OVERLAY_APPEARANCE_EVENT,
+} from './js/OverlayAppearanceSettings.js';
 import CheatModal from './CheatModal.js';
 import { GLOBAL_SHORTCUT } from './js/GlobalShortcut.js';
 import { GeneralCheat, MessageCheat } from './js/CheatHelper.js';
@@ -10,6 +14,13 @@ import { Key, UNASSIGNED_KEY_CODE } from './js/KeyCodes.js';
 import { Alert } from './js/AlertHelper.js';
 import { CHEAT_WINDOW_MANAGER } from './js/CheatWindowManager.js';
 import { isUtilsReady } from './js/Tools.js';
+import {
+    getOverlayLauncherSettings,
+    getOverlayLauncherStyle,
+    OVERLAY_LAUNCHER_EVENT,
+} from './js/OverlayLauncherSettings.js';
+import { subscribeRootWindowEvent } from './js/RootWindowState.js';
+import { HACKS_RUNTIME } from './js/HacksRuntime.js';
 
 export default {
     name: 'MainComponent',
@@ -24,12 +35,19 @@ export default {
 <div
     class="pa-2"
     ref="rootDiv">
+    <v-btn v-if="launcher.enabled && !isExternalWindow && !show" icon size="36"
+        :style="launcherStyle" aria-label="Open cheat overlay" title="Open cheat overlay"
+        @pointerdown.stop @mousedown.stop @touchstart.stop @click.stop.prevent="openOverlay">
+        <v-icon size="20">mdi-tune</v-icon>
+    </v-btn>
     <v-fade-transition leave-absolute>
         <cheat-modal
             id="cheat-modal"
-            class="opaque-on-mouseover"
+            :class="{ 'opaque-on-mouseover': dimOverlayWhenNotHovered && !isExternalWindow }"
             v-model:current-component-name="currentComponentName"
             v-if="show"
+            :show-close-button="launcher.enabled && !isExternalWindow"
+            @close="closeOverlay"
             >
         </cheat-modal>
     </v-fade-transition>
@@ -39,12 +57,6 @@ export default {
     <boxing-modal></boxing-modal>
 </div>`,
 
-    style: `
-    #cheat-modal: {
-        opacity: 0.7;
-    }
-    `,
-
     data() {
         const defaultComponent = window.__CHEAT_DEFAULT_COMPONENT__ || null;
         return {
@@ -52,6 +64,9 @@ export default {
             show: false,
             currentComponentName: defaultComponent,
             cheatInitializedNotificationShown: false,
+            launcher: { ...getOverlayLauncherSettings() },
+            dimOverlayWhenNotHovered: getOverlayDimWhenNotHovered(),
+            isExternalWindow: !!window.__CHEAT_EXTERNAL_WINDOW__,
         };
     },
 
@@ -82,14 +97,27 @@ export default {
     },
 
     mounted() {
+        this.unsubscribeAppearance = subscribeRootWindowEvent(OVERLAY_APPEARANCE_EVENT, () => {
+            this.dimOverlayWhenNotHovered = getOverlayDimWhenNotHovered();
+        });
+        this.unsubscribeLauncher = subscribeRootWindowEvent(OVERLAY_LAUNCHER_EVENT, () => {
+            this.launcher = { ...getOverlayLauncherSettings() };
+        });
         this.notifyCheatInitialized();
     },
 
     beforeUnmount() {
+        this.unsubscribeAppearance?.();
+        this.unsubscribeLauncher?.();
         window.removeEventListener('keydown', this.onGlobalKeyDown);
         window.removeEventListener('keyup', this.onGlobalKeyUp);
     },
 
+    computed: {
+        launcherStyle() {
+            return getOverlayLauncherStyle(this.launcher.corner);
+        },
+    },
     watch: {
         show: {
             immediate: true,
@@ -98,6 +126,12 @@ export default {
     },
 
     methods: {
+        openOverlay() {
+            this.show = true;
+        },
+        closeOverlay() {
+            this.show = false;
+        },
         isCombiningKeyCode(keyCode) {
             return (
                 keyCode === 16 ||
@@ -328,12 +362,32 @@ export default {
             const shortcutLabel = toggleShortcut.asDisplayString();
 
             const highlightedShortcut = `<span style="color:#ffd54f">${this.escapeHtml(shortcutLabel)}</span>`;
-            Alert.html(
+            Alert.action(
+                'info',
                 `Cheat engine initialized, press ${highlightedShortcut} to open menu`,
-                null,
-                5000
+                'or click here',
+                () => this.openOverlay(),
+                5000,
+                true
             );
             this.cheatInitializedNotificationShown = true;
+            const unsafeSavePath = HACKS_RUNTIME.getUnsafeMvSavePath();
+            if (unsafeSavePath)
+                Alert.action(
+                    'warn',
+                    `This game saves at the drive root (${unsafeSavePath}). Enable the save path fix to save inside the game folder. Existing saves are not moved.`,
+                    'Enable save path fix',
+                    () => {
+                        if (HACKS_RUNTIME.setMvLocalSavePathFixEnabled(true))
+                            Alert.success(
+                                'Save path fix enabled. New saves will use the game folder.',
+                                null,
+                                5000
+                            );
+                        else Alert.error('The save path fix could not be enabled.');
+                    },
+                    -1
+                );
         },
 
         getCurrentCheatVersion() {

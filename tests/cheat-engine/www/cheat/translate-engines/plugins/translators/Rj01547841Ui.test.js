@@ -45,7 +45,7 @@ it('catalogs and renders evaluated menu templates while preserving executable sc
     vi.stubGlobal('window', { $plugins: [{ name: 'SceneCustomMenu', status: true, parameters }] });
     vi.stubGlobal(
         'fetch',
-        vi.fn(async () => ({ ok: true, json: async () => [] }))
+        vi.fn(async () => ({ ok: true, json: async () => [], text: async () => 'var $plugins = '+JSON.stringify(window.$plugins)+';' }))
     );
     const translator = new SceneCustomMenuTranslator();
     vi.spyOn(translator, '_scheduleEnablePluginTranslation').mockImplementation(() => {});

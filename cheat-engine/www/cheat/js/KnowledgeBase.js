@@ -394,15 +394,16 @@ export function buildKnowledgeHints(relevantEntries) {
  */
 export function buildKbaseInstruction() {
     return (
-        'If you encounter any proper names that were not passed in the previous list, ' +
-        'add them at the end of THE SAME JSON, in key "kbase". If you put it into different' +
-        'JSON it will be REJECTED. Add description only if you have additional ' +
-        'context from the dialogue. Main focus should be key:translation pairs to ensure ' +
-        'consistent naming convention. Description is optional and should be short, like ' +
-        'Never include escaped transport tags in a knowledge key, translation or description. ' +
-        '"Capital name of SampleCountry".\n' +
-        'Example:\n' +
-        '"kbase": [{"key": "例題技法：例示的技法", "translation": "Example Technique of Examplatory Example", "description": "Special technique used by LLM ninja"}]'
+        'The optional "kbase" field is an APPEND-ONLY DELTA, never a copy of the supplied knowledge base. ' +
+        'Return ONLY NEW proper names or distinctive named terms actually encountered in the CURRENT source text ' +
+        'and translated in this response. Do NOT repeat any entry already provided in the knowledge hints, official ' +
+        'name translations, or other reference lists, even if you used it or want to change its translation. ' +
+        'Do NOT output the full knowledge base, ordinary sentences, common vocabulary, or inferred names absent from the source. ' +
+        'If there are no new entries, omit "kbase" or return "kbase": []. ' +
+        'Place it inside THE SAME response JSON object as the translations. Each new entry has "key" (source spelling) ' +
+        'and "translation"; an optional short "description" must contain only context established by the source. ' +
+        'Never include escaped transport tags in these fields. ' +
+        'Example of one NEW entry only: "kbase": [{"key":"例題技法","translation":"Example Technique"}].'
     );
 }
 

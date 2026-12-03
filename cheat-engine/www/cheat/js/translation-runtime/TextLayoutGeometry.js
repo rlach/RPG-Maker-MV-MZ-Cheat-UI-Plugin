@@ -42,7 +42,12 @@ function measureFont(window, Bitmap) {
     return { baseFontSize, digitWidth, measureGlyph, resizeFont };
 }
 
-function describeWindow(window, { Bitmap, Window_Base, ImageManager }, description, mv) {
+export function describeTextLayoutWindow(
+    window,
+    { Bitmap, Window_Base, ImageManager },
+    description,
+    mv
+) {
     const contentWidth =
         !description && mv
             ? window.windowWidth() - window.standardPadding() * 2
@@ -69,7 +74,7 @@ function getStandardHelpLayout(root, mv) {
             ? 2
             : new Rectangle(0, 0, Graphics.boxWidth, Window_Help.prototype.fittingHeight(2));
         const help = new Window_Help(rect);
-        const layout = describeWindow(help, root, true, mv);
+        const layout = describeTextLayoutWindow(help, root, true, mv);
         if (layout) layout.window = help;
         standardHelpLayouts.set($gameSystem, layout);
     }
@@ -95,7 +100,13 @@ function getStandardMessageWindow(root, scene, mv) {
     return standardMessageWindows.get(scene);
 }
 
-export function resolveTextLayout(runtime, type, root = getRootWindow(), preview = false) {
+export function resolveTextLayout(
+    runtime,
+    type,
+    root = getRootWindow(),
+    preview = false,
+    sourceText
+) {
     if ((!preview && runtime.manuallySetTextWidths) || !root.$gameSystem || !root.Bitmap)
         return null;
     const mv = root.Utils?.RPGMAKER_NAME === 'MV';
@@ -118,7 +129,7 @@ export function resolveTextLayout(runtime, type, root = getRootWindow(), preview
         if (window?.contents) {
             layout = windowLayouts.get(window);
             if (!layout) {
-                layout = describeWindow(window, root, description, mv);
+                layout = describeTextLayoutWindow(window, root, description, mv);
                 if (layout) windowLayouts.set(window, layout);
             }
         } else if (description && root.Window_Help && root.Graphics?.boxWidth) {
@@ -140,7 +151,7 @@ export function resolveTextLayout(runtime, type, root = getRootWindow(), preview
         }
         const geometry = applyTextLayoutProviders(
             { width: layout.width, inset, font: layout.font, maxRows: layout.maxRows },
-            { window: window || layout.window, type, root },
+            { window: window || layout.window, type, root, sourceText },
             root
         );
         const width = geometry.width - geometry.inset;

@@ -31,3 +31,30 @@ it('translates expanded text for drawing and measurement while keeping toggle va
     expect(target.drawTextEx('\\v[35]')).toBe('Sweat ON');
     expect(values[35]).toBe('汗 ON');
 });
+
+
+it('collects static draw payloads, half-width katakana, multiline scripts and referenced variable strings from original files', async () => {
+    vi.stubGlobal('window', globalThis);
+    const translator = new SceneCustomMenuTranslator();
+    const win = {ItemDrawScript:JSON.stringify([
+        'this.drawText("ﾋﾟｱｽ", 0, 0);',
+        'this.drawText($gameVariables.value(9), 0, 0);',
+        '$gameVariables.value(581);',
+        'if ($gameVariables.value(99)) this.drawText(`Text ${$gameVariables.value(10)}`, 0, 0);'
+    ]),ItemDrawMultiLineScript:JSON.stringify(['this.drawText("ﾃﾞｨﾙﾄﾞ", 0, 0);'])};
+    const parameters = {Scene1:JSON.stringify({Id:'status',WindowList:JSON.stringify([JSON.stringify(win)])})};
+    vi.stubGlobal('$plugins', [{name:'SceneCustomMenu',status:true,parameters:{}}]);
+    vi.stubGlobal('fetch', async () => ({ok:true,text:async () => 'var $plugins = '+JSON.stringify([{name:'SceneCustomMenu',status:true,parameters}])+';'}));
+    translator._loadActorSourceNames = async () => {};
+    for (const entry of await translator.buildScanEntries()) translator.entries.set(entry.text,entry);
+    expect([...translator.displayVariables]).toEqual([9,581,10]);
+    translator.collectCommandTexts([
+        {code:122,parameters:[9,9,0,4,'"催眠スキルツリー"']},
+        {code:122,parameters:[10,10,0,4,'"パーティーの並び順を"']},
+        {code:122,parameters:[10,10,1,4,'"変更してください。"']},
+        {code:122,parameters:[99,99,0,4,'"Internal selector"']}
+    ]);
+    await translator.collectAdditionalTexts();
+    expect([...translator.entries.keys()]).toEqual(expect.arrayContaining(['ﾋﾟｱｽ','ﾃﾞｨﾙﾄﾞ','催眠スキルツリー','パーティーの並び順を','変更してください。']));
+    expect(translator.entries.has('Internal selector')).toBe(false);
+});

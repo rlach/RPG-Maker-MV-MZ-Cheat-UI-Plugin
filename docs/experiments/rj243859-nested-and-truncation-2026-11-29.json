@@ -1,0 +1,304 @@
+[
+    {
+        "name": "full",
+        "elapsedMs": 2121,
+        "lengths": [987],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2343,
+            "completion_tokens": 515,
+            "total_tokens": 2858,
+            "prompt_tokens_details": {
+                "cached_tokens": 2342
+            }
+        },
+        "keys": ["i0t"],
+        "expectedNewlines": 37,
+        "actualNewlines": 27,
+        "tail": "G:sn⟫Upon seeing the letter, Chiyo had rushed to the mansion, unable to sit still.⟪TAG:sn⟫⟪TAG:sn⟫When the two met and conversation began,⟪TAG:sn⟫the Deputy, due to regret for what he had done and guilt toward Chiyo,⟪TAG:sn⟫began to say things intended to push Chiyo away.>⟫⟫⟪TAG:sn⟫⟪TAG:at<3/3⟪TAG:sn⟫⟪TAG:sn⟫But no matter what was said, Chiyo did not waver,⟪TAG:sn⟫smilingly accepting the Deputy by saying he had just "
+    },
+    {
+        "name": "split2",
+        "elapsedMs": 2479,
+        "lengths": [499, 488],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2353,
+            "completion_tokens": 519,
+            "total_tokens": 2872,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "mp2"],
+        "expectedNewlines": 37,
+        "actualNewlines": 27,
+        "tail": "sn⟫After seeing that letter, Chiyo had come to the mansion, unable to sit still.⟪TAG:sn⟫⟪TAG:sn⟫The two met and began to talk, but⟪TAG:sn⟫due to his regret over what he had done and his guilt toward Chiyo,⟪TAG:sn⟫the Deputy began to say things meant to push her away.>⟫⟫⟪TAG:sn⟫⟪TAG:at<3/3⟪TAG:sn⟫⟪TAG:sn⟫However, no matter what was said, Chiyo did not waver,⟪TAG:sn⟫smiling and accepting the Deputy, saying he had just "
+    },
+    {
+        "name": "split4",
+        "elapsedMs": 2392,
+        "lengths": [249, 250, 252, 236],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2377,
+            "completion_tokens": 522,
+            "total_tokens": 2899,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "mp2", "mp3"],
+        "expectedNewlines": 37,
+        "actualNewlines": 27,
+        "tail": "n⟫After seeing that letter, Chiyo had come to the mansion, unable to sit still.⟪TAG:sn⟫⟪TAG:sn⟫When the two met and began to speak,⟪TAG:sn⟫the Deputy, due to his regret over his actions and his guilt toward Chiyo,⟪TAG:sn⟫began to say things intended to push Chiyo away.>⟫⟫⟪TAG:sn⟫⟪TAG:at<3/3⟪TAG:sn⟫⟪TAG:sn⟫But no matter what was said, Chiyo did not waver,⟪TAG:sn⟫accepting the Deputy with a smile, saying he had simply "
+    },
+    {
+        "name": "split8",
+        "elapsedMs": 2524,
+        "lengths": [158, 91, 132, 118, 127, 125, 136, 100],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2425,
+            "completion_tokens": 538,
+            "total_tokens": 2963,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "mp2", "mp3", "mp4", "mp5", "mp6"],
+        "expectedNewlines": 37,
+        "actualNewlines": 27,
+        "tail": "ldn't sit still and came all the way to the mansion.⟪TAG:sn⟫⟪TAG:sn⟫The two met and began to talk, but ⟪TAG:sn⟫due to his regret over his actions and his guilt toward Chiyo,⟪TAG:sn⟫the Deputy began to say things that deliberately pushed her away.>⟫⟫⟪TAG:sn⟫⟪TAG:at<3/3⟪TAG:sn⟫⟪TAG:sn⟫However, no matter what was said, Chiyo showed no sign of being shaken;⟪TAG:sn⟫she accepted the Deputy with a smile, saying he had just "
+    },
+    {
+        "name": "pages",
+        "elapsedMs": 2452,
+        "lengths": [321, 316, 350],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2365,
+            "completion_tokens": 525,
+            "total_tokens": 2890,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "mp2", "mp3"],
+        "expectedNewlines": 37,
+        "actualNewlines": 27,
+        "tail": "er, Chiyo had rushed to the mansion, unable to sit still.⟪TAG:sn⟫⟪TAG:sn⟫The two faced each other and began to speak, but⟪TAG:sn⟫due to his regret over what he had done and his guilt toward Chiyo,⟪TAG:sn⟫the Deputy began to say things intended to push her away.⟫⟫⟪TAG:sn⟫⟪TAG:at<3/3⟪TAG:sn⟫⟪TAG:sn⟫However, no matter what was said, Chiyo remained unshaken,⟪TAG:sn⟫accepting the Deputy with a smile, saying he had simply "
+    },
+    {
+        "name": "unconstrained",
+        "elapsedMs": 2928,
+        "lengths": [987],
+        "finish": [],
+        "jsonError": "Unexpected end of JSON input",
+        "expectedNewlines": 37,
+        "actualNewlines": 0,
+        "tail": "",
+        "serverError": {
+            "code": "structured_output_failed",
+            "message": "model did not return valid JSON: Expecting ',' delimiter: line 1 column 1399 (char 1398)"
+        }
+    },
+    {
+        "name": "noquotes",
+        "elapsedMs": 3252,
+        "lengths": [987],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2359,
+            "completion_tokens": 725,
+            "total_tokens": 3084,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "kbase"],
+        "expectedNewlines": 37,
+        "actualNewlines": 37,
+        "tail": "ard, the three returned to the Shrine.⟪TAG:sn⟫There, Chiyo gave ⟪TAG:wa1⟫ a Divine Artifact, saying she had picked it up on the road.⟪TAG:sn⟫⟪TAG:wa1⟫, never imagining a Divine Artifact could be obtained in such a way,⟪TAG:sn⟫was slightly surprised but expressed gratitude for Chiyo's kindness.⟪TAG:sn⟫⟪TAG:sn⟫And after the two returned to the village, the exhausted ⟪TAG:wa1⟫ decided to rest on a futon at the Shrine.>⟫"
+    },
+    {
+        "name": "required",
+        "elapsedMs": 3544,
+        "lengths": [158, 91, 132, 118, 127, 125, 136, 100],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2451,
+            "completion_tokens": 813,
+            "total_tokens": 3264,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "mp2", "mp3", "mp4", "mp5", "mp6", "mp7", "mp8", "kbase"],
+        "expectedNewlines": 37,
+        "actualNewlines": 35,
+        "tail": "he three returned to the Shrine.⟪TAG:sn⟫There, Chiyo gave ⟪TAG:wa1⟫ a Divine Artifact, saying she had picked it up on the road.⟪TAG:sn⟫No one could have imagined a Divine Artifact would be obtained in such a way.⟪TAG:wa1⟫ was ⟪TAG:sn⟫slightly surprised but expressed gratitude for Chiyo's kindness.⟪TAG:sn⟫⟪TAG:sn⟫Then, after the two returned to the village, a tired ⟪TAG:wa1⟫ decided to rest on a futon at the Shrine.>⟫"
+    },
+    {
+        "name": "content2",
+        "elapsedMs": 2583,
+        "lengths": [483, 475],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2327,
+            "completion_tokens": 500,
+            "total_tokens": 2827,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "mp2"],
+        "expectedNewlines": 37,
+        "actualNewlines": 27,
+        "tail": "eeing that letter, Chiyo could no longer sit still and rushed to the mansion.⟪TAG:sn⟫⟪TAG:sn⟫The two met and began to speak, but⟪TAG:sn⟫out of regret for his actions and guilt toward Chiyo,⟪TAG:sn⟫the Deputy began to say things that seemed to intentionally push her away.⟪TAG:sn⟫3/3⟪TAG:sn⟫⟪TAG:sn⟫However, no matter what was said, Chiyo remained unshaken,⟪TAG:sn⟫accepting the Deputy with a smile, saying he had simply "
+    },
+    {
+        "name": "content4",
+        "elapsedMs": 2478,
+        "lengths": [241, 242, 236, 239],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2351,
+            "completion_tokens": 489,
+            "total_tokens": 2840,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "mp2", "mp3"],
+        "expectedNewlines": 37,
+        "actualNewlines": 27,
+        "tail": "TAG:sn⟫Having seen the letter, Chiyo couldn't sit still and came all the way to the mansion.⟪TAG:sn⟫⟪TAG:sn⟫When the two met and conversation began,⟪TAG:sn⟫the Deputy, filled with regret for his actions and guilt toward Chiyo,⟪TAG:sn⟫started saying things intended to push her away.⟪TAG:sn⟫3/3⟪TAG:sn⟫⟪TAG:sn⟫However, no matter what was said, Chiyo remained unfazed,⟪TAG:sn⟫smilingly accepting him, saying he had merely "
+    },
+    {
+        "name": "content8",
+        "elapsedMs": 2730,
+        "lengths": [120, 121, 119, 123, 116, 120, 120, 119],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2401,
+            "completion_tokens": 527,
+            "total_tokens": 2928,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "mp2", "mp3", "mp4", "mp5", "mp6"],
+        "expectedNewlines": 37,
+        "actualNewlines": 28,
+        "tail": "had rushed to the mansion, unable to sit still.⟪TAG:sn⟫⟪TAG:sn⟫The two faced each other and began to talk, but ⟪TAG:sn⟫due to the regret over his actions and his guilt toward Chiyo, the Deputy ⟪TAG:sn⟫began to say things that ⟪TAG:sn⟫purposefully pushed Chiyo away.⟪TAG:sn⟫3/3⟪TAG:sn⟫⟪TAG:sn⟫However, no matter what was said, Chiyo did not seem shaken; ⟪TAG:sn⟫she accepted the Deputy with a smile, saying he had simply "
+    },
+    {
+        "name": "quotecontrol1",
+        "elapsedMs": 3190,
+        "lengths": [958],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2333,
+            "completion_tokens": 701,
+            "total_tokens": 3034,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["mp1", "kbase"],
+        "expectedNewlines": 37,
+        "actualNewlines": 37,
+        "tail": "TAG:sn⟫The three returned to the Shrine afterward.⟪TAG:sn⟫There, Chiyo gave ⟪TAG:wa1⟫ a Divine Artifact, saying she had picked it up on the road.⟪TAG:sn⟫⟪TAG:wa1⟫, never imagining a Divine Artifact would be obtained in such a way,⟪TAG:sn⟫was a little surprised but felt grateful for Chiyo's kindness.⟪TAG:sn⟫⟪TAG:sn⟫After the two returned to the village, the exhausted ⟪TAG:wa1⟫ decided to rest on a futon at the Shrine."
+    },
+    {
+        "name": "quotecontrol2",
+        "elapsedMs": 2853,
+        "lengths": [958],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2333,
+            "completion_tokens": 700,
+            "total_tokens": 3033,
+            "prompt_tokens_details": {
+                "cached_tokens": 2332
+            }
+        },
+        "keys": ["mp1", "kbase"],
+        "expectedNewlines": 37,
+        "actualNewlines": 37,
+        "tail": "sn⟫⟪TAG:sn⟫Afterward, the three returned to the Shrine.⟪TAG:sn⟫There, Chiyo gave ⟪TAG:wa1⟫ a Divine Artifact, saying she had picked it up on the road.⟪TAG:sn⟫⟪TAG:wa1⟫, never expecting to obtain a Divine Artifact in such a manner,⟪TAG:sn⟫was a little surprised but felt grateful for Chiyo's kindness.⟪TAG:sn⟫⟪TAG:sn⟫After the two returned to the village, the exhausted ⟪TAG:wa1⟫ decided to rest on a futon at the Shrine."
+    },
+    {
+        "name": "quotecontrol3",
+        "elapsedMs": 2780,
+        "lengths": [958],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2333,
+            "completion_tokens": 681,
+            "total_tokens": 3014,
+            "prompt_tokens_details": {
+                "cached_tokens": 2332
+            }
+        },
+        "keys": ["mp1", "kbase"],
+        "expectedNewlines": 37,
+        "actualNewlines": 37,
+        "tail": "rward, the three returned to the Shrine.⟪TAG:sn⟫There, Chiyo gave ⟪TAG:wa1⟫ a Divine Artifact, saying she had picked it up on the road.⟪TAG:sn⟫⟪TAG:wa1⟫, who never imagined a Divine Artifact would be obtained in such a way⟪TAG:sn⟫was a bit surprised but expressed gratitude for Chiyo's kindness.⟪TAG:sn⟫⟪TAG:sn⟫And after the two returned to the village, an exhausted ⟪TAG:wa1⟫ decided to rest on the futon at the Shrine."
+    },
+    {
+        "name": "quoteexact1",
+        "elapsedMs": 3250,
+        "lengths": [987],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2361,
+            "completion_tokens": 719,
+            "total_tokens": 3080,
+            "prompt_tokens_details": {
+                "cached_tokens": 0
+            }
+        },
+        "keys": ["i0t", "kbase"],
+        "expectedNewlines": 37,
+        "actualNewlines": 37,
+        "tail": "G:sn⟫The three returned to the Shrine afterward.⟪TAG:sn⟫There, Chiyo gave ⟪TAG:wa1⟫ a Divine Artifact, saying she had picked it up on the road.⟪TAG:sn⟫⟪TAG:wa1⟫, never imagining a Divine Artifact could be obtained in such a way,⟪TAG:sn⟫was a little surprised but expressed gratitude for Chiyo's kindness.⟪TAG:sn⟫⟪TAG:sn⟫After the two returned to the village, a tired ⟪TAG:wa1⟫ decided to rest on a futon at the Shrine.>⟫"
+    },
+    {
+        "name": "quoteexact2",
+        "elapsedMs": 2861,
+        "lengths": [987],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2361,
+            "completion_tokens": 739,
+            "total_tokens": 3100,
+            "prompt_tokens_details": {
+                "cached_tokens": 2360
+            }
+        },
+        "keys": ["i0t", "kbase"],
+        "expectedNewlines": 37,
+        "actualNewlines": 37,
+        "tail": "G:sn⟫⟪TAG:sn⟫Afterward, the three returned to the Shrine.⟪TAG:sn⟫There, Chiyo gave ⟪TAG:wa1⟫ a Divine Artifact, saying she had picked it up on the road.⟪TAG:sn⟫⟪TAG:wa1⟫, never expecting to obtain a Divine Artifact in such a way,⟪TAG:sn⟫was a little surprised but felt grateful for Chiyo's kindness.⟪TAG:sn⟫⟪TAG:sn⟫After the two returned to the village, an exhausted ⟪TAG:wa1⟫ decided to rest on a futon at the Shrine.>⟫"
+    },
+    {
+        "name": "quoteexact3",
+        "elapsedMs": 2769,
+        "lengths": [987],
+        "finish": ["stop"],
+        "usage": {
+            "prompt_tokens": 2361,
+            "completion_tokens": 725,
+            "total_tokens": 3086,
+            "prompt_tokens_details": {
+                "cached_tokens": 2360
+            }
+        },
+        "keys": ["i0t", "kbase"],
+        "expectedNewlines": 37,
+        "actualNewlines": 37,
+        "tail": "AG:sn⟫Afterward, the three returned to the Shrine.⟪TAG:sn⟫There, Chiyo gave ⟪TAG:wa1⟫ a Divine Artifact, saying she had picked it up on the road.⟪TAG:sn⟫⟪TAG:wa1⟫, never imagining a Divine Artifact would be obtained in such a way,⟪TAG:sn⟫was a little surprised but felt grateful for Chiyo's kindness.⟪TAG:sn⟫⟪TAG:sn⟫And after the two returned to the village, a tired ⟪TAG:wa1⟫ decided to rest on a futon at the Shrine.>⟫"
+    }
+]

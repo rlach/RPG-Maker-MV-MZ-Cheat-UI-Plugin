@@ -206,6 +206,6 @@ describe('AIEngine.validateNewlineCounts', () => {
         expect(newlineTag.tagSymbol).toBe('sn');
         expect(newlineTag.requiredConsistency).toBe(false);
         expect(newlineTag.reservedWidth).toBe(0);
-        expect(newlineTag.extraPromptForLlm).toContain('represents newline');
+        expect(newlineTag.extraPromptForLlm).toContain('authored newline');
     });
 });

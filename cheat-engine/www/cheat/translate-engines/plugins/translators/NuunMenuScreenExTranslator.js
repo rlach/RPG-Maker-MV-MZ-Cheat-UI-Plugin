@@ -1,5 +1,6 @@
+import { withVariableDisplayContext } from '../../../js/translation-runtime/VariableDisplayContext.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { parseJsonSafely, readOriginalPluginParameters } from './TranslatorHelpers.js';
 
 const NUUN_FALLBACK_STATUS_LABELS = [
     '会心率',
@@ -26,7 +27,8 @@ const NUUN_FALLBACK_STATUS_LABELS = [
  * Translator for NUUN_MenuScreenEX.
  *
  * Supported versions:
- * - 3.1.13+ (MZ), including CurrentLocation values resolved through map_name
+ * - 3.1.13+ (MZ), including CurrentLocation, paramUnit and display-only expression values
+ * - NUUN_MenuScreen v1.8.0 (MZ): StatusList, InfoHeaderList/InfoFooterList and dateDisplay.
  * - NUUN_MenuScreen_2 (MZ): top-level PageList1..10 parameters.
  *
  * Notes:
@@ -53,7 +55,7 @@ export class NuunMenuScreenExTranslator extends BasePluginTranslator {
     }
 
     getPluginAliases() {
-        return [this.getPluginName(), 'NUUN_MenuScreen_2'];
+        return [this.getPluginName(), 'NUUN_MenuScreen_2', 'NUUN_MenuScreen'];
     }
 
     getCacheType() {
@@ -100,6 +102,11 @@ export class NuunMenuScreenExTranslator extends BasePluginTranslator {
         for (let statusIndex = 0; statusIndex < statusItems.length; statusIndex++) {
             const status = statusItems[statusIndex];
             const paramName = typeof status.ParamName === 'string' ? status.ParamName : '';
+            this.appendEntry(output, status.paramUnit, {
+                field: 'paramUnit',
+                layoutIndex,
+                statusIndex,
+            });
 
             this.appendEntry(output, paramName, {
                 scope: 'pluginParam',
@@ -120,6 +127,11 @@ export class NuunMenuScreenExTranslator extends BasePluginTranslator {
             for (let itemIndex = 0; itemIndex < pageItems.length; itemIndex++) {
                 const item = pageItems[itemIndex];
                 const paramName = typeof item.ParamName === 'string' ? item.ParamName : '';
+                this.appendEntry(output, item.paramUnit, {
+                    field: 'paramUnit',
+                    layoutIndex,
+                    itemIndex,
+                });
                 const freeText = typeof item.Text === 'string' ? item.Text : '';
 
                 this.appendEntry(output, paramName, {
@@ -164,10 +176,6 @@ export class NuunMenuScreenExTranslator extends BasePluginTranslator {
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
         if (this._scanPrepared) {
             return;
         }
@@ -199,14 +207,23 @@ export class NuunMenuScreenExTranslator extends BasePluginTranslator {
 
     async buildScanEntries() {
         const entries = [];
-        const pluginEntry =
-            this.findPluginEntry(this.getPluginName()) || this.findPluginEntry('NUUN_MenuScreen_2');
-        const parameters = pluginEntry?.parameters;
+        const pluginEntry = this.getPluginAliases()
+            .map((name) => this.findPluginEntry(name))
+            .find((plugin) => plugin?.status);
+        const parameters = pluginEntry
+            ? await readOriginalPluginParameters([pluginEntry.name])
+            : null;
 
         if (!parameters || typeof parameters !== 'object') {
             return entries;
         }
 
+        if (pluginEntry?.name === 'NUUN_MenuScreen') {
+            this.collectLayoutStatusEntries(parameters, -1, entries);
+            for (const field of ['InfoHeaderList', 'InfoList', 'InfoSideList'])
+                for (const item of this.parseStructArray(parameters[field]))
+                    this.appendEntry(entries, item.ParamName, { param: field });
+        }
         this.collectHelpListEntries(parameters, entries);
         this.collectMenuLayoutEntries(parameters, entries);
         this.collectLayoutPageListEntries(parameters, -1, entries);
@@ -242,6 +259,9 @@ export class NuunMenuScreenExTranslator extends BasePluginTranslator {
         if (typeof translated.ParamName === 'string') {
             translated.ParamName = this.resolveRuntimeText(translated.ParamName, runtime);
         }
+
+        if (typeof translated.paramUnit === 'string')
+            translated.paramUnit = this.resolveRuntimeText(translated.paramUnit, runtime);
 
         if (typeof translated.Text === 'string') {
             translated.Text = this.resolveRuntimeText(translated.Text, runtime);
@@ -314,7 +334,32 @@ export class NuunMenuScreenExTranslator extends BasePluginTranslator {
             return false;
         }
 
+        // Only the custom-value renderer evaluates DetaEval for display. Keep
+        // condition checks and general game-variable reads outside this context.
+        const statusPrototype = window.Window_StatusBase?.prototype;
+        const orgParam = statusPrototype?.nuun_DrawMenuStatusContentsOrgParam;
+        if (typeof orgParam === 'function') {
+            statusPrototype.nuun_DrawMenuStatusContentsOrgParam = function (...args) {
+                const runtime = getRuntime();
+                if (!translator.isRuntimeTranslationActive(runtime))
+                    return orgParam.apply(this, args);
+                return withVariableDisplayContext(() => orgParam.apply(this, args));
+            };
+        }
         this.hookCurrentLocation(window.Window_InfoMenu?.prototype);
+        const dateDisplay = window.Window_InfoMenu?.prototype.dateDisplay;
+        if (typeof dateDisplay === 'function') {
+            Window_InfoMenu.prototype.dateDisplay = function (data, ...args) {
+                const runtime = getRuntime();
+                return dateDisplay.call(
+                    this,
+                    translator.isRuntimeTranslationActive(runtime)
+                        ? applyTranslatedParamFields(data, runtime)
+                        : data,
+                    ...args
+                );
+            };
+        }
 
         if (canHookStatusBase) {
             const originalDrawContentsBase = Window_StatusBase.prototype.nuunMenu_drawContentsBase;

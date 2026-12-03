@@ -9,8 +9,8 @@
  * - "場所" (map label)
  * - "プレイ時間" (playtime label)
  *
- * Dynamic values such as the current map name and playtime are intentionally not
- * collected or translated.
+ * Map locations use standard map_name cache entries at drawing only; playtime
+ * and the original map name remain unchanged.
  */
 
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
@@ -198,6 +198,10 @@ export class KOriginalMenuScreenTranslator extends BasePluginTranslator {
                                     missValue: renderedText,
                                 }
                             );
+                        } else if (text === window.$gameMap?.displayName()) {
+                            renderedText = resolveRuntimeTranslation(text, runtime, 'map_name', {
+                                requireRuntimeTranslationActive: true,
+                            });
                         }
                     }
                 } catch (error) {

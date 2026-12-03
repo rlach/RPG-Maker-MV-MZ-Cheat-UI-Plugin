@@ -71,6 +71,15 @@ export class TorigoyaNotifyMessageTranslator extends BasePluginTranslator {
             isKnownDisplayTranslation(runtime, text)
         )
             return text;
+        const source = text.split(String.fromCharCode(27)).join('\\');
+        if (
+            this.dynamicTexts.entries.has(source) ||
+            this.dynamicTexts.templates.some((entry) => entry.pattern.test(source))
+        ) {
+            const dynamic = this.dynamicTexts.resolveText(source, runtime);
+            if (dynamic !== source) rememberDisplayTranslation(runtime, dynamic);
+            return dynamic === source ? text : dynamic;
+        }
         let translated = this.resolveRuntimeTranslation(text, runtime);
         if (translated === text && this.dynamicTexts.entries.size) {
             const source = text.split(String.fromCharCode(27)).join('\\');
@@ -403,10 +412,11 @@ export class TorigoyaNotifyMessageTranslator extends BasePluginTranslator {
                 continue;
             }
 
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
+            const cacheType = entry.cacheType || this.getCacheType();
+            const cacheKey = runtime.getCacheKey(text, cacheType);
             if (!byCacheKey.has(cacheKey)) {
                 byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
+                    type: cacheType,
                     id: `plugin_torigoya_notify_message_${byCacheKey.size}`,
                     value: text,
                     cacheKey,

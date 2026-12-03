@@ -2,7 +2,7 @@ import { parse } from '../../../libs/acorn.js';
 import { parseJsonSafely } from './TranslatorHelpers.js';
 
 // Acorn 8.16.0 (MIT) reads syntax only. Never evaluate or rewrite game scripts.
-const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff]/;
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f]/;
 const VISIBLE_FIELD =
     /^(?:name|names|title|label|labels|text|texts|message|messages|dialogue|dialogues|description|desc|detail|short|location|caution|hint|help|notice|objective|default|after\w+)$/i;
 const ASSET_FIELD =

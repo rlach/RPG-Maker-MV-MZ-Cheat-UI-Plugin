@@ -35,9 +35,14 @@ it('loads modified solo-menu labels at startup without opening MT and redraws an
         Scene_Menu: Menu,
         SceneManager: { _scene: scene },
     });
-    vi.stubGlobal('fetch', async () => ({
+    vi.stubGlobal('fetch', async (url) => ({
         ok: true,
-        text: async () => "this.drawText('名声',0,0);",
+        text: async () =>
+            url === 'js/plugins.js'
+                ? 'var $plugins = [{name: "TMSoloMenu", status: true, parameters: {}}];'
+                : url.startsWith('data/')
+                  ? '[]'
+                  : "this.drawText('名声',0,0);",
     }));
     const t = new TMSoloMenuTranslator();
     const r = {

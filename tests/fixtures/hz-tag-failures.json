@@ -1,0 +1,34 @@
+[
+    {
+        "key": "i0t",
+        "originalValue": "<weight:0>\n<SG種別:3>\n<SG説明:　\n　\\C[14]感情値とカップリング\\C[0]\n\n　６名の主人公たちにはそれぞれ、\n　相手に対する感情値が存在します\n\n　感情値が蓄積するとカップリングレベルが上昇し、\n　レベルが一定数に達するとカップリングが成立します\n\n　カップリングレベルが上昇すると、\n　その組み合わせによって個別イベントが発生します\n\n　また、エンディング後に該当キャラどうしの\n　エピローグが追加されます\n\n　感情値は特定のイベントを起こす、\n　探索をいっしょにこなす、\n　プレゼントを渡す等の行動で上昇します\n\n　また、上昇した感情値は下がることがありません\n\n　ぜひお気に入りのキャラどうしを\n　カップリングさせてみてください\n\n　なお、一度カップリングが成立するとほかのキャラとの\n　カップリングは不可能になりますのでご注意ください\n>",
+        "translatedValue": "<weight:0>⟪TAG:sn⟫<SG種別:3>⟪TAG:sn⟫⟪TAG:sg<‪⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫Emotion Value & Coupling⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫Each of the six protagonists has ⟪TAG:sn⟫⟪TAG:sw1⟫an Emotion Value toward their partner⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫As the Emotion Value accumulates, the Coupling Level rises, ⟪TAG:sn⟫⟪TAG:sw1⟫and when the level reaches a certain number, a Coupling is Established⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫When the Coupling Level rises, ⟪TAG:sn⟫⟪TAG:sw1⟫individual Events occur based on that combination⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫Also, after the ending, an ⟪TAG:sn⟫⟪TAG:sw1⟫epilogue for the relevant characters will be added⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫The Emotion Value rises through actions such as ⟪TAG:sn⟫⟪TAG:sw1⟫triggering specific events, ⟪TAG:sn⟫⟪TAG:sw1⟫performing exploration together, ⟪TAG:sn⟫⟪TAG:sw1⟫and giving presents⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫Furthermore, once the Emotion Value rises, it will never decrease⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫Please try ⟪TAG:sn⟫⟪TAG:sw1⟫to create Couplings between your favorite characters⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫Please note that once a Coupling is Established, ⟪TAG:sn⟫⟪TAG:sw1⟫it becomes impossible to form a Coupling with other characters⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫>⟫",
+        "preprocessedValue": "<weight:0>⟪TAG:sn⟫<SG種別:3>⟪TAG:sn⟫⟪TAG:sg<　⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫感情値とカップリング⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫６名の主人公たちにはそれぞれ、⟪TAG:sn⟫⟪TAG:sw1⟫相手に対する感情値が存在します⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫感情値が蓄積するとカップリングレベルが上昇し、⟪TAG:sn⟫⟪TAG:sw1⟫レベルが一定数に達するとカップリングが成立します⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫カップリングレベルが上昇すると、⟪TAG:sn⟫⟪TAG:sw1⟫その組み合わせによって個別イベントが発生します⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫また、エンディング後に該当キャラどうしの⟪TAG:sn⟫⟪TAG:sw1⟫エピローグが追加されます⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫感情値は特定のイベントを起こす、⟪TAG:sn⟫⟪TAG:sw1⟫探索をいっしょにこなす、⟪TAG:sn⟫⟪TAG:sw1⟫プレゼントを渡す等の行動で上昇します⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫また、上昇した感情値は下がることがありません⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫ぜひお気に入りのキャラどうしを⟪TAG:sn⟫⟪TAG:sw1⟫カップリングさせてみてください⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫なお、一度カップリングが成立するとほかのキャラとの⟪TAG:sn⟫⟪TAG:sw1⟫カップリングは不可能になりますのでご注意ください⟪TAG:sn⟫>⟫",
+        "postprocessedValue": "<weight:0>\n<SG種別:3>\n<SG説明:‪\n　\\C[14]Emotion Value & Coupling\\C[0]\n\n　Each of the six protagonists has \n　an Emotion Value toward their partner\n\n　As the Emotion Value accumulates, the Coupling Level rises, \n　and when the level reaches a certain number, a Coupling is Established\n\n　When the Coupling Level rises, \n　individual Events occur based on that combination\n\n　Also, after the ending, an \n　epilogue for the relevant characters will be added\n\n　The Emotion Value rises through actions such as \n　triggering specific events, \n　performing exploration together, \n　and giving presents\n\n　Furthermore, once the Emotion Value rises, it will never decrease\n\n　Please try \n　to create Couplings between your favorite characters\n\n　Please note that once a Coupling is Established, \n　it becomes impossible to form a Coupling with other characters\n\n　>",
+        "reason": "Tag count mismatch"
+    },
+    {
+        "key": "m1",
+        "originalValue": "\\F[wa02]「もっとこのすべすべつるつるを\n　堪能させておくれよー、うひうひ」",
+        "translatedValue": "⟪TAG:ll[0]⟫「Let me enjoy this smooth, silky skin more—hee hee!」",
+        "preprocessedValue": "⟪TAG:ll[0]⟫「もっとこのすべすべつるつるを⟪TAG:sn⟫⟪TAG:sw1⟫堪能させておくれよー、うひうひ」",
+        "postprocessedValue": "\\F[wa02]「Let me enjoy this smooth, silky skin more—hee hee!」",
+        "reason": "Tag count mismatch"
+    },
+    {
+        "key": "m2",
+        "originalValue": "\\F[ki10]「な、なんてことでしょう！\n　わ、わたくしいつのまにかヒメサユリさんと\n　同棲してしまっておりますわ……！」",
+        "translatedValue": "⟪TAG:ll[0]⟫「W-what in the world! ⟪TAG:sn⟫⟪TAG:sw1⟫I... before I knew it, I've ended up living with Himesayuri-san...!」",
+        "preprocessedValue": "⟪TAG:ll[0]⟫「な、なんてことでしょう！⟪TAG:sn⟫⟪TAG:sw1⟫わ、わたくしいつのまにかヒメサユリさんと⟪TAG:sn⟫⟪TAG:sw1⟫同棲してしまっておりますわ……！」",
+        "postprocessedValue": "\\F[ki10]「W-what in the world! \n　I... before I knew it, I've ended up living with Himesayuri-san...!」",
+        "reason": "Tag count mismatch"
+    },
+    {
+        "key": "m3",
+        "originalValue": "\\FF[ya01]「なのにツルが置いてあるな、って思って聞いたら\n　おとうさんに、おまえが折っていたじゃないかって\n　言われたりして……」",
+        "translatedValue": "⟪TAG:la[0]⟫「And then I thought, 'Why is there a cane here?' and when I asked, ⟪TAG:sn⟫⟪TAG:sw1⟫my Daddy said, 'Wasn't it you who was breaking it?'...」",
+        "preprocessedValue": "⟪TAG:la[0]⟫「なのにツルが置いてあるな、って思って聞いたら⟪TAG:sn⟫⟪TAG:sw1⟫おとうさんに、おまえが折っていたじゃないかって⟪TAG:sn⟫⟪TAG:sw1⟫言われたりして……」",
+        "postprocessedValue": "\\FF[ya01]「And then I thought, 'Why is there a cane here?' and when I asked, \n　my Daddy said, 'Wasn't it you who was breaking it?'...」",
+        "reason": "Tag count mismatch"
+    }
+]

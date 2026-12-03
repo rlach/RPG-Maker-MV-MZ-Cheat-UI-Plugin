@@ -104,9 +104,9 @@ it.each(['終わり。', '終わり！', '終わり？', '終わり……', '「
     'treats a missing terminal punctuation mark for %s as a hard cut-off rejection instead of a suspicion',
     (source) => {
         expect(isCutOffTranslation(source, 'The end', manager())).toBe(true);
-        expect(detectTranslationSuspicions(source, 'The end', manager()).map((r) => r.id)).not.toContain(
-            'cut-off-text'
-        );
+        expect(
+            detectTranslationSuspicions(source, 'The end', manager()).map((r) => r.id)
+        ).not.toContain('cut-off-text');
     }
 );
 
@@ -366,9 +366,9 @@ it('flags translations identical to the original text as Identical translation',
             label: 'Identical translation',
         }),
     ]);
-    expect(detectTranslationSuspicions('原文です。', '  原文です。 ', manager()).map((r) => r.id)).toContain(
-        'identical-translation'
-    );
+    expect(
+        detectTranslationSuspicions('原文です。', '  原文です。 ', manager()).map((r) => r.id)
+    ).toContain('identical-translation');
     expect(detectTranslationSuspicions('原文です。', 'Original text.', manager())).toEqual([]);
     expect(detectTranslationSuspicions('', '', manager())).toEqual([]);
 });
@@ -479,10 +479,13 @@ it('flags foreign CJK characters when translating from Japanese/Korean/Chinese t
 
 it('accepts a single filtered suspicion and ignores an empty result', async () => {
     vi.stubGlobal('window', globalThis);
-    const { default: Panel } = await import('../../../../../../cheat-engine/www/cheat/panels/TranslateCacheManagerPanel.js');
+    const { default: Panel } =
+        await import('../../../../../../cheat-engine/www/cheat/panels/TranslateCacheManagerPanel.js');
     const show = vi.spyOn(ConfirmDialog, 'show');
     const panel = {
-        suspicionFilter: 'partial-tags', searchInput: '', selectedTypeFilter: 'message',
+        suspicionFilter: 'partial-tags',
+        searchInput: '',
+        selectedTypeFilter: 'message',
         getEntriesMatchingFilter: vi.fn(() => [{ key: 'single' }]),
         acceptSuspicions: vi.fn(),
     };
@@ -495,3 +498,29 @@ it('accepts a single filtered suspicion and ignores an empty result', async () =
     Panel.methods.confirmAcceptMatchingSuspicions.call(panel);
     expect(show).not.toHaveBeenCalled();
 });
+
+it.each([
+    [
+        '【重装備】ドラゴンの鱗で作られた兜。',
+        '[Heavy Equipment] A helmet made of dragon scales.',
+        false,
+    ],
+    ['【弓】強力なバネでミスリルの矢を射出する石弓。', '【bow】 A crossbow. [', true],
+    ['【弓】石弓。', '[bow] A crossbow. [', true],
+    ['【弓】石弓。', '[bow] A crossbow. ]', true],
+    ['【弓】石弓。', '【bow】 A crossbow. [extra]', true],
+    ['【弓】石弓。', '[bow] A crossbow. 【extra】', true],
+    ['[弓]石弓。', '【bow】 A crossbow.', false],
+    ['［弓］石弓。', '[bow] A crossbow.', false],
+    ['【弓】[属性]石弓。', '[bow]【element】 A crossbow.', false],
+    ['【弓】石弓。', '{bow} A crossbow.', true],
+    ['石弓。', '[bow] A crossbow.', true],
+])(
+    'counts equivalent square-bracket styles without allowing extra brackets: %s',
+    (source, output, suspicious) => {
+        const ids = detectTranslationSuspicions(source, output, manager()).map(
+            (reason) => reason.id
+        );
+        expect(ids.includes('json-parts')).toBe(suspicious);
+    }
+);

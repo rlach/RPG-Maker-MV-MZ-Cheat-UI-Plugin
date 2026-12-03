@@ -31,3 +31,13 @@ exception cleanup and scanner/runtime block parity. Existing cache translations
 can be used after restarting the game; a new mass-translation run is unnecessary
 for already translated blocks. No game files or cache entries were modified.
 A live NW.js playthrough has not been performed.
+
+## MV 2.1 compatibility (RJ178128)
+
+The enabled MPP_ChoiceEX in `D:/!NEWORDER/GAMES/RJ178128/[RJ178128] Sexy Pharmacist Itori-chan [English]/www/js/plugins/MPP_ChoiceEX.js` is version 2.1. It provides conditional/enabled choices and choice placement, but no choice-help methods. Requiring setChoiceHelpTexts/updateHelp therefore caused initialization retries to fail.
+
+This version now installs a presentation-only drawItem integration. A scoped commandName override resolves existing standard `choice` cache entries while the native choice item is drawn, then restores the original getter, including on exceptions. Command names, symbols, enabled flags, branch offsets, conditions and event lists stay original. Unknown or already translated captions do not create new source keys through this bridge. Modern help-window behavior remains available on versions that provide its APIs.
+
+Help translations are displayed exactly as saved in the cache; the runtime no longer cleans or rewraps them during hover. Wrapping belongs to translation creation, before cache persistence.
+
+Regression tests cover legacy initialization, repeated drawing, preserved command/branch data, disabled translation, exception cleanup, output-key avoidance, and preservation of cached help line breaks. No deployment or live game test was performed.

@@ -1,3 +1,4 @@
+import { DEFAULT_SYSTEM_PROMPT } from '../translate-engines/ai-engine/constants.js';
 import { onTranslateCacheRuntimeChanged } from '../js/TranslateCacheRuntime.js';
 import TranslationConnection from '../components/TranslationConnection.js';
 import { subscribeRootWindowEvent } from '../js/RootWindowState.js';
@@ -88,6 +89,14 @@ export default {
             @click.self.stop
             @update:model-value="onChangeInterruptQueueForRealtime">
         </v-switch>
+    </v-card-text>
+
+    <v-card-subtitle class="pb-0 mt-2 font-weight-bold">Quick Start</v-card-subtitle>
+    <v-card-text class="py-0">
+        <v-switch v-model="quickStartUseAiNamePatternSelection"
+            label="Trust AI, bro"
+            hint="Automatically accept the AI choice in Quick Start. Off by default: review its suggestion before continuing."
+            persistent-hint density="compact" @update:model-value="callRuntime('saveSettings')" />
     </v-card-text>
 
     <v-card-subtitle class="pb-0 mt-2 font-weight-bold">General options</v-card-subtitle>
@@ -484,6 +493,10 @@ export default {
     computed: {
         ...runtimeStateProxyComputed,
 
+        aiSystemPromptIsModified() {
+            return this.aiSystemPrompt !== DEFAULT_SYSTEM_PROMPT;
+        },
+
         quickTranslationActive() {
             void this.stateVersion;
             return getQuickTranslationState().active;
@@ -661,6 +674,10 @@ export default {
 
         onChangeAiBannedPhrases(v) {
             return this.callRuntime('onChangeAiBannedPhrases', v);
+        },
+
+        resetAiSystemPrompt() {
+            return this.callRuntime('onChangeAiSystemPrompt', DEFAULT_SYSTEM_PROMPT);
         },
 
         onChangeAiSystemPrompt(v) {

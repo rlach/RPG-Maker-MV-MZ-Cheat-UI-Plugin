@@ -1,3 +1,6 @@
+import { DisplaySourceCatalog } from '../DisplaySourceCatalog.js';
+import { hookCatalogWindowNames } from '../ScopedCatalogDrawing.js';
+import { readOriginalPluginParameters } from './TranslatorHelpers.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 import { parseJsonSafely } from './TranslatorHelpers.js';
 
@@ -111,6 +114,7 @@ function buildQuestTitleVariants(value, translator) {
 export class YepQuestJournalTranslator extends BasePluginTranslator {
     constructor() {
         super();
+        this.displayCatalog = new DisplaySourceCatalog(this.getPluginName(), this.getCacheType());
         this._scanPrepared = false;
         this._scanEntries = [];
         this._scanPromise = null;
@@ -315,27 +319,35 @@ export class YepQuestJournalTranslator extends BasePluginTranslator {
         this.appendQuestEntries(output, sourceScope, parameters);
     }
 
-    buildScanEntries() {
+    async buildScanEntries() {
         const output = [];
-
-        const pluginEntry = this.findPluginEntry();
-        if (pluginEntry?.parameters) {
-            this.appendParameterBagEntries(output, 'pluginEntryParameters', pluginEntry.parameters);
+        const parameters = await readOriginalPluginParameters(this.getPluginAliases());
+        this.appendParameterBagEntries(output, 'originalPluginParameters', parameters);
+        const settings = parseObjectStruct(parameters['Quest List Window']);
+        if (settings) {
+            for (const type of parseNoteArray(settings['Type Order'], this))
+                for (const symbol of [
+                    settings['List Open Symbol'],
+                    settings['List Closed Symbol'],
+                ]) {
+                    const format = settings['Type Text Format'] || '%1%2 (%3)';
+                    const text = format
+                        .replaceAll('%1', symbol || '')
+                        .replaceAll('%2', type)
+                        .replaceAll('%3', '\\COT[0]');
+                    const parts = text.split('\\COT[0]');
+                    output.push({
+                        text,
+                        parts,
+                        cacheType: COMMAND_CACHE_TYPE,
+                        source: { scope: 'typeHeading' },
+                    });
+                }
         }
-
-        const runtimeParameters = this.getRuntimeParameters();
-        if (runtimeParameters) {
-            this.appendParameterBagEntries(output, 'runtimePluginParameters', runtimeParameters);
-        }
-
         return output;
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
         if (this._scanPrepared) {
             return;
         }
@@ -347,6 +359,10 @@ export class YepQuestJournalTranslator extends BasePluginTranslator {
         this._scanPromise = Promise.resolve(this.buildScanEntries())
             .then((entries) => {
                 this._scanEntries = Array.isArray(entries) ? entries : [];
+                this.displayCatalog.entries = new Map(
+                    this._scanEntries.map((entry) => [entry.text, entry])
+                );
+                this.displayCatalog.compileSourceEntries();
                 this._scanPrepared = true;
             })
             .catch((error) => {
@@ -399,6 +415,10 @@ export class YepQuestJournalTranslator extends BasePluginTranslator {
                 continue;
             }
 
+            if (this.displayCatalog.templates.some((entry) => entry.pattern.test(command.name))) {
+                command.name = this.displayCatalog.resolveText(command.name, runtime, 0, false);
+                continue;
+            }
             command.name = this.resolveCachedText(runtime, command.name, [
                 COMMAND_CACHE_TYPE,
                 this.getCacheType(),
@@ -642,16 +662,7 @@ export class YepQuestJournalTranslator extends BasePluginTranslator {
         const canHookQuestData =
             !!window.Window_QuestData?.prototype ||
             !!window.Yanfly?.Quest?.Window_QuestData?.prototype;
-        const canHookMenuCommand =
-            !!window.Window_MenuCommand?.prototype &&
-            typeof window.Window_MenuCommand.prototype.addOriginalCommands === 'function';
-
-        if (
-            !canHookQuestCategories &&
-            !canHookQuestList &&
-            !canHookQuestData &&
-            !canHookMenuCommand
-        ) {
+        if (!canHookQuestCategories && !canHookQuestList && !canHookQuestData) {
             return false;
         }
 
@@ -666,6 +677,12 @@ export class YepQuestJournalTranslator extends BasePluginTranslator {
         this.installQuestTitleHook();
         this.installQuestDataHooks();
         this.installMenuCommandHook();
+        hookCatalogWindowNames(
+            this.displayCatalog,
+            ['Window_QuestList', 'Window_MapActiveQuest'],
+            ['drawText', 'drawTextEx', 'convertEscapeCharacters', 'textWidth']
+        );
+        if (this._pluginDetected) this.precomputeCounts().catch(console.error);
         return true;
     }
 

@@ -61,6 +61,7 @@ export class TMSaveDataLabelTranslator extends BasePluginTranslator {
             return true;
         }
 
+        const thisTranslator = this;
         const getRuntime = this.getRuntime.bind(this);
         const isRuntimeTranslationActive = this.isRuntimeTranslationActive.bind(this);
         const trackObservedText = this.trackObservedText.bind(this);
@@ -76,6 +77,19 @@ export class TMSaveDataLabelTranslator extends BasePluginTranslator {
                 const runtime = getRuntime();
                 const sourceName = label.name;
                 const sourceFooter = label.footer;
+                const translatedValue =
+                    typeof label.value === 'string'
+                        ? thisTranslator.resolveRuntimeTranslation(
+                              label.value,
+                              runtime,
+                              [
+                                  'variable_value',
+                                  'plugin_tm_solo_menu',
+                                  thisTranslator.getCacheType(),
+                              ],
+                              { requireRuntimeTranslationActive: true, harvestMissing: false }
+                          )
+                        : label.value;
 
                 trackObservedText(runtime, sourceName);
                 trackObservedText(runtime, sourceFooter);
@@ -87,12 +101,17 @@ export class TMSaveDataLabelTranslator extends BasePluginTranslator {
                 const translatedName = translateObservedText(runtime, sourceName);
                 const translatedFooter = translateObservedText(runtime, sourceFooter);
 
-                if (translatedName === sourceName && translatedFooter === sourceFooter) {
+                if (
+                    translatedName === sourceName &&
+                    translatedFooter === sourceFooter &&
+                    translatedValue === label.value
+                ) {
                     return originalDrawSaveDataLabel.call(this, x, y, label);
                 }
 
                 const nextLabel = {
                     ...label,
+                    value: translatedValue,
                     name: translatedName,
                     footer: translatedFooter,
                 };

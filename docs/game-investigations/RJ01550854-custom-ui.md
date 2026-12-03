@@ -1,0 +1,19 @@
+# RJ01550854 custom UI and cache source identity (2.2.23)
+
+Read-only source inspection: `D:\!NEWORDER\GAMES\RJ01550854\おねショタファンタジー2`.
+
+## Findings and changes
+
+- The reported sentence `\F[5]は～い！だれと別れるの？` is `messageText` in an MZ `LL_ActorChoices:showActorChoices` command on Map002. LL_ActorChoices 1.0.0 constructs its own Show Text/choice buffer. The new traversal extension collects this payload in `message_portrait` when a face is supplied, otherwise `message`; its optional speaker uses `speaker`, which the runtime maps to `actor_name`. Six command occurrences yield three unique dialogue keys in the original game. The registered callback is observed without changing its arguments, actor IDs, selection results or filters.
+- QuestSystem 1.4.0 previously scanned mutable runtime parameters and used overlapping window, bitmap and state hooks that attempted plugin and command lookups for arbitrary strings. Translated captions, fragments, names and other displayed data could therefore become new source keys. It now reads the original manifest and uses a known-source catalog with shared drawing guards. `createTextState` translates before the plugin's private wrapping/measurement route. Quest names/details/reward text remain in `plugin_quest_system`; authored command captions use `command`. Original source scanning finds 84 distinct strings. IDs, state, rewards, save data and parameters are not modified.
+- Live harvesting and direct cache writes now reject empty or whitespace-only source keys. Command collectors also reject an empty canonical name after normalization. On-disk inspection found no literally empty key in the reported command cache; it did find English names with long ideographic-space indentation, which can make the Original cell appear blank. Existing cache data is preserved; no migration or deletion was added.
+- The reported casino captions and poker hand names are dynamically drawn text, not image pixels. Four reusable plugin translators cover the enabled Tatsu games individually: BlackJack 1.0.2, PokerGames 1.2.0, HighAndLowVerMZ 1.0.4 and EightLineSlot 1.2.0. Their shared scanner reads original script captions, message constants and nested display parameters, including action names and hand names. `%d`/`%s` payouts become protected catalog slots and are resolved after the game inserts values. Text measurement uses the same translated caption as drawing so private message windows can size themselves correctly. Coin variables, payout tables, card/reel IDs, image/audio filenames and gameplay state stay original.
+- The original game scan finds 19 Blackjack, 25 Poker, 23 High and Low, and 29 Slot strings, including diagnostic captions. Each has a separate `plugin_tatsu_*` cache type. No enabled roulette plugin was present in this game's manifest.
+
+## Files and verification
+
+Implementation: `QuestSystemTranslator.js`, `LlActorChoicesTranslator.js`, `TatsuCasinoBase.js`, the four `Tatsu*Translator.js` classes, `PluginTranslatorRegistry.js`, `CommandTranslationManager.js`, `TranslateOnTheFlyCacheMethods.js`, `TranslateOnTheFlyCoreMethods.js`, and the root package version.
+
+Regression coverage: `tests/rj01550854-ui.test.js` and `tests/cache-empty-source.test.js`, and `tests/ll-actor-choice-phase.test.js`. Cases include immutable source scanning, nested drawing and private text wrapping, translated-output rejection, standard message/name cache types, registered command dispatch, formatted winnings, disabled translation, and cache/Seen rejection of empty source text.
+
+Seen tracking uses the shared resolver at the original-text drawing boundary and the LL registered callback. Original-file scanner probes were run separately from unit fixtures. The game files and cache were not changed, no deployment was performed, and live gameplay remains unverified.

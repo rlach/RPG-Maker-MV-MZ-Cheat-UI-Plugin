@@ -1,3 +1,10 @@
+import { escapeCatalogPattern } from './translators/JavaScriptTextCatalog.js';
+import {
+    getCatalogDrawingContext,
+    withCatalogDrawing,
+    resolveOtherCatalogSource,
+    resolveNormalizedCatalogSource,
+} from './CatalogDrawingContext.js';
 import { preserveNativeBitmapText } from './BitmapTextCompatibility.js';
 import { BasePluginTranslator } from './BasePluginTranslator.js';
 import { parseJsonSafely, walkNestedJsonLike } from './translators/TranslatorHelpers.js';
@@ -33,7 +40,7 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
     }
 
     async buildCatalog() {
-        const { extractJavaScriptTextCatalog, escapeCatalogPattern } =
+        const { extractJavaScriptTextCatalog } =
             await import('./translators/JavaScriptTextCatalog.js');
         this.extractCatalog = extractJavaScriptTextCatalog;
         await Promise.all(
@@ -73,12 +80,17 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
             for (const mapInfo of mapInfos) {
                 if (!mapInfo?.id) continue;
                 const map = await loadMapDataById(mapInfo.id);
+                if (!map) continue;
                 this.collectMapTexts(mapInfo, map);
                 for (const event of map.events || [])
                     for (const page of event?.pages || []) this.collectCommandTexts(page.list);
             }
         }
         await this.collectAdditionalTexts();
+        this.compileSourceEntries();
+    }
+
+    compileSourceEntries() {
         this.templates = [...this.entries.values()]
             .filter((entry) => entry.parts)
             .map((entry) => ({
@@ -215,6 +227,10 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
     resolveText(text, runtime, depth = 0, allowFragments = true) {
         if (!this.isUsableText(text) || !this.isRuntimeTranslationActive(runtime)) return text;
         this.prepareDynamicValueTag(runtime);
+        if (allowFragments) {
+            const complete = resolveOtherCatalogSource(this, text, runtime, depth);
+            if (complete !== text) return complete;
+        }
         if (this.entries.has(text))
             return this.resolveRuntimeTranslation(text, runtime, this.getTextCacheTypes(text));
         if (depth < 2)
@@ -231,6 +247,14 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
                     this.resolveText(match[Number(index) + 1] ?? '', runtime, depth + 1)
                 );
             }
+        if (allowFragments) {
+            const complete = resolveOtherCatalogSource(this, text, runtime, depth, true);
+            if (complete !== text) return complete;
+        }
+        if (allowFragments) {
+            const normalized = resolveNormalizedCatalogSource(this, text, runtime, depth);
+            if (normalized !== text) return normalized;
+        }
         if (allowFragments && this.fragmentPattern)
             return text.replace(this.fragmentPattern, (source) =>
                 this.resolveRuntimeTranslation(source, runtime, this.getTextCacheTypes(source))
@@ -250,13 +274,14 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
         const translator = this;
         prototype[name] = function (text, ...args) {
             if (translator.drawing) return original.call(this, text, ...args);
-            const translated = translator.resolveText(text, translator.getRuntime());
-            translator.drawing++;
-            try {
-                return original.call(this, translated, ...args);
-            } finally {
-                translator.drawing--;
-            }
+            return withCatalogDrawing(translator, text, (translated) => {
+                translator.drawing++;
+                try {
+                    return original.call(this, translated, ...args);
+                } finally {
+                    translator.drawing--;
+                }
+            });
         };
     }
 
@@ -284,6 +309,7 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
         )
             return false;
         this.prepareDynamicValueTag(this.getRuntime());
+        getCatalogDrawingContext().catalogs.add(this);
         // Core drawTextEx uses Bitmap.drawText for individual glyphs. The shared
         // drawing guard prevents translating those glyphs a second time.
         this.hookDrawing(window.Window_Base.prototype, 'drawText');

@@ -2,6 +2,7 @@ export const PREDEFINED_NAME_PATTERNS = [
     {
         pattern: String.raw`\\n\<([^<>]+)\>`,
         example: '\\N<Char Name>\nThe text being spoken.',
+        automaticPlugins: ['yep_messagecore', 'lunatlazur_actornamewindow'],
     },
     {
         pattern: String.raw`^([^\[「]+)\n「`,
@@ -10,6 +11,7 @@ export const PREDEFINED_NAME_PATTERNS = [
     {
         pattern: String.raw`\\nw\[([^\[\]]+)\]`,
         example: '\\nw[Char Name]\nThe text being spoken.',
+        automaticPlugins: ['mpp_messageex'],
     },
     {
         pattern: '^([^：]+)：\n',

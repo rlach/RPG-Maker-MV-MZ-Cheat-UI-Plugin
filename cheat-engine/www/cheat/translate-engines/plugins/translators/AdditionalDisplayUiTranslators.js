@@ -77,12 +77,31 @@ export class ExtraGaugeTextTranslator extends ParameterDisplayTranslator {
         return 'plugin_extra_gauge_text';
     }
 }
+/** TinyGetInfoWnd v1.1 (MV): gain/loss headings format %1 before drawing.
+ * Keep the formatted item category dynamic, including translated TextManager terms.
+ */
 export class TinyGetInfoTranslator extends ParameterDisplayTranslator {
     getPluginName() {
         return 'TinyGetInfoWnd';
     }
     getCacheType() {
         return 'plugin_tiny_get_info';
+    }
+    collectParameterTexts(parameters) {
+        super.collectParameterTexts(parameters);
+        for (const field of ['textGainItem', 'textLoseItem']) {
+            const source = parameters[field];
+            if (!this.isUsableText(source) || !/%\d+/.test(source)) continue;
+            this.entries.delete(source);
+            const parts = source.split(/%\d+/);
+            const text = parts.reduce(
+                (result, part, index) => result + (index ? `\\COT[${index - 1}]` : '') + part,
+                ''
+            );
+            this.entries.set(text, { text, parts });
+        }
+        if (this.isUsableText(parameters.wordMoney))
+            this.entries.set(parameters.wordMoney, { text: parameters.wordMoney });
     }
     async collectAdditionalTexts() {
         this.descriptionIndex = null;

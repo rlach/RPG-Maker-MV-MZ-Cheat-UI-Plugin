@@ -49,6 +49,7 @@ it('collects battle scripts into message keys and translates notices before log 
     vi.stubGlobal('window', { Window_BattleLog: Log, $plugins: [] });
     const t = new MppSmoothBattleLogTranslator();
     t.shouldScanEventData = () => false;
+    t.collectAdditionalTexts = async () => {};
     await t.buildCatalog();
     t.collectCommandTexts([
         {

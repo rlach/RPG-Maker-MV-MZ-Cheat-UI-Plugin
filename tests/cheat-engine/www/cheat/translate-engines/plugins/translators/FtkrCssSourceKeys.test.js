@@ -5,9 +5,16 @@ afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
-it.each([true, false])(
-    'keeps translated FTKR labels out of source keys with either hook order (detailed first=%s)',
-    async (detailedFirst) => {
+it.each([
+    [true, false],
+    [false, false],
+    [true, true],
+    [false, true],
+    [true, 'warming'],
+    [false, 'warming'],
+])(
+    'keeps translated FTKR labels out of source keys with either hook order (detailed first=%s, simple owner=%s)',
+    async (detailedFirst, simpleOwner) => {
         const source = '\\c[27]Ｍ度';
         const translated = '\\C[27]M-Degree';
         const layout = { statusList: [{ text: 'text(%1)', value: source }] };
@@ -40,10 +47,18 @@ it.each([true, false])(
         vi.stubGlobal('FTKR', { CSS: { DS: { detailedStatus: layout }, cssStatus: {} } });
         const detailed = new FtkrCssDetailedStatusTranslator();
         const simple = new FtkrCustomSimpleActorStatusTranslator();
+        if (simpleOwner) {
+            simple._scanEntries = [{ text: source }];
+            if (simpleOwner !== 'warming')
+                detailed._simpleActorStatusTranslator._scanEntries = [{ text: source }];
+        } else detailed._scanEntries = [{ text: source }];
+        const owner = simpleOwner
+            ? 'plugin_ftkr_custom_simple_actor_status'
+            : 'plugin_ftkr_css_detailed_status';
         const runtime = {
             isTranslationEnabled: () => true,
             getCacheKey: (text, type) => type + ':' + text,
-            translationCache: new Map([['plugin_ftkr_css_detailed_status:' + source, translated]]),
+            translationCache: new Map([[owner + ':' + source, translated]]),
             hasUsableCacheValue(key) {
                 return this.translationCache.has(key);
             },
@@ -60,9 +75,6 @@ it.each([true, false])(
         expect(layout.statusList[0].value).toBe(source);
         const observed = runtime.trackCacheKeyUsage.mock.calls.map(([key]) => key);
         expect(observed.some((key) => key.endsWith(translated))).toBe(false);
-        expect(observed).toContain('plugin_ftkr_css_detailed_status:' + source);
-        const entries = [];
-        detailed.collectRuntimeDetailedStatusEntries(entries);
-        expect(entries.map((entry) => entry.text)).toEqual([source]);
+        expect(observed).toEqual([owner + ':' + source]);
     }
 );

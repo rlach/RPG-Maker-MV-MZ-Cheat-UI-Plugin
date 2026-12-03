@@ -109,8 +109,13 @@ export function detectTranslationSuspicions(original, translated, tagManager, op
             });
         }
     }
+    // Japanese and full-width square brackets share the same occurrence budget
+    // as ASCII brackets. Normalize both sides so retained brackets still count.
+    const [sourceJsonParts, outputJsonParts] = [source, output].map((text) =>
+        text.replace(/[【［]/g, '[').replace(/[】］]/g, ']')
+    );
     const hasExtraJsonParts = ['{', '}', '[', ']'].some(
-        (part) => output.split(part).length > source.split(part).length
+        (part) => outputJsonParts.split(part).length > sourceJsonParts.split(part).length
     );
     if (hasExtraJsonParts) {
         reasons.push({

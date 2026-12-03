@@ -6,6 +6,7 @@ import { BasePluginTranslator } from '../BasePluginTranslator.js';
  * - Legacy versions (existing behavior): command-name image lookup fix via command cache keys
  * - v1.3 (MV): skill-type commands (for example, "Magic/Special Skill") are resolved from
  *   skillType cache keys first, then command cache keys as fallback
+ * - v1.3 (MV): the plugin installs no command renderer when MOG_BattleHud is disabled.
  */
 
 function buildTranslatedToOriginalCommandMap(runtime) {
@@ -112,27 +113,36 @@ export class MogBattleCommandsTranslator extends BasePluginTranslator {
         return 'plugin_mog_battle_commands';
     }
 
+    detectPlugin() {
+        // MOG v1.3 encloses its entire renderer in Imported.MOG_BattleHud.
+        return (
+            super.detectPlugin() &&
+            (this.findPluginEntry('MOG_BattleHud')?.status !== false ||
+                typeof window.Window_ActorCommand?.prototype.load_com_images === 'function')
+        );
+    }
+
     enablePluginTranslation() {
-        if (
-            !Window_ActorCommand ||
-            typeof Window_ActorCommand.prototype.load_com_images !== 'function'
-        ) {
+        const prototype = window.Window_ActorCommand?.prototype;
+        if (typeof prototype?.load_com_images !== 'function') {
             return false;
         }
 
-        const originalLoadComImages = Window_ActorCommand.prototype.load_com_images;
+        const originalLoadComImages = prototype.load_com_images;
 
         if (!originalLoadComImages || typeof originalLoadComImages !== 'function') {
             return false;
         }
 
         const getRuntime = this.getRuntime.bind(this);
+        const isActive = this.isRuntimeTranslationActive.bind(this);
 
         // MOG_BattleCommands looks up command names to find matching icon images.
         // Since our makeCommandList hook translates names in-place, we temporarily
         // swap them back to originals during load_com_images, then restore.
-        Window_ActorCommand.prototype.load_com_images = function () {
+        prototype.load_com_images = function () {
             const runtime = getRuntime();
+            if (!isActive(runtime)) return originalLoadComImages.apply(this, arguments);
             let replacedEntries = [];
 
             try {

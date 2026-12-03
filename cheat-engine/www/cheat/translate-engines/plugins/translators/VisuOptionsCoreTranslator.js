@@ -1,6 +1,9 @@
 import { VisuMenuCatalogTranslator } from '../VisuMenuCatalogTranslator.js';
 
 export class VisuOptionsCoreTranslator extends VisuMenuCatalogTranslator {
+    get normalizeLabelPrefixes() {
+        return true;
+    }
     getPluginName() {
         return 'VisuMZ_1_OptionsCore';
     }

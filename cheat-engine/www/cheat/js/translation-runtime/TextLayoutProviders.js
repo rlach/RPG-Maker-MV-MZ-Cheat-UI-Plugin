@@ -50,7 +50,9 @@ export function applyTextLayoutProviders(geometry, context, root = getRootWindow
     return result;
 }
 
-/** Capacity uses the advance of digit '0' and the native font size steps. */
+/** Hard capacities use digit '0' advances and native font size steps.
+ * Translation postprocessing enforces them before caching; display never reflows.
+ */
 export function getTextLayoutCapacities(layout) {
     if (!layout) return { minus1: null, base: null, plus1: null, plus2: null };
     const { font, width } = layout;

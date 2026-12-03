@@ -107,10 +107,6 @@ export class TsumioBattleResultTranslator extends BasePluginTranslator {
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
         if (this._scanPrepared) {
             return;
         }
@@ -200,6 +196,16 @@ export class TsumioBattleResultTranslator extends BasePluginTranslator {
             return text;
         }
 
+        const prefix =
+            this._scanEntries.find((entry) => entry.source.field === 'expDesc')?.text ||
+            this.getDescSettingsFromParameters(
+                this.findPluginEntry(this.getPluginName())?.parameters
+            )?.expDesc;
+        if (prefix && text.startsWith(prefix) && text !== prefix) {
+            const translated = this.resolveRuntimeTranslation(prefix, runtime);
+            return translated + text.slice(prefix.length);
+        }
+
         return this.resolveRuntimeTranslation(text, runtime, this.getCacheType(), {
             requireRuntimeTranslationActive: true,
             missValue: text,
@@ -220,47 +226,25 @@ export class TsumioBattleResultTranslator extends BasePluginTranslator {
             return true;
         }
 
-        const originalDrawText = Window_Base.prototype.drawText;
-        const originalDrawTextEx = Window_Base.prototype.drawTextEx;
-        const getRuntime = this.getRuntime.bind(this);
-        const shouldObserveWindow = this.shouldObserveWindow.bind(this);
-        const translateObservedText = this.translateObservedText.bind(this);
-
-        Window_Base.prototype.drawText = function (text, x, y, maxWidth, align) {
-            let nextText = text;
-
-            try {
-                const runtime = getRuntime();
-                if (runtime && shouldObserveWindow(this) && typeof text === 'string') {
-                    nextText = translateObservedText(text, runtime);
+        const translator = this;
+        for (const method of ['drawText', 'drawTextEx']) {
+            const original = Window_Base.prototype[method];
+            Window_Base.prototype[method] = function (text, ...args) {
+                if (
+                    this.__cheatTsumioRender ||
+                    !translator.shouldObserveWindow(this) ||
+                    !translator.isRuntimeTranslationActive()
+                )
+                    return original.call(this, text, ...args);
+                const rendered = translator.translateObservedText(text, translator.getRuntime());
+                this.__cheatTsumioRender = true;
+                try {
+                    return original.call(this, rendered, ...args);
+                } finally {
+                    this.__cheatTsumioRender = false;
                 }
-            } catch (error) {
-                console.warn(
-                    '[TsumioBattleResultTranslator] Failed runtime translation in drawText',
-                    error
-                );
-            }
-
-            return originalDrawText.call(this, nextText, x, y, maxWidth, align);
-        };
-
-        Window_Base.prototype.drawTextEx = function (text, x, y, width) {
-            let nextText = text;
-
-            try {
-                const runtime = getRuntime();
-                if (runtime && shouldObserveWindow(this) && typeof text === 'string') {
-                    nextText = translateObservedText(text, runtime);
-                }
-            } catch (error) {
-                console.warn(
-                    '[TsumioBattleResultTranslator] Failed runtime translation in drawTextEx',
-                    error
-                );
-            }
-
-            return originalDrawTextEx.call(this, nextText, x, y, width);
-        };
+            };
+        }
 
         Window_Base.prototype[WINDOW_BASE_HOOK_FLAG] = true;
         return true;

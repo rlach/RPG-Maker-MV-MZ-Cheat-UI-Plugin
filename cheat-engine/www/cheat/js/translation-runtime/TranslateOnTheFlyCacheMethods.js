@@ -122,10 +122,13 @@ export const translateOnTheFlyCacheMethods = {
             return;
         }
 
+        if (!this.parseCompositeCacheKey(cacheKey)?.textKey.trim()) return;
+
         const shouldHarvestMissing =
             options.harvestMissing === undefined ? true : !!options.harvestMissing;
         if (shouldHarvestMissing && this.translationCache && !this.translationCache.has(cacheKey)) {
-            this.setCacheValue(cacheKey, '');
+            // The following seen event also announces the harvested key.
+            this.setCacheValue(cacheKey, '', { notify: false });
         }
 
         markCacheKeySeenInternal(this, cacheKey);

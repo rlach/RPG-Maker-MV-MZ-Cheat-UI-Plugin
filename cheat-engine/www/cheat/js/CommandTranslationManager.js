@@ -40,6 +40,7 @@ export function applyTranslationsToCommands(commandList, runtime) {
         }
 
         const canonicalName = runtime.getCanonicalSystemCommandName(name);
+        if (typeof canonicalName !== 'string' || !canonicalName.trim()) continue;
         const displayKey = runtime.getKnownCommandDisplayCacheKey?.(name);
         if (displayKey) {
             runtime.trackCacheKeyUsage(displayKey, { harvestMissing: false });
@@ -81,6 +82,7 @@ export function collectUntranslatedCommands(commandList, runtime) {
         }
 
         const canonicalName = runtime.getCanonicalSystemCommandName(name);
+        if (typeof canonicalName !== 'string' || !canonicalName.trim()) continue;
         if (runtime.getKnownCommandDisplayCacheKey?.(name)) continue;
         const cacheKey = runtime.getCacheKey(canonicalName, 'command');
 

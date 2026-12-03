@@ -1,3 +1,7 @@
+import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
+import { readOriginalPluginJson } from './TranslatorHelpers.js';
+import { SourceTextCatalogTranslator } from '../SourceTextCatalogTranslator.js';
+import { createDisplayReferenceCatalogEntry, parseJsonSafely } from './TranslatorHelpers.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
 
@@ -102,8 +106,16 @@ export class GetInformationTranslator extends BasePluginTranslator {
     constructor() {
         super();
         this._scanPrepared = false;
+        this.displayTexts = new PluginDisplayVariables(this);
+        this.displayTexts.getCacheType = () => COMMAND_CACHE_TYPE;
+        this.databaseSources = new Map();
         this._scanEntries = [];
         this._scanPromise = null;
+        this.commandTexts = new SourceTextCatalogTranslator();
+        this.commandTexts.getPluginName = () => this.getPluginName();
+        this.commandTexts.getCacheType = () => COMMAND_CACHE_TYPE;
+        this.commandTexts.getSourcePluginNames = () => [];
+        this.commandTexts.shouldScanEventData = () => false;
     }
 
     getPluginName() {
@@ -225,10 +237,30 @@ export class GetInformationTranslator extends BasePluginTranslator {
             const cmd = list[cmdIdx];
             if (
                 cmd?.code === 357 &&
+                cmd.parameters[0] === 'EventCommandByCode' &&
+                cmd.parameters[1] === 'execute'
+            ) {
+                const args = cmd.parameters[3];
+                const parameters = parseJsonSafely(args?.parameters, null);
+                if (Number(args?.code) === 356 && Array.isArray(parameters)) {
+                    const nested = parameters.map((value) =>
+                        typeof value === 'string' ? value.replace(/\\\\/g, '\\') : value
+                    );
+                    this.collectShowInfoCommandsFromList(
+                        [{ code: 356, parameters: nested }],
+                        baseMeta,
+                        output
+                    );
+                }
+                continue;
+            }
+            if (
+                cmd?.code === 357 &&
                 this.getPluginAliases().includes(cmd.parameters[0]) &&
                 cmd.parameters[1] === 'showInfo' &&
                 this.isUsableText(cmd.parameters[3]?.text)
             ) {
+                this.displayTexts.collectDisplayReferences(cmd.parameters[3].text);
                 output.push({
                     text: cmd.parameters[3].text,
                     cacheType: COMMAND_CACHE_TYPE,
@@ -250,8 +282,11 @@ export class GetInformationTranslator extends BasePluginTranslator {
                 continue;
             }
 
+            this.displayTexts.collectDisplayReferences(parsed.text);
+            const entry = createDisplayReferenceCatalogEntry(parsed.text);
+            this.commandTexts.entries.set(entry.text, entry);
             output.push({
-                text: parsed.text,
+                ...entry,
                 cacheType: COMMAND_CACHE_TYPE,
                 source: {
                     ...baseMeta,
@@ -473,7 +508,7 @@ export class GetInformationTranslator extends BasePluginTranslator {
             return null;
         }
 
-        const object = args[0];
+        const object = this.presentObject(args[0], runtime);
         const value = args[1];
         const type = args[2];
         const actor = args[3];
@@ -516,6 +551,19 @@ export class GetInformationTranslator extends BasePluginTranslator {
         }
 
         if (typeof value === 'string' && this.isUsableText(value)) {
+            const source = value.split(String.fromCharCode(27)).join('\\');
+            if (
+                this.commandTexts.entries.has(source) ||
+                this.commandTexts.templates.some((entry) => entry.pattern.test(source))
+            ) {
+                const translated = this.commandTexts.resolveText(source, runtime, 0, false);
+                if (translated !== source)
+                    return {
+                        shouldOverrideTemplate: true,
+                        template: translated,
+                        preSubstituted: false,
+                    };
+            }
             const { translatedText } = this.tryResolveCachedText(
                 value,
                 COMMAND_CACHE_TYPE,
@@ -533,6 +581,34 @@ export class GetInformationTranslator extends BasePluginTranslator {
         }
 
         return null;
+    }
+
+    presentObject(object, runtime) {
+        if (!object || !this.isRuntimeTranslationActive(runtime)) return object;
+        const containers = {
+            item: window.$dataItems,
+            weapon: window.$dataWeapons,
+            armor: window.$dataArmors,
+            skill: window.$dataSkills,
+        };
+        const type = Object.keys(containers).find(
+            (type) => containers[type]?.[object.id] === object
+        );
+        if (!type) return object;
+        const source =
+            this.databaseSources.get(`${type}:${object.id}`) || object._translateOriginal;
+        if (!source) return object;
+        const view = { ...object };
+        for (const field of ['name', 'description']) {
+            if (this.isUsableText(source[field])) {
+                // Match DynamicDatabase's native decoding of doubled escapes.
+                const key = this.findPluginEntry('DynamicDatabase')?.status
+                    ? source[field].replace(/\\\\/g, '\\')
+                    : source[field];
+                view[field] = this.resolveRuntimeTranslation(key, runtime, `${type}_${field}`);
+            }
+        }
+        return view;
     }
 
     enablePluginTranslation() {
@@ -554,7 +630,11 @@ export class GetInformationTranslator extends BasePluginTranslator {
         const resolveRuntimeTranslation = (...args) =>
             this.resolveShowInfoRuntimeTranslation(args, this.getRuntime());
 
+        const translator = this;
         commonPopupManager.showInfo = function (object, value, type, actor, c) {
+            if (!translator.isRuntimeTranslationActive())
+                return originalShowInfo.apply(this, arguments);
+            arguments[0] = translator.presentObject(object, translator.getRuntime());
             try {
                 const result = resolveRuntimeTranslation(...arguments);
                 if (result?.shouldOverrideTemplate && isUsableTranslatedTemplate(result.template)) {
@@ -568,7 +648,9 @@ export class GetInformationTranslator extends BasePluginTranslator {
                 );
             }
 
-            return originalShowInfo.apply(this, arguments);
+            return translator.displayTexts.withDisplay(() =>
+                originalShowInfo.apply(this, arguments)
+            );
         };
 
         window[RUNTIME_HOOK_GUARD] = true;
@@ -576,10 +658,6 @@ export class GetInformationTranslator extends BasePluginTranslator {
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
         if (this._scanPrepared) {
             return;
         }
@@ -606,12 +684,36 @@ export class GetInformationTranslator extends BasePluginTranslator {
     async buildScanEntries() {
         const entries = [];
         this.appendParameterEntries(entries);
-        this.collectCommonEventCommandEntries(entries);
+        const commonResponse = await fetch('data/CommonEvents.json');
+        if (!commonResponse.ok)
+            throw new Error('Cannot read original GetInformation common events');
+        for (const [commonEventId, event] of (await commonResponse.json()).entries())
+            if (event)
+                this.collectShowInfoCommandsFromList(
+                    event.list,
+                    { scope: 'commonEvent', commonEventId },
+                    entries
+                );
         await this.collectMapCommandEntries(entries);
+        await this.commandTexts.buildCatalog();
+        for (const entry of entries) this.displayTexts.collectDisplayReferences(entry.text);
+        await this.displayTexts.buildCatalog();
+        for (const entry of this.displayTexts.entries.values())
+            entries.push({ ...entry, cacheType: entry.cacheType || COMMAND_CACHE_TYPE });
+        for (const [type, file] of Object.entries({
+            item: 'Items',
+            armor: 'Armors',
+            weapon: 'Weapons',
+            skill: 'Skills',
+        }))
+            for (const record of await readOriginalPluginJson(file))
+                if (record) this.databaseSources.set(`${type}:${record.id}`, record);
         return entries;
     }
 
     buildUniquePendingItems(runtime) {
+        if (this.commandTexts.templates.length) this.commandTexts.prepareDynamicValueTag(runtime);
+        if (this.displayTexts.templates.length) this.displayTexts.prepareDynamicValueTag(runtime);
         const byCacheKey = new Map();
 
         for (const entry of this._scanEntries) {

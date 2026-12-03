@@ -1,3 +1,6 @@
+import { copyTextToClipboard } from '../js/ClipboardText.js';
+import { serializeNamePatternMessages } from '../js/translation-runtime/NamePatternSamples.js';
+import NamePatternPicker from '../components/NamePatternPicker.js';
 import {
     getTextLayoutCapacities,
     getManualTextLayoutCapacities,
@@ -22,7 +25,7 @@ const TEXT_LAYOUT_FIELDS = [
 
 export default {
     name: 'QuickTranslationPanel',
-    components: { TranslationConnection },
+    components: { TranslationConnection, NamePatternPicker },
 
     template: `
         <v-card flat>
@@ -32,7 +35,7 @@ export default {
                 <v-select
                     :model-value="sourceLang"
                     :items="languageOptions"
-                    :disabled="status.active"
+                    :disabled="status.active || !!status.patternSelection"
                     item-title="text"
                     label="Source Language"
                     variant="outlined"
@@ -42,7 +45,7 @@ export default {
                 <v-select
                     :model-value="targetLang"
                     :items="languageOptions"
-                    :disabled="status.active"
+                    :disabled="status.active || !!status.patternSelection"
                     item-title="text"
                     label="Target Language"
                     variant="outlined"
@@ -80,7 +83,7 @@ export default {
                         </tr>
                     </tbody>
                 </v-table>
-                <v-btn color="primary" :loading="status.active" @click="start">
+                <v-btn color="primary" :loading="status.active" :disabled="!!status.patternSelection" @click="start">
                     Quick translate
                 </v-btn>
                 <div v-if="status.message" class="mt-3" :class="{ 'text-error': status.error }"
@@ -90,6 +93,78 @@ export default {
                         Replace current message with width preview ({{ widthPreviewShortcut }})
                     </div>
                 </div>
+                <v-btn v-if="status.continueAnyway" class="mt-2" color="warning"
+                    :disabled="status.active || !!status.patternSelection" @click="status.continueAnyway()">
+                    Continue anyway
+                </v-btn>
+                <div v-if="status.patternSelection" class="mt-3">
+                    <div class="d-flex align-center ga-2">
+                        <v-btn size="small" variant="text" aria-label="Previous pattern"
+                            :disabled="status.patternSelection.busy" @click="status.patternSelection.move(-1)">‹</v-btn>
+                        <strong>{{ status.patternSelection.isOwn ? 'My own' : 'Pattern ' + (status.patternSelection.index + 1) + ' / ' + status.patternSelection.candidateCount }}</strong>
+                        <v-btn size="small" variant="text" aria-label="Next pattern"
+                            :disabled="status.patternSelection.busy" @click="status.patternSelection.move(1)">›</v-btn>
+                    </div>
+                    <div v-if="status.patternSelection.recommendedPattern && status.patternSelection.pattern === status.patternSelection.recommendedPattern" class="text-caption text-primary">AI suggestion</div>
+                    <div v-if="!status.patternSelection.recommendedPattern" class="text-caption">AI did not recommend a usable pattern. Review the candidates or test your own.</div>
+                    <template v-if="status.patternSelection.isOwn">
+                        <v-text-field :model-value="status.patternSelection.pattern"
+                            label="Name pattern (capture group 1)" variant="outlined" density="compact"
+                            :disabled="status.patternSelection.busy" @keydown.stop
+                            @update:model-value="status.patternSelection.edit($event)" />
+                        <v-btn size="small" :disabled="status.patternSelection.busy" @click="patternPickerOpen = true">Select starting pattern</v-btn>
+                        <v-btn size="small" :disabled="status.patternSelection.busy" @click="status.patternSelection.test()">Test</v-btn>
+                        <v-btn size="small" @click="examplesOpen = true">Show message examples</v-btn>
+                        <v-btn size="small" :loading="status.patternSelection.busy" :disabled="status.active"
+                            @click="status.patternSelection.suggest()">Ask AI for a suggestion</v-btn>
+                    </template>
+                    <pre v-else class="text-caption" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ status.patternSelection.pattern }}</pre>
+                    <div v-if="status.patternSelection.error" class="text-error" role="alert">{{ status.patternSelection.error }}</div>
+                    <div class="mt-2">
+                        <v-btn color="primary" size="small" :disabled="status.patternSelection.busy || !status.patternSelection.canSelect"
+                            @click="status.patternSelection.select()">Select this pattern</v-btn>
+                        <v-btn variant="text" size="small" :disabled="status.patternSelection.busy"
+                            @click="status.patternSelection.skip()">{{ status.patternSelection.skipLabel }}</v-btn>
+                        <v-btn variant="text" size="small" @click="status.patternSelection.cancel()">Cancel</v-btn>
+                    </div>
+                </div>
+                <name-pattern-picker v-model="patternPickerOpen" @select="useStartingPattern" />
+                <v-dialog v-model="examplesOpen" max-width="900">
+                    <v-card style="max-height: 85vh; display: flex; flex-direction: column; overflow: hidden;">
+                        <v-card-title style="flex-shrink: 0;">Speaker-name message examples</v-card-title>
+                        <v-card-text style="min-height: 0; overflow-y: auto;">
+                            <p>Up to 10 distinct examples, prioritizing recurring five-character fragments at message edges. Random pool: {{ status.patternSelection?.examplePoolSize ?? 0 }} messages (maximum 1000).</p>
+                            <p>The AI request prioritizes these examples, then includes more whole messages within your batch item and character limits.</p>
+                            <div v-for="(message, index) in status.patternSelection?.examples || []" :key="index" class="mb-3">
+                                <strong>m{{ index }}</strong>
+                                <pre class="text-body-2" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ message }}</pre>
+                            </div>
+                            <div v-if="!status.patternSelection?.examples?.length">No source messages available.</div>
+                        </v-card-text>
+                        <v-card-actions style="flex-shrink: 0; flex-wrap: wrap;">
+                            <v-btn :disabled="!status.patternSelection || status.patternSelection.busy" @click="status.patternSelection.rerandomize()">Randomize examples</v-btn>
+                            <v-btn :disabled="!status.patternSelection?.examples?.length" @click="copyExamples">Copy to clipboard</v-btn>
+                            <v-spacer />
+                            <v-btn @click="examplesOpen = false">Close</v-btn>
+                        </v-card-actions>
+                    </v-card>
+                </v-dialog>
+                <div v-if="(status.active || status.patternSelection) && status.nameSummary" class="mt-3">
+                    <div>Names found by selected pattern: {{ status.nameSummary.patternCount ?? '—' }}</div>
+                    <div>Database names: {{ status.nameSummary.databaseCount }}</div>
+                    <div>Built-in MZ names: {{ status.nameSummary.nativeCount }}</div>
+                    <div>Database name coverage by pattern: {{ status.nameSummary.databaseCoverage == null ? '—' : status.nameSummary.databaseCoverage.toFixed(1) + '%' }}</div>
+                </div>
+                <v-table v-if="(status.active || status.patternSelection) && status.nameSummary?.patternCount != null" density="compact" class="mt-3">
+                    <caption class="text-left">Detected speaker-name samples</caption>
+                    <thead><tr><th scope="col">Frequency</th><th scope="col">Name</th><th scope="col">Occurrences</th></tr></thead>
+                    <tbody>
+                        <tr v-if="!status.nameSamples?.length"><td colspan="3">No names outside the database to preview.</td></tr>
+                        <tr v-for="row in status.nameSamples" :key="row.name">
+                            <td>{{ row.group }}</td><td>{{ row.name }}</td><td>{{ row.count }}</td>
+                        </tr>
+                    </tbody>
+                </v-table>
                 <v-alert v-if="status.suspicions?.total" type="warning" variant="tonal" class="mt-3"
                     :title="status.suspicions.total + ' suspicious translations'">
                     <v-table density="compact" class="my-2">
@@ -110,6 +185,8 @@ export default {
     data() {
         return {
             status: {},
+            patternPickerOpen: false,
+            examplesOpen: false,
             sourceLang: '',
             targetLang: '',
             languageOptions: [],
@@ -148,6 +225,19 @@ export default {
     },
 
     methods: {
+        async copyExamples() {
+            const examples = this.status.patternSelection?.examples || [];
+            if (!examples.length) return;
+            try {
+                await copyTextToClipboard(serializeNamePatternMessages(examples), getRootWindow());
+            } catch (error) {
+                console.warn('[QuickTranslationPanel] Failed to copy examples', error);
+                getRootWindow().Alert?.error('Could not copy examples to clipboard.');
+            }
+        },
+        useStartingPattern(pattern) {
+            getQuickTranslationState().patternSelection?.edit(pattern);
+        },
         refresh() {
             this.status = { ...getQuickTranslationState() };
             this.sourceLang = this._runtime.sourceLang;
@@ -182,7 +272,8 @@ export default {
         },
 
         updateLanguage(field, language) {
-            if (getQuickTranslationState().active) return;
+            if (getQuickTranslationState().active || getQuickTranslationState().patternSelection)
+                return;
             this._runtime[field] = language;
             if (field === 'sourceLang') this._runtime.onChangeSourceLang();
             else this._runtime.onChangeTargetLang();

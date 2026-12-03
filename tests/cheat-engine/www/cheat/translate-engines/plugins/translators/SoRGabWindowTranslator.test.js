@@ -56,6 +56,7 @@ it('includes database metadata displayed by custom menu scripts in mass translat
         'fetch',
         vi.fn(async () => ({
             ok: true,
+            text: async () => 'var $plugins = '+JSON.stringify(window.$plugins.map(p => ({...p,status:true})))+';',
             json: async () => [
                 null,
                 { id: 7, note: '<warp1>\n<MapText:教会で主人公が借りている部屋>' },

@@ -1,7 +1,12 @@
+import {
+    SAMPLING_FIELDS,
+    getSamplingValues,
+} from '../translate-engines/ai-engine/ModelSampling.js';
 import { ensureTranslationRuntime } from '../js/translation-runtime/TranslationRuntime.js';
 import { notifyRootWindowEvent, subscribeRootWindowEvent } from '../js/RootWindowState.js';
 
 const CONNECTION_CHANGED = 'translation-connection-changed';
+const SAMPLING_CHANGED = 'translation-sampling-changed';
 
 export default {
     name: 'TranslationConnection',
@@ -41,6 +46,22 @@ export default {
                             :disabled="!fields.aiModels?.length" label="Select Model"
                             variant="outlined" density="compact" hide-details
                             @update:model-value="update('onChangeAiModel', $event)" />
+                        <v-expansion-panels class="mt-3" variant="accordion">
+                            <v-expansion-panel title="Advanced">
+                                <v-expansion-panel-text>
+                                    <div class="text-caption mb-3">Sampling settings for the selected server and model. Clear a field to use the server default. Some providers do not support every parameter.</div>
+                                    <v-text-field v-for="field in fields.aiSamplingFields" :key="field.key"
+                                        :model-value="fields.aiSamplingValues?.[field.key]" :label="field.label"
+                                        :min="field.min" :max="field.max" :step="field.step" type="number"
+                                        :disabled="!fields.aiSelectedModel" clearable
+                                        variant="outlined" density="compact" @keydown.stop
+                                        @change="updateSampling(field.key, $event.target.value)"
+                                        @click:clear="updateSampling(field.key, null)" />
+                                    <v-btn variant="text" size="small" :disabled="!fields.aiSelectedModel"
+                                        @click="update('resetAiSampling')">Reset sampling defaults</v-btn>
+                                </v-expansion-panel-text>
+                            </v-expansion-panel>
+                        </v-expansion-panels>
                     </v-card-text>
                     <v-card-actions>
                         <v-spacer />
@@ -57,6 +78,9 @@ export default {
         this._runtime = ensureTranslationRuntime();
         this._checkId = 0;
         this._unsubscribe = subscribeRootWindowEvent(CONNECTION_CHANGED, this.check);
+        this._unsubscribeSampling = subscribeRootWindowEvent(SAMPLING_CHANGED, () => {
+            if (this.dialog) this.refreshFields();
+        });
     },
     mounted() {
         this.check();
@@ -67,6 +91,7 @@ export default {
     beforeUnmount() {
         this._checkId++;
         this._unsubscribe();
+        this._unsubscribeSampling();
     },
     methods: {
         async check() {
@@ -100,7 +125,11 @@ export default {
                 'aiModelsError',
             ];
             const config = this._runtime.engine.getConfigData();
-            this.fields = Object.fromEntries(keys.map((key) => [key, config[key]]));
+            this.fields = {
+                ...Object.fromEntries(keys.map((key) => [key, config[key]])),
+                aiSamplingFields: SAMPLING_FIELDS,
+                aiSamplingValues: getSamplingValues(this._runtime.engine),
+            };
         },
         open() {
             this.formError = '';
@@ -117,11 +146,23 @@ export default {
                 const result = this._runtime[method](value);
                 this.refreshFields();
                 await result;
+                if (method === 'resetAiSampling') notifyRootWindowEvent(SAMPLING_CHANGED);
             } catch (error) {
                 this.formError = error.message || String(error);
             } finally {
                 if (this.dialog) this.refreshFields();
                 else notifyRootWindowEvent(CONNECTION_CHANGED);
+            }
+        },
+        async updateSampling(key, value) {
+            this.formError = '';
+            try {
+                await this._runtime.onChangeAiSampling(key, value);
+                notifyRootWindowEvent(SAMPLING_CHANGED);
+            } catch (error) {
+                this.formError = error.message || String(error);
+            } finally {
+                this.refreshFields();
             }
         },
         onDialogChange(open) {

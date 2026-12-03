@@ -63,7 +63,7 @@ export const SIMPLE_NEWLINE_TAG_CONFIG = Object.freeze({
     requiredConsistency: false,
     reservedWidth: 0,
     extraPromptForLlm:
-        'This tag represents newline, put it in places where newline typically would appear',
+        'This tag represents an authored newline. Preserve the original line structure; do not add line breaks for translated word wrapping.',
     _isSimpleNTag: true,
 });
 
@@ -201,7 +201,7 @@ export const TAG_CONFIGS = [
 ];
 
 export const DEFAULT_SYSTEM_PROMPT =
-    "You are translating scripts that contain ⟪TAG:tags⟫ in the form ⟪TAG:shortcode⟫. Altering contents or order of any such tags, removing or adding tags will break the script. Preserve every ⟪TAG:tag⟫ exactly and keep tag order unchanged. The only exception are tags with <values> like this - ⟪TAG:na<しえる>⟫. In this case the <value> can be translated, but otherwise don't modify the tag. NEVER treat 【】as tags. Only translate the text between tags and <> values. Return only flat one-line JSON with exactly the same keys as input. No markdown, no comments, no code blocks, no extra keys, no missing keys, no duplicate keys, no arrays, no pretty formatting. Keys with the same prefix+index are context-linked fields of one entity (for example i0n and i0d are one item), so they must stay semantically consistent.";
+    "You are translating scripts that contain ⟪TAG:tags⟫ in the form ⟪TAG:shortcode⟫. Altering contents or order of any such tags, removing or adding tags will break the script. Preserve every ⟪TAG:tag⟫ exactly and keep tag order unchanged. The only exception are tags with <values> like this - ⟪TAG:na<しえる>⟫. In this case the <value> can be translated, but otherwise don't modify the tag. NEVER treat 【】as tags. Only translate the text between tags and <> values. Return only flat one-line JSON with exactly the same keys as input. No markdown, no comments, no code blocks, no extra keys, no missing keys, no duplicate keys, no arrays, no pretty formatting. Never use double quotation marks inside translated string values; use single quotes for quoted speech instead. Keys with the same prefix+index are context-linked fields of one entity (for example i0n and i0d are one item), so they must stay semantically consistent.";
 
 export const DEFAULT_BOXING_PROMPT =
     'You will be given JSON with descriptions.\n\n' +

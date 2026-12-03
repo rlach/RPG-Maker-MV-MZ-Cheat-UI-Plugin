@@ -21,6 +21,10 @@ export class Alert {
         this.alertInternal('success', msg, err, timeout);
     }
 
+    static action(level, text, label, run, timeout = 5000, html = false) {
+        this.alertInternal(level, { text, html, action: { label, run } }, null, timeout);
+    }
+
     static info(msg, err = null, timeout = 1500) {
         this.alertInternal('info', msg, err, timeout);
     }

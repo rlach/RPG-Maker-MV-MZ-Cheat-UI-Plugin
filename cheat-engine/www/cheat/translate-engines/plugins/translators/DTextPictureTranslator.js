@@ -1,3 +1,5 @@
+import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
+import { readOriginalPluginEventLists } from './TranslatorHelpers.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
 import { TAG_BRACKET, TAG_STYLE, TAG_TYPE } from '../../ai-engine/constants.js';
@@ -22,6 +24,8 @@ import { withVariableDisplayContext } from '../../../js/translation-runtime/Vari
  * Notes:
  * - Mass-translation scanning reads D_TEXT command payloads from MV (356) and MZ (357)
  *   event commands in maps/common events.
+ * - Runtime translation preserves originalValue for MV real-time refreshes;
+ *   variable-derived captions are scanned from original event expressions.
  * - Runtime translation only mutates text payloads, never command tokens.
  */
 
@@ -94,6 +98,7 @@ export class DTextPictureTranslator extends BasePluginTranslator {
     constructor() {
         super();
         this._scanPrepared = false;
+        this.displayTexts = new PluginDisplayVariables(this);
         this._scanEntries = [];
         this._scanPromise = null;
     }
@@ -126,8 +131,9 @@ export class DTextPictureTranslator extends BasePluginTranslator {
 
         if (hasLegacyHookPoint) {
             this.installLegacySetDTextPictureHook();
+            this.installMVPictureReuseHook();
             this.installMZCommandHook();
-            if (hasModifiedHookPoint) this.installModifiedInterpreterHook();
+            // Legacy screen translation already receives the original command payload.
             this.installDTextRealTimeRefreshHook();
             this.installMZRefreshHook();
             this.installMZPictureReuseHook();
@@ -140,6 +146,32 @@ export class DTextPictureTranslator extends BasePluginTranslator {
         }
 
         return false;
+    }
+
+    installMVPictureReuseHook() {
+        // MV creates a new Game_Picture on each showPicture call. Comparing inside
+        // Game_Picture.show therefore cannot see the previous text picture.
+        const prototype = window.Game_Screen?.prototype;
+        if (
+            window.Utils?.RPGMAKER_NAME !== 'MV' ||
+            typeof prototype?.showPicture !== 'function' ||
+            typeof prototype.picture !== 'function'
+        )
+            return;
+        const original = prototype.showPicture;
+        prototype.showPicture = function (pictureId, ...args) {
+            const previous = this.picture(pictureId);
+            const result = original.call(this, pictureId, ...args);
+            const next = this.picture(pictureId);
+            if (
+                previous?._name &&
+                previous.dTextInfo &&
+                next?.dTextInfo &&
+                equalDTextInfo(previous.dTextInfo, next.dTextInfo)
+            )
+                next._name = previous._name;
+            return result;
+        };
     }
 
     installMZPictureReuseHook() {
@@ -217,6 +249,7 @@ export class DTextPictureTranslator extends BasePluginTranslator {
         }
 
         const original = Game_Picture.prototype.updateDTextVariable;
+        const translator = this;
         const getRuntime = this.getRuntime.bind(this);
         const isRuntimeTranslationActive = this.isRuntimeTranslationActive.bind(this);
         const isUsableText = this.isUsableText.bind(this);
@@ -250,7 +283,7 @@ export class DTextPictureTranslator extends BasePluginTranslator {
             }
 
             try {
-                return original.apply(this, arguments);
+                return translator.displayTexts.withDisplay(() => original.apply(this, arguments));
             } finally {
                 if (info && typeof sourceValue === 'string') info.originalValue = sourceValue;
             }
@@ -325,6 +358,7 @@ export class DTextPictureTranslator extends BasePluginTranslator {
         const isRuntimeTranslationActive = this.isRuntimeTranslationActive.bind(this);
         const resolveRuntimeTranslation = this.resolveRuntimeTranslation.bind(this);
         const getCacheType = this.getCacheType.bind(this);
+        const translator = this;
 
         Game_Screen.prototype.setDTextPicture = function (value, size) {
             const runtime = getRuntime();
@@ -343,7 +377,15 @@ export class DTextPictureTranslator extends BasePluginTranslator {
                 });
             }
 
-            return original.apply(this, arguments);
+            const sourceOriginal = this.dTextOriginal || '';
+            const result = translator.displayTexts.withDisplay(() =>
+                original.apply(this, arguments)
+            );
+            // Native MV stores its argument for real-time updates. Keep the source,
+            // while dTextValue contains only the presentation result.
+            if (typeof this.dTextOriginal === 'string')
+                this.dTextOriginal = sourceOriginal + value + '\n';
+            return result;
         };
     }
 
@@ -443,8 +485,12 @@ export class DTextPictureTranslator extends BasePluginTranslator {
 
     async buildScanEntries() {
         const entries = [];
-        this.collectCommonEventEntries(entries);
-        await this.collectMapEntries(entries);
+        for (const list of await readOriginalPluginEventLists())
+            this.collectDTextCommandsFromList(list, { scope: 'originalEvent' }, entries);
+        for (const entry of entries) this.displayTexts.collectDisplayReferences(entry.text);
+        await this.displayTexts.buildCatalog();
+        for (const entry of this.displayTexts.entries.values())
+            entries.push({ ...entry, cacheType: entry.cacheType || this.getCacheType() });
         return entries;
     }
 
@@ -636,6 +682,7 @@ export class DTextPictureTranslator extends BasePluginTranslator {
     }
 
     buildUniquePendingItems(runtime) {
+        if (this.displayTexts.templates.length) this.displayTexts.prepareDynamicValueTag(runtime);
         const byCacheKey = new Map();
 
         for (const entry of this._scanEntries) {
@@ -644,10 +691,11 @@ export class DTextPictureTranslator extends BasePluginTranslator {
                 continue;
             }
 
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
+            const cacheType = entry.cacheType || this.getCacheType();
+            const cacheKey = runtime.getCacheKey(text, cacheType);
             if (!byCacheKey.has(cacheKey)) {
                 byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
+                    type: cacheType,
                     id: `plugin_dtext_${byCacheKey.size}`,
                     value: text,
                     cacheKey,
@@ -685,4 +733,17 @@ export class DTextPictureTranslator extends BasePluginTranslator {
             leftStrings,
         };
     }
+}
+
+/** Native MV info fields contain primitive values and a variable-ID array. */
+export function equalDTextInfo(previous, next) {
+    const keys = Object.keys(next);
+    if (keys.length !== Object.keys(previous).length) return false;
+    return keys.every((key) => {
+        const a = previous[key],
+            b = next[key];
+        return Array.isArray(a) && Array.isArray(b)
+            ? a.length === b.length && a.every((value, index) => value === b[index])
+            : a === b;
+    });
 }

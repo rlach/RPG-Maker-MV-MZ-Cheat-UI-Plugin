@@ -20,10 +20,13 @@ export default {
         <span v-if="line.html" v-html="line.value"></span>
         <span v-else>{{ line.value }}</span>
     </span>
+    <v-btn v-if="activeNotification?.action" variant="text" size="small" :color="color === 'amber' ? 'black' : 'white'"
+        class="text-decoration-underline" @pointerdown.stop @mousedown.stop @touchstart.stop
+        @click.stop.prevent="runAction">{{ activeNotification.action.label }}</v-btn>
     <template v-slot:actions>
     <v-btn variant="text" size="x-small"
         style="margin:0"
-        color="white"
+        :color="color === 'amber' ? 'black' : 'white'"
         icon
         @click="dismiss()">
         <v-icon size="small">mdi-close</v-icon>
@@ -57,7 +60,7 @@ export default {
                     color = 'blue';
                     break;
                 case 'warn':
-                    color = 'orange';
+                    color = 'amber';
                     break;
                 case 'error':
                     color = 'red';
@@ -70,6 +73,7 @@ export default {
                 text: msg,
                 color: color,
                 timeout: level === 'error' ? -1 : timeout,
+                action: msg?.action,
             });
         };
         Alert.alertInternal = this.alertHandler;
@@ -84,6 +88,12 @@ export default {
     },
 
     methods: {
+        runAction() {
+            const action = this.activeNotification?.action;
+            if (!action) return;
+            this.dismiss();
+            action.run();
+        },
         normalizeText(text) {
             if (typeof text === 'string') {
                 return text.split('\n').map((line) => ({

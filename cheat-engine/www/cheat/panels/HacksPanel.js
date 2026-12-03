@@ -1,4 +1,5 @@
-import { HACKS_RUNTIME } from '../js/HacksRuntime.js';
+import { HACKS_RUNTIME, HACKS_SETTINGS_EVENT } from '../js/HacksRuntime.js';
+import { subscribeRootWindowEvent } from '../js/RootWindowState.js';
 import { isRpgMakerMv } from '../js/RpgMakerRuntime.js';
 
 export default {
@@ -119,6 +120,13 @@ export default {
 
     created() {
         this.initializeVariables();
+        this.unsubscribeHacks = subscribeRootWindowEvent(HACKS_SETTINGS_EVENT, () =>
+            this.initializeVariables()
+        );
+    },
+
+    beforeUnmount() {
+        this.unsubscribeHacks?.();
     },
 
     methods: {

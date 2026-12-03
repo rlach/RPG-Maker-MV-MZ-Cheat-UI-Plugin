@@ -1,10 +1,10 @@
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
+import { readOriginalPluginParameters } from './TranslatorHelpers.js';
 
 const CACHE_TYPE = 'plugin_event_label';
 const SHOW_LABEL_COMMAND = 'SHOW_LABEL';
 
-const LB_EXPLICIT_REGEX = /<LB\s*:\s*([^>]+)>/i;
+const LB_EXPLICIT_REGEX = /<LB\s*:([^>]+)>/i;
 const LB_PLAIN_REGEX = /<LB>/i;
 const LB_NO_REGEX = /<LB_No>/i;
 
@@ -30,6 +30,9 @@ function toBoolean(value, fallback = false) {
     return fallback;
 }
 
+/** Triacontane EventLabel (MZ): original event names, LB notes and SHOW_LABEL commands.
+ * Display-only label copies preserve event identity, visibility and native sizing.
+ */
 export class EventLabelTranslator extends BasePluginTranslator {
     constructor() {
         super();
@@ -58,7 +61,7 @@ export class EventLabelTranslator extends BasePluginTranslator {
         }
 
         this._pluginParametersResolved = true;
-        const pluginEntry = this.findPluginEntry();
+        const pluginEntry = this.findPluginEntry(this.getPluginName());
 
         if (
             pluginEntry?.parameters &&
@@ -163,32 +166,19 @@ export class EventLabelTranslator extends BasePluginTranslator {
     }
 
     extractShowLabelCommandEntry(cmd) {
-        if (!cmd || Number(cmd.code) !== 357) {
+        if (Number(cmd?.code) !== 357) return null;
+        const [plugin, commandName, , args] = cmd.parameters || [];
+        const pluginName = String(plugin || '')
+            .trim()
+            .split('/')
+            .pop();
+        if (
+            pluginName.toLowerCase() !== this.getPluginName().toLowerCase() ||
+            commandName !== SHOW_LABEL_COMMAND ||
+            !this.isUsableText(args?.text)
+        )
             return null;
-        }
-
-        const parameters = Array.isArray(cmd.parameters) ? cmd.parameters : [];
-        const pluginName = String(parameters[0] || '').trim();
-        const commandName = String(parameters[1] || '').trim();
-
-        if (!pluginName || pluginName.toLowerCase() !== this.getPluginName().toLowerCase()) {
-            return null;
-        }
-
-        if (commandName !== SHOW_LABEL_COMMAND) {
-            return null;
-        }
-
-        const args = parameters[3] && typeof parameters[3] === 'object' ? parameters[3] : null;
-        const text = args && typeof args.text === 'string' ? args.text : '';
-        if (!this.isUsableText(text)) {
-            return null;
-        }
-
-        return {
-            text,
-            commandName,
-        };
+        return { text: args.text, commandName };
     }
 
     collectShowLabelCommandsFromList(list, baseMeta, output) {
@@ -215,39 +205,35 @@ export class EventLabelTranslator extends BasePluginTranslator {
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
+        if (this._scanPrepared) return;
+        if (!this._scanPromise) {
+            this._scanPromise = this.buildScanEntries()
+                .then((entries) => {
+                    this._scanEntries = entries;
+                    this._scanPrepared = true;
+                })
+                .finally(() => {
+                    this._scanPromise = null;
+                });
         }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[EventLabelTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
         return this._scanPromise;
     }
 
     async buildScanEntries() {
         const entries = [];
+        this._pluginParameters = await readOriginalPluginParameters([this.getPluginName()]);
+        this._pluginParametersResolved = true;
+        const [commonEvents, troops, mapInfos] = await Promise.all(
+            ['CommonEvents', 'Troops', 'MapInfos'].map(async (name) => {
+                const response = await fetch(`data/${name}.json`);
+                if (!response.ok) throw new Error(`Cannot read ${name}: ${response.status}`);
+                return response.json();
+            })
+        );
 
-        if (Array.isArray(window.$dataCommonEvents)) {
-            for (let commonEventId = 0; commonEventId < $dataCommonEvents.length; commonEventId++) {
-                const commonEvent = $dataCommonEvents[commonEventId];
+        if (Array.isArray(commonEvents)) {
+            for (let commonEventId = 0; commonEventId < commonEvents.length; commonEventId++) {
+                const commonEvent = commonEvents[commonEventId];
                 if (!commonEvent || !Array.isArray(commonEvent.list)) {
                     continue;
                 }
@@ -263,9 +249,9 @@ export class EventLabelTranslator extends BasePluginTranslator {
             }
         }
 
-        if (Array.isArray(window.$dataTroops)) {
-            for (let troopId = 0; troopId < $dataTroops.length; troopId++) {
-                const troop = $dataTroops[troopId];
+        if (Array.isArray(troops)) {
+            for (let troopId = 0; troopId < troops.length; troopId++) {
+                const troop = troops[troopId];
                 if (!troop || !Array.isArray(troop.pages)) {
                     continue;
                 }
@@ -289,7 +275,6 @@ export class EventLabelTranslator extends BasePluginTranslator {
             }
         }
 
-        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
         for (const mapInfo of mapInfos) {
             const mapId = Number(mapInfo && mapInfo.id);
             if (!mapId) {
@@ -297,7 +282,9 @@ export class EventLabelTranslator extends BasePluginTranslator {
             }
 
             try {
-                const mapData = await loadMapDataById(mapId);
+                const response = await fetch(`data/Map${String(mapId).padStart(3, '0')}.json`);
+                if (!response.ok) throw new Error(`Cannot read map ${mapId}: ${response.status}`);
+                const mapData = await response.json();
                 if (!mapData || !Array.isArray(mapData.events)) {
                     continue;
                 }
@@ -341,10 +328,6 @@ export class EventLabelTranslator extends BasePluginTranslator {
     }
 
     enablePluginTranslation() {
-        if (window.__CHEAT_EVENT_LABEL_TRANSLATOR_HOOKED__) {
-            return true;
-        }
-
         if (!window.Game_Event || !Game_Event.prototype) {
             return false;
         }
@@ -367,39 +350,15 @@ export class EventLabelTranslator extends BasePluginTranslator {
                 return label;
             }
 
-            try {
-                const runtime = translator.getRuntime();
-                if (!runtime) {
-                    return label;
-                }
-
-                const cacheKey = runtime.getCacheKey(originalText, translator.getCacheType());
-
-                runtime.trackCacheKeyUsage(cacheKey);
-
-                if (!runtime.hasUsableCacheValue(cacheKey)) {
-                    return label;
-                }
-
-                const cached = runtime.translationCache.get(cacheKey);
-                if (!translator.isUsableText(cached)) {
-                    return label;
-                }
-
-                return {
-                    ...label,
-                    text: cached,
-                };
-            } catch (error) {
-                console.warn(
-                    '[EventLabelTranslator] Failed to apply cached event label translation',
-                    error
-                );
-                return label;
-            }
+            const translated = translator.resolveRuntimeTranslation(
+                originalText,
+                translator.getRuntime(),
+                translator.getCacheType(),
+                { requireRuntimeTranslationActive: true }
+            );
+            return translated === originalText ? label : { ...label, text: translated };
         };
 
-        window.__CHEAT_EVENT_LABEL_TRANSLATOR_HOOKED__ = true;
         return true;
     }
 

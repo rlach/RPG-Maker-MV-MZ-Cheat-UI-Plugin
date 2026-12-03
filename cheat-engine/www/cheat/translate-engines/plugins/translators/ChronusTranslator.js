@@ -1,4 +1,11 @@
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { readOriginalPluginParameters } from './TranslatorHelpers.js';
+import { TAG_TYPE, TAG_STYLE, TAG_BRACKET } from '../../ai-engine/constants.js';
+
+/** Chronus v2.4.1 (MV/MZ) calendar formats: protect its native date tokens from rewriting. */
+const DATE_TOKEN = /YYYY|MON|MM|DDALL|DD|HH24|HH|AM|MI|DY|TZ/gi;
+export const protectChronusFormat = (text) =>
+    text.replace(DATE_TOKEN, (token) => `\\CHR[${token}]`);
 
 // Default time zone names as hardcoded in the standard Chronus.js plugin source.
 // These live inside the plugin's closure and are not accessible via PluginManager.parameters.
@@ -39,23 +46,24 @@ export class ChronusTranslator extends BasePluginTranslator {
         return 'plugin_chronus';
     }
 
-    precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return Promise.resolve();
-        }
-
-        if (this._scanPrepared) {
-            return Promise.resolve();
-        }
-
-        this._scanEntries = this._buildScanEntries();
-        this._scanPrepared = true;
-        return Promise.resolve();
+    async precomputeCounts() {
+        if (this._scanPrepared) return;
+        if (this._scanPromise) return this._scanPromise;
+        this._scanPromise = readOriginalPluginParameters(this.getPluginAliases())
+            .then((parameters) => {
+                this._sourceParameters = parameters;
+                this._scanEntries = this._buildScanEntries();
+                this._scanPrepared = true;
+            })
+            .finally(() => {
+                this._scanPromise = null;
+            });
+        return this._scanPromise;
     }
 
     _buildScanEntries() {
         const entries = [];
-        const params = window.PluginManager ? PluginManager.parameters('Chronus') : null;
+        const params = this._sourceParameters;
         if (!params) {
             return entries;
         }
@@ -65,7 +73,7 @@ export class ChronusTranslator extends BasePluginTranslator {
         for (const key of ['日時フォーマット1', '日時フォーマット2']) {
             const text = String(params[key] || '').trim();
             if (text) {
-                entries.push({ text, source: { paramKey: key } });
+                entries.push({ text: protectChronusFormat(text), source: { paramKey: key } });
             }
         }
 
@@ -142,6 +150,20 @@ export class ChronusTranslator extends BasePluginTranslator {
             return false;
         }
 
+        this.registerPluginCustomTags([
+            {
+                tagSymbol: 'CHR',
+                type: TAG_TYPE.WITH_CUSTOM_PARAMETER,
+                style: TAG_STYLE.ESCAPE,
+                bracket: TAG_BRACKET.SQUARE,
+                maskValue: true,
+                requiredConsistency: true,
+                description: 'Chronus date or time value. Preserve this token exactly.',
+            },
+        ]);
+        this.precomputeCounts().catch((error) =>
+            console.error('[ChronusTranslator] Source scan failed', error)
+        );
         this._hookGetDateFormat();
         this._hookGetWeekName();
         this._hookGetTimeZoneName();
@@ -155,14 +177,15 @@ export class ChronusTranslator extends BasePluginTranslator {
 
         const original = Game_Chronus.prototype.getDateFormat;
         const tryTranslateFormat = (chronus, index, runtime) => {
-            const params = window.PluginManager ? PluginManager.parameters('Chronus') : null;
+            const params = this._sourceParameters;
             const rawFormat = params
                 ? String(params['日時フォーマット' + String(index)] || '').trim()
                 : '';
             if (!rawFormat) {
                 return null;
             }
-            const formatKey = runtime.getCacheKey(rawFormat, 'plugin_chronus');
+            const source = protectChronusFormat(rawFormat);
+            const formatKey = runtime.getCacheKey(source, 'plugin_chronus');
             runtime.trackCacheKeyUsage(formatKey);
             if (!runtime.hasUsableCacheValue(formatKey)) {
                 return null;
@@ -172,7 +195,11 @@ export class ChronusTranslator extends BasePluginTranslator {
                 return null;
             }
             return this._applyAmPmTranslation(
-                chronus.convertDateFormatText(translatedFormat),
+                translatedFormat.replace(/\\CHR\[([^\]]+)\]/g, (_, token) =>
+                    /^(?:YYYY|MON|MM|DDALL|DD|HH24|HH|AM|MI|DY|TZ)$/i.test(token)
+                        ? chronus.convertDateFormatText(token)
+                        : ''
+                ),
                 runtime
             );
         };

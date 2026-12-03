@@ -1,3 +1,5 @@
+import { normalizeVariableEscapeText, resolveReferenceName } from './VariableEscapeText.js';
+import { installSaveMapNameDisplay } from './SaveMapNameDisplay.js';
 import { createTranslationBatchManager } from '../../translate-engines/batch-manager/TranslationBatchManagerFactory.js';
 import { installActorNameConditionTranslation } from './ActorNameConditions.js';
 import {
@@ -18,7 +20,8 @@ export const translateOnTheFlyRuntimeMethods = {
     setupTranslationHook() {
         const self = this;
         installActorNameConditionTranslation(self);
-        installVariableDisplayContexts();
+        installVariableDisplayContexts(self);
+        installSaveMapNameDisplay(self);
 
         let localeSetupAttempts = 0;
         const maxLocaleSetupAttempts = 20;
@@ -574,13 +577,16 @@ export const translateOnTheFlyRuntimeMethods = {
             }
 
             const cacheKey = self.getCacheKey(originalValue, 'variable_value');
-            if (self.hasUsableCacheValue(cacheKey)) {
-                if (typeof self.trackCacheKeyUsage === 'function') {
-                    self.trackCacheKeyUsage(cacheKey, { harvestMissing: false });
+            for (const type of ['variable_value', 'actor_name']) {
+                const key = self.getCacheKey(originalValue, type);
+                if (self.hasUsableCacheValue(key)) {
+                    self.trackCacheKeyUsage(key, { harvestMissing: false });
+                    return normalizeVariableEscapeText(self.translationCache.get(key));
                 }
-                return self.translationCache.get(cacheKey);
             }
 
+            const displayName = resolveReferenceName(originalValue, self);
+            if (displayName !== originalValue) return displayName;
             if (typeof self.trackCacheKeyUsage === 'function') {
                 self.trackCacheKeyUsage(cacheKey);
             }

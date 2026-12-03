@@ -430,6 +430,8 @@ export const translateOnTheFlyCoreMethods = {
     },
 
     setCacheValue(key, value, options = {}) {
+        // Empty source text is never a cache entry, including during live harvesting.
+        if (!this.parseCompositeCacheKey(key)?.textKey.trim()) return;
         const normalizedValue = this.normalizeCacheValue(value);
         const resolvedKey = this.resolveCommandCacheWriteKey(key);
         const changedKeys = new Set();

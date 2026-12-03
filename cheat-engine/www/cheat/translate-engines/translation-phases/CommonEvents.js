@@ -1,5 +1,40 @@
 import { MapEvents } from './MapEvents.js';
 import { parseJsonSafely } from '../plugins/translators/TranslatorHelpers.js';
+import { loadDataFileViaDataManager } from '../../js/translation-runtime/ObjectTranslationModalMethods.js';
+
+async function loadOriginalCommonEvents() {
+    try {
+        const response = await fetch('data/CommonEvents.json');
+        if (response.ok) {
+            const events = parseJsonSafely(await response.text());
+            if (Array.isArray(events)) {
+                return events;
+            }
+        }
+    } catch {
+        // Fall through to DataManager decryption / live $dataCommonEvents.
+    }
+
+    if (typeof window.DataManager?.loadDataFile === 'function') {
+        try {
+            const decrypted = await loadDataFileViaDataManager(
+                window.DataManager,
+                'CommonEvents.json'
+            );
+            if (Array.isArray(decrypted)) {
+                return decrypted;
+            }
+        } catch {
+            // Fall through to live $dataCommonEvents.
+        }
+    }
+
+    if (Array.isArray(window.$dataCommonEvents)) {
+        return window.$dataCommonEvents;
+    }
+
+    throw new Error('Invalid original common events');
+}
 
 export class CommonEvents extends MapEvents {
     getKind() {
@@ -9,17 +44,15 @@ export class CommonEvents extends MapEvents {
     async createEntries() {
         // Display plugins may expand actor references in the live event lists.
         // Batch keys must still match the authored command text used at runtime.
-        this.sourcePromise ??= (async () => {
-            const response = await fetch('data/CommonEvents.json');
-            if (!response.ok) throw new Error('Cannot read original common events');
-            const events = parseJsonSafely(await response.text());
-            if (!Array.isArray(events)) throw new Error('Invalid original common events');
-            this.sourceCommonEvents = events;
-            return events;
-        })().catch((error) => {
-            this.sourcePromise = null;
-            throw error;
-        });
+        this.sourcePromise ??= loadOriginalCommonEvents()
+            .then((events) => {
+                this.sourceCommonEvents = events;
+                return events;
+            })
+            .catch((error) => {
+                this.sourcePromise = null;
+                throw error;
+            });
         const commonEvents = await this.sourcePromise;
         return [
             {

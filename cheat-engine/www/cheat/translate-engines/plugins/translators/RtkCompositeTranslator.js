@@ -1,5 +1,6 @@
 import { SourceTextCatalogTranslator } from '../SourceTextCatalogTranslator.js';
 
+/** RTK1_Composite v1.17 (MV), with RTK1_Core's registered bilingual UI text. */
 export class RtkCompositeTranslator extends SourceTextCatalogTranslator {
     getPluginName() {
         return 'RTK1_Composite';
@@ -7,10 +8,18 @@ export class RtkCompositeTranslator extends SourceTextCatalogTranslator {
     getCacheType() {
         return 'plugin_rtk_composite';
     }
-    getSourcePluginNames() {
-        return [];
-    }
     collectMapTexts() {}
+    collectParameterTexts() {}
+    collectSourceCatalog(source) {
+        const catalog = super.collectSourceCatalog(
+            source.replace(
+                /RTK\.text\(\s*("(?:\\.|[^"\\])*")\s*,\s*("(?:\\.|[^"\\])*")\s*\)/g,
+                '_ui.setText($2)'
+            )
+        );
+        catalog.entries.push({ text: 'DONE' });
+        return catalog;
+    }
     getTitleIndex(args) {
         if (args[0] === 'open') return 1;
         if (/^(?:shop|workroom)(?:-safe)?$/.test(args[0])) return 2;
@@ -33,7 +42,7 @@ export class RtkCompositeTranslator extends SourceTextCatalogTranslator {
             if (this.isUsableText(text)) this.entries.set(text, { text });
         }
     }
-    enablePluginTranslation() {
+    installCommandHook() {
         const plugin = window.RTK?.CP;
         if (typeof plugin?.command !== 'function') return false;
         const translator = this;
@@ -58,6 +67,40 @@ export class RtkCompositeTranslator extends SourceTextCatalogTranslator {
         if (typeof window.RTK._calls?.[command] !== 'function') return false;
         window.RTK._calls[command] = wrap(window.RTK._calls[command]);
         plugin.command = wrap(plugin.command);
+        return true;
+    }
+    enablePluginTranslation() {
+        const scene = window.Scene_CompositeMenu?.prototype;
+        const windows = [
+            window.Window_CompositeIndex,
+            window.Window_CompositeStatus,
+            window.Window_RTK_SingleCommand,
+        ];
+        const commandsHooked = this.installCommandHook();
+        if (!scene?.create || !windows.every((target) => target?.prototype.drawText))
+            return commandsHooked;
+        for (const target of windows) {
+            this.hookDrawing(target.prototype, 'drawText');
+            this.hookDrawing(target.prototype, 'drawTextEx');
+        }
+        const translator = this;
+        const hookHelp = (target) => {
+            if (!target?._helpWindow) return;
+            translator.hookDrawing(target._helpWindow, 'drawText');
+            translator.hookDrawing(target._helpWindow, 'drawTextEx');
+            target._helpWindow.refresh();
+        };
+        const create = scene.create;
+        scene.create = function (...args) {
+            const result = create.apply(this, args);
+            hookHelp(this);
+            return result;
+        };
+        const current = window.SceneManager?._scene;
+        if (current instanceof window.Scene_CompositeMenu) hookHelp(current);
+        this.precomputeCounts().catch((error) =>
+            console.error('[RtkCompositeTranslator] Scan failed', error)
+        );
         return true;
     }
 }

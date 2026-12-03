@@ -1,3 +1,4 @@
+import { prepareForcedBattleVictory } from './ForcedBattleVictory.js';
 import { recordDisplayedMessage } from './DisplayedMessageText.js';
 import { Alert } from './AlertHelper.js';
 import { KeyValueStorage } from './KeyValueStorage.js';
@@ -5,6 +6,7 @@ import { TranslateOnTheFlyState } from './TranslateOnTheFlyState.js';
 import { MESSAGE_LOG } from './MessageLogStore.js';
 import { OBJECT_TRANSLATION_SERVICE } from './translation-runtime/ObjectTranslationService.js';
 import { ensureTranslationRuntime } from './translation-runtime/TranslationRuntime.js';
+import { createEffekseerSpeedUpdate } from './EffekseerGameSpeed.js';
 import {
     ensureSettingsMigration,
     getUnifiedSetting,
@@ -203,6 +205,8 @@ export class GameSpeedCheat {
     static removeApplied() {
         if (this.isApplied) {
             SceneManager.updateScene = this.origin_SceneManager_updateScene;
+            if (this.origin_SceneManager_updateEffekseer)
+                SceneManager.updateEffekseer = this.origin_SceneManager_updateEffekseer;
             Scene_Map.prototype.update = this.origin_Scene_Map_update;
             Spriteset_Base.prototype.update = this.origin_Spriteset_Base_update;
             this.isApplied = false;
@@ -213,6 +217,12 @@ export class GameSpeedCheat {
         // backup original functions
         if (!this.origin_SceneManager_updateScene) {
             this.origin_SceneManager_updateScene = SceneManager.updateScene;
+        }
+        if (
+            !this.origin_SceneManager_updateEffekseer &&
+            typeof SceneManager.updateEffekseer === 'function'
+        ) {
+            this.origin_SceneManager_updateEffekseer = SceneManager.updateEffekseer;
         }
 
         if (!this.origin_Scene_Map_update) {
@@ -264,6 +274,14 @@ export class GameSpeedCheat {
                 }
             }
         };
+
+        if (this.origin_SceneManager_updateEffekseer) {
+            SceneManager.updateEffekseer = createEffekseerSpeedUpdate(
+                this.origin_SceneManager_updateEffekseer,
+                () => Graphics.effekseer,
+                () => (sceneOption() ? rate : 1)
+            );
+        }
 
         this.isApplied = true;
     }
@@ -460,6 +478,7 @@ export class BattleCheat {
 
     static victory() {
         if (this.canExecuteBattleEndProcess()) {
+            prepareForcedBattleVictory(SceneManager._scene, BattleManager);
             $gameTroop.members().forEach((enemy) => {
                 enemy.addNewState(enemy.deathStateId());
             });

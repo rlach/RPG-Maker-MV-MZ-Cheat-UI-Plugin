@@ -113,7 +113,7 @@ export class MapEvents extends BasePhase {
                 createStrategy: async () => {
                     const mapData = await loadMapDataById(mapInfo.id);
                     return this.configure(
-                        mapData,
+                        mapData || { events: [] },
                         mapNumber,
                         totalMaps,
                         `translating map ${mapNumber}/${totalMaps}`

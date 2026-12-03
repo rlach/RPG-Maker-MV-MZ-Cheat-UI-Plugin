@@ -1,3 +1,8 @@
+import { getCatalogDrawingContext } from '../CatalogDrawingContext.js';
+import { DisplaySourceCatalog } from '../DisplaySourceCatalog.js';
+import { collectBoundDisplaySources } from './BoundDisplaySources.js';
+import { readOriginalPluginEventLists } from './TranslatorHelpers.js';
+import { readOriginalUiPlugins } from './MyGameTextCatalog.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 import { FtkrCustomSimpleActorStatusTranslator } from './FtkrCustomSimpleActorStatusTranslator.js';
 import { normalizeText, parseJsonSafely } from './TranslatorHelpers.js';
@@ -18,7 +23,6 @@ import { normalizeText, parseJsonSafely } from './TranslatorHelpers.js';
  */
 
 const CACHE_TYPE = 'plugin_ftkr_css_detailed_status';
-const SIMPLE_CACHE_TYPE = 'plugin_ftkr_custom_simple_actor_status';
 
 const KNOWN_STATUS_CONTROL_TOKENS = new Set([
     'name',
@@ -87,6 +91,7 @@ function shouldTranslateStatusValue(textToken) {
 export class FtkrCssDetailedStatusTranslator extends BasePluginTranslator {
     constructor() {
         super();
+        this.displayCatalog = new DisplaySourceCatalog(this.getPluginName(), this.getCacheType());
         this._scanPrepared = false;
         this._scanEntries = [];
         this._scanPromise = null;
@@ -103,16 +108,6 @@ export class FtkrCssDetailedStatusTranslator extends BasePluginTranslator {
 
     getCacheType() {
         return CACHE_TYPE;
-    }
-
-    getRuntimeParameters() {
-        const pluginManager = window.PluginManager;
-        if (!pluginManager || typeof pluginManager.parameters !== 'function') {
-            return null;
-        }
-
-        const parameters = pluginManager.parameters(this.getPluginName());
-        return parameters && typeof parameters === 'object' ? parameters : null;
     }
 
     appendTextEntry(text, source, output) {
@@ -147,7 +142,11 @@ export class FtkrCssDetailedStatusTranslator extends BasePluginTranslator {
             }
 
             if (this.isUsableText(valueText) && shouldTranslateStatusValue(textToken)) {
-                this.appendTextEntry(valueText, { scope, index, field: 'value' }, output);
+                const extracted = collectBoundDisplaySources([], [valueText]);
+                for (const entry of extracted)
+                    output.push({ ...entry, source: { scope, index, field: 'value' } });
+                if (!extracted.length && !/[$;{}]|\bif\s*\(/.test(valueText))
+                    this.appendTextEntry(valueText, { scope, index, field: 'value' }, output);
             }
         }
     }
@@ -160,48 +159,15 @@ export class FtkrCssDetailedStatusTranslator extends BasePluginTranslator {
         this.collectStatusListEntries(parameters.statusList, scope, output);
     }
 
-    collectRuntimeDetailedStatusEntries(output) {
-        const detailedStatus = globalThis.FTKR?.CSS?.DS?.detailedStatus;
-        const statusList = Array.isArray(detailedStatus?.statusList)
-            ? detailedStatus.statusList
-            : null;
-
-        if (!statusList) {
-            return;
-        }
-
-        for (let index = 0; index < statusList.length; index++) {
-            const entry = statusList[index];
-            const textToken = normalizeText(entry?.text);
-            const valueText = normalizeText(entry?.value);
-
-            if (this.isUsableText(textToken) && !isStatusControlToken(textToken)) {
-                this.appendTextEntry(
-                    textToken,
-                    { scope: 'runtimeStatusList', index, field: 'text' },
-                    output
-                );
-            }
-
-            if (this.isUsableText(valueText) && shouldTranslateStatusValue(textToken)) {
-                this.appendTextEntry(
-                    valueText,
-                    { scope: 'runtimeStatusList', index, field: 'value' },
-                    output
-                );
-            }
-        }
-    }
-
     resolveCombinedRuntimeTranslation(text, runtime) {
-        return this.resolveRuntimeTranslation(
-            text,
-            runtime,
-            [this.getCacheType(), SIMPLE_CACHE_TYPE],
-            {
-                requireRuntimeTranslationActive: true,
-            }
-        );
+        if (this._simpleActorStatusTranslator._scanEntries.some((entry) => entry.text === text))
+            return this._simpleActorStatusTranslator.translateCssText(text, runtime);
+        if (!this._scanEntries.some((entry) => entry.text === text))
+            return this.displayCatalog.resolveText(text, runtime);
+        return this.resolveRuntimeTranslation(text, runtime, this.getCacheType(), {
+            requireRuntimeTranslationActive: true,
+            harvestMissing: false,
+        });
     }
 
     enablePluginTranslation() {
@@ -220,6 +186,7 @@ export class FtkrCssDetailedStatusTranslator extends BasePluginTranslator {
             return false;
         }
 
+        getCatalogDrawingContext().catalogs.add(this.displayCatalog);
         const getRuntime = this.getRuntime.bind(this);
         const resolveCombinedRuntimeTranslation = this.resolveCombinedRuntimeTranslation.bind(this);
 
@@ -256,14 +223,11 @@ export class FtkrCssDetailedStatusTranslator extends BasePluginTranslator {
             };
         }
 
+        if (this._pluginDetected) this.precomputeCounts().catch(console.error);
         return true;
     }
 
     async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
         if (this._scanPrepared) {
             return;
         }
@@ -275,10 +239,15 @@ export class FtkrCssDetailedStatusTranslator extends BasePluginTranslator {
         this._scanPromise = this.buildScanEntries()
             .then((entries) => {
                 this._scanEntries = Array.isArray(entries) ? entries : [];
+                this.displayCatalog.entries = new Map(
+                    this._scanEntries.map((entry) => [entry.text, entry])
+                );
+                this.displayCatalog.compileSourceEntries();
                 this._scanPrepared = true;
             })
             .catch((error) => {
                 console.warn('[FtkrCssDetailedStatusTranslator] Scan failed', error);
+                throw error;
             })
             .finally(() => {
                 this._scanPromise = null;
@@ -290,40 +259,20 @@ export class FtkrCssDetailedStatusTranslator extends BasePluginTranslator {
     async buildScanEntries() {
         const entries = [];
 
-        const pluginEntry = this.findPluginEntry(this.getPluginName());
-        if (pluginEntry?.parameters) {
-            this.collectParameterEntries(pluginEntry.parameters, 'pluginEntryParameter', entries);
-        }
-
-        const runtimeParameters = this.getRuntimeParameters();
-        if (runtimeParameters) {
-            this.collectParameterEntries(
-                runtimeParameters,
-                'runtimePluginManagerParameter',
-                entries
-            );
-        }
-
-        this.collectRuntimeDetailedStatusEntries(entries);
-
-        const simpleEntries = await this._simpleActorStatusTranslator.buildScanEntries();
-        if (Array.isArray(simpleEntries) && simpleEntries.length > 0) {
-            for (const entry of simpleEntries) {
-                if (!this.isUsableText(entry?.text)) {
-                    continue;
-                }
-
-                entries.push({
-                    text: entry.text,
-                    source: {
-                        scope: 'linkedFtkrCustomSimpleActorStatus',
-                        originalSource: entry.source || null,
-                    },
-                });
-            }
-        }
-
-        return entries;
+        for (const plugin of await readOriginalUiPlugins([this.getPluginName()]))
+            this.collectParameterEntries(plugin.parameters, 'originalPluginParameter', entries);
+        await this._simpleActorStatusTranslator.precomputeCounts();
+        const expressions = [];
+        for (const plugin of await readOriginalUiPlugins([this.getPluginName()]))
+            for (const row of this.parseStatusList(plugin.parameters.statusList))
+                if (shouldTranslateStatusValue(row.text)) expressions.push(row.value);
+        entries.push(
+            ...collectBoundDisplaySources(await readOriginalPluginEventLists(), expressions)
+        );
+        const simpleTexts = new Set(
+            this._simpleActorStatusTranslator._scanEntries.map((entry) => entry.text)
+        );
+        return entries.filter((entry) => !simpleTexts.has(entry.text));
     }
 
     buildUniquePendingItems(runtime) {

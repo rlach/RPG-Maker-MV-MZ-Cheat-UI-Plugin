@@ -1,0 +1,920 @@
+{
+    "model": "gemma-4-26b-a4b-heretic-q4_k_m",
+    "settings": {
+        "[\"openApi\",\"http://localhost:5001\",\"gemma-4-26b-a4b-heretic-q4_k_m\"]": {
+            "temperature": 1,
+            "top_p": 0.95,
+            "top_k": 64,
+            "presence_penalty": 0
+        }
+    },
+    "constrained": true,
+    "source": "\\C[6]\\{野生動物リサーチ\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]狩猟数: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]くくり罠　　　　\\C[17]Lv3: \\C[0]\\V[1681]皮の手袋\n　\\C[17]Lv4: \\C[0]\\V[1681]皮の水筒　\\C[17]Lv5: \\C[0]\\V[1681]の御守\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]狩猟数: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]皮の水筒　　\\C[17]Lv3: \\C[0]\\V[1683]皮のベルト\n　\\C[17]Lv4: \\C[0]\\V[1683]皮のポーチ　\\C[17]Lv5: \\C[0]\\V[1683]の御守\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]狩猟数: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]皮の水筒　\\C[17]Lv3: \\C[0]トラバサミ\n　\\C[17]Lv4: \\C[0]\\V[1685]皮の靴　　\\C[17]Lv5: \\C[0]\\V[1685]の御守\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]狩猟数: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]獲物回収時経験値獲得　\\C[17]Lv3: \\C[0]\\V[1687]皮の水筒\n　\\C[17]Lv4: \\C[0]\\V[1687]の御守\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]狩猟数: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]の丸焼き　\\C[17]Lv3: \\C[0]\\V[2158]皮のリュック / 蟾酥\n　\\C[17]Lv4: \\C[0]\\V[2158]皮の帽子\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]狩猟数: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]皮の水筒　　\\C[17]Lv3: \\C[0]\\V[1689]皮のベスト\n　\\C[17]Lv4: \\C[0]\\V[1689]皮のバッグ　\\C[17]Lv5: \\C[0]\\V[1689]の御守\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]狩猟数: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]ガダ･ダ･ヴィダI / 幻覚キノコ　\\C[17]Lv3: \\C[0]サイケなTシャツ\n　\\C[17]Lv4: \\C[0]ガダ･ダ･ヴィダII\n\n　\\C[18]＊\\C[0]共通(\\V[1687]を除く)　\\C[17]Lv2: \\C[0]対象からの被ダメージ\\C[29]-1　\\C[17]Lv3: \\C[0]対象からの取得経験値\\C[29]+1",
+    "experiments": [
+        {
+            "parts": 1,
+            "lengths": [1388],
+            "requests": [
+                {
+                    "payload": {
+                        "model": "gemma-4-26b-a4b-heretic-q4_k_m",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Translate video game text from Japanese to English. You are translating scripts that contain ⟪TAG:tags⟫ in the form ⟪TAG:shortcode⟫. Altering contents or order of any such tags, removing or adding tags will break the script. Preserve every ⟪TAG:tag⟫ exactly and keep tag order unchanged. The only exception are tags with <values> like this - ⟪TAG:na<しえる>⟫. In this case the <value> can be translated, but otherwise don't modify the tag. NEVER treat 【】as tags. Only translate the text between tags and <> values. Return only flat one-line JSON with exactly the same keys as input. No markdown, no comments, no code blocks, no extra keys, no missing keys, no duplicate keys, no arrays, no pretty formatting. Keys with the same prefix+index are context-linked fields of one entity (for example i0n and i0d are one item), so they must stay semantically consistent. Additional tag info: ⟪TAG:swN⟫ - Encoded spacing for presentation. Preserve its count and position. Keep line indentation at the start of its line; never move it to match grammar.; ⟪TAG:sn⟫ - This tag represents an authored newline. Preserve the original line structure; do not add line breaks for translated word wrapping.. Official name translations, they HAVE to be used for consistency with existing material, don't make up your own translations: . The names might contain additional info, like gender, in brackets. Use it for additional context. If you encounter any proper names that were not passed in the previous list, add them at the end of THE SAME JSON, in key \"kbase\". If you put it into differentJSON it will be REJECTED. Add description only if you have additional context from the dialogue. Main focus should be key:translation pairs to ensure consistent naming convention. Description is optional and should be short, like Never include escaped transport tags in a knowledge key, translation or description. \"Capital name of SampleCountry\".\nExample:\n\"kbase\": [{\"key\": \"例題技法：例示的技法\", \"translation\": \"Example Technique of Examplatory Example\", \"description\": \"Special technique used by LLM ninja\"}]"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Good. Keep this one-line JSON style and exact keys! Now translate this: {\"mp1\":\"⟪TAG:dr6⟫⟪TAG:in⟫野生動物リサーチ⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫くくり罠　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫皮の手袋⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫皮の水筒　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮の水筒　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮のベルト⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮のポーチ　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫皮の水筒　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫トラバサミ⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫皮の靴　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫獲物回収時経験値獲得　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫皮の水筒⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫の御守⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫の丸焼き　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫皮のリュック / 蟾酥⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫皮の帽子⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮の水筒　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮のベスト⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮のバッグ　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫ガダ･ダ･ヴィダI / 幻覚キノコ　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫サイケなTシャツ⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫ガダ･ダ･ヴィダII⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫共通(⟪TAG:wi1687⟫を除く)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫対象からの被ダメージ⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫対象からの取得経験値⟪TAG:dr29⟫+1\"}"
+                            }
+                        ],
+                        "stream": true,
+                        "temperature": 0.7,
+                        "repetition_penalty": 1,
+                        "presence_penalty": 1.5,
+                        "top_p": 0.8,
+                        "top_k": 20,
+                        "response_format": {
+                            "type": "json_object"
+                        },
+                        "max_tokens": 12125
+                    },
+                    "options": {
+                        "expectedKeys": ["mp1", "kbase"],
+                        "expectedValueLengthsByKey": {
+                            "mp1": 2414
+                        },
+                        "isBackgroundJob": false
+                    }
+                }
+            ],
+            "responses": [
+                {
+                    "text": "{\"mp1\":\"⟪TAG:dr6⟫⟪TAG:in⟫Wildlife Research⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Snare　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Gloves⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Canteen　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Canteen　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Belt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Pouch　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Canteen　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Leg Trap⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Boots　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫EXP when collecting prey　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Leather Canteen⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Charm⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Roasted meat　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Backpack / Bufotenin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Hat⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Canteen　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Vest⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Bag　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Gada Da Vida I / Hallucinogenic Mushroom　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Psychedelic T-shirt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫Gada Da Vida II⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫Common (except ⟪TAG:wi1687⟫)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Damage received from target⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫EXP gained from target⟪TAG:dr29⟫+1\"}",
+                    "bestMap": {
+                        "mp1": "⟪TAG:dr6⟫⟪TAG:in⟫Wildlife Research⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Snare　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Gloves⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Canteen　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Canteen　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Belt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Pouch　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Canteen　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Leg Trap⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Boots　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫EXP when collecting prey　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Leather Canteen⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Charm⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Roasted meat　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Backpack / Bufotenin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Hat⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Canteen　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Vest⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Bag　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Gada Da Vida I / Hallucinogenic Mushroom　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Psychedelic T-shirt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫Gada Da Vida II⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫Common (except ⟪TAG:wi1687⟫)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Damage received from target⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫EXP gained from target⟪TAG:dr29⟫+1"
+                    },
+                    "cancelledByGuardrail": false,
+                    "cancelReason": null
+                }
+            ],
+            "elapsedMs": 7520,
+            "result": {
+                "successes": [
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp1",
+                        "value": "\\C[6]\\{野生動物リサーチ\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]狩猟数: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]くくり罠　　　　\\C[17]Lv3: \\C[0]\\V[1681]皮の手袋\n　\\C[17]Lv4: \\C[0]\\V[1681]皮の水筒　\\C[17]Lv5: \\C[0]\\V[1681]の御守\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]狩猟数: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]皮の水筒　　\\C[17]Lv3: \\C[0]\\V[1683]皮のベルト\n　\\C[17]Lv4: \\C[0]\\V[1683]皮のポーチ　\\C[17]Lv5: \\C[0]\\V[1683]の御守\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]狩猟数: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]皮の水筒　\\C[17]Lv3: \\C[0]トラバサミ\n　\\C[17]Lv4: \\C[0]\\V[1685]皮の靴　　\\C[17]Lv5: \\C[0]\\V[1685]の御守\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]狩猟数: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]獲物回収時経験値獲得　\\C[17]Lv3: \\C[0]\\V[1687]皮の水筒\n　\\C[17]Lv4: \\C[0]\\V[1687]の御守\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]狩猟数: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]の丸焼き　\\C[17]Lv3: \\C[0]\\V[2158]皮のリュック / 蟾酥\n　\\C[17]Lv4: \\C[0]\\V[2158]皮の帽子\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]狩猟数: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]皮の水筒　　\\C[17]Lv3: \\C[0]\\V[1689]皮のベスト\n　\\C[17]Lv4: \\C[0]\\V[1689]皮のバッグ　\\C[17]Lv5: \\C[0]\\V[1689]の御守\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]狩猟数: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]ガダ･ダ･ヴィダI / 幻覚キノコ　\\C[17]Lv3: \\C[0]サイケなTシャツ\n　\\C[17]Lv4: \\C[0]ガダ･ダ･ヴィダII\n\n　\\C[18]＊\\C[0]共通(\\V[1687]を除く)　\\C[17]Lv2: \\C[0]対象からの被ダメージ\\C[29]-1　\\C[17]Lv3: \\C[0]対象からの取得経験値\\C[29]+1",
+                        "translated": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Canteen　\\C[17]Lv5: \\C[0]\\V[1681]Charm\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Charm\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Canteen　\\C[17]Lv3: \\C[0]Leg Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Boots　　\\C[17]Lv5: \\C[0]\\V[1685]Charm\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]EXP when collecting prey　\\C[17]Lv3: \\C[0]\\V[1687]Leather Canteen\n　\\C[17]Lv4: \\C[0]\\V[1687]Charm\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Charm\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada Da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada Da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage received from target\\C[29]-1　\\C[17]Lv3: \\C[0]EXP gained from target\\C[29]+1",
+                        "suspicions": [],
+                        "cacheKey": "experiment:1:0"
+                    }
+                ],
+                "failures": []
+            },
+            "allValid": true,
+            "reassembled": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Canteen　\\C[17]Lv5: \\C[0]\\V[1681]Charm\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Charm\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Canteen　\\C[17]Lv3: \\C[0]Leg Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Boots　　\\C[17]Lv5: \\C[0]\\V[1685]Charm\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]EXP when collecting prey　\\C[17]Lv3: \\C[0]\\V[1687]Leather Canteen\n　\\C[17]Lv4: \\C[0]\\V[1687]Charm\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Charm\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada Da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada Da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage received from target\\C[29]-1　\\C[17]Lv3: \\C[0]EXP gained from target\\C[29]+1"
+        },
+        {
+            "parts": 2,
+            "lengths": [687, 701],
+            "requests": [
+                {
+                    "payload": {
+                        "model": "gemma-4-26b-a4b-heretic-q4_k_m",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Translate video game text from Japanese to English. You are translating scripts that contain ⟪TAG:tags⟫ in the form ⟪TAG:shortcode⟫. Altering contents or order of any such tags, removing or adding tags will break the script. Preserve every ⟪TAG:tag⟫ exactly and keep tag order unchanged. The only exception are tags with <values> like this - ⟪TAG:na<しえる>⟫. In this case the <value> can be translated, but otherwise don't modify the tag. NEVER treat 【】as tags. Only translate the text between tags and <> values. Return only flat one-line JSON with exactly the same keys as input. No markdown, no comments, no code blocks, no extra keys, no missing keys, no duplicate keys, no arrays, no pretty formatting. Keys with the same prefix+index are context-linked fields of one entity (for example i0n and i0d are one item), so they must stay semantically consistent. Additional tag info: ⟪TAG:swN⟫ - Encoded spacing for presentation. Preserve its count and position. Keep line indentation at the start of its line; never move it to match grammar.; ⟪TAG:sn⟫ - This tag represents an authored newline. Preserve the original line structure; do not add line breaks for translated word wrapping.. Official name translations, they HAVE to be used for consistency with existing material, don't make up your own translations: . The names might contain additional info, like gender, in brackets. Use it for additional context. If you encounter any proper names that were not passed in the previous list, add them at the end of THE SAME JSON, in key \"kbase\". If you put it into differentJSON it will be REJECTED. Add description only if you have additional context from the dialogue. Main focus should be key:translation pairs to ensure consistent naming convention. Description is optional and should be short, like Never include escaped transport tags in a knowledge key, translation or description. \"Capital name of SampleCountry\".\nExample:\n\"kbase\": [{\"key\": \"例題技法：例示的技法\", \"translation\": \"Example Technique of Examplatory Example\", \"description\": \"Special technique used by LLM ninja\"}]"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Good. Keep this one-line JSON style and exact keys! Now translate this: {\"mp1\":\"⟪TAG:dr6⟫⟪TAG:in⟫野生動物リサーチ⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫くくり罠　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫皮の手袋⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫皮の水筒　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮の水筒　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮のベルト⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮のポーチ　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫皮の水筒　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫トラバサミ⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫皮の靴　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp2\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫獲物回収時経験値獲得　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫皮の水筒⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫の御守⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫の丸焼き　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫皮のリュック / 蟾酥⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫皮の帽子⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮の水筒　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮のベスト⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮のバッグ　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫ガダ･ダ･ヴィダI / 幻覚キノコ　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫サイケなTシャツ⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫ガダ･ダ･ヴィダII⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫共通(⟪TAG:wi1687⟫を除く)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫対象からの被ダメージ⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫対象からの取得経験値⟪TAG:dr29⟫+1\"}"
+                            }
+                        ],
+                        "stream": true,
+                        "temperature": 0.7,
+                        "repetition_penalty": 1,
+                        "presence_penalty": 1.5,
+                        "top_p": 0.8,
+                        "top_k": 20,
+                        "response_format": {
+                            "type": "json_object"
+                        },
+                        "max_tokens": 12170
+                    },
+                    "options": {
+                        "expectedKeys": ["mp1", "mp2", "kbase"],
+                        "expectedValueLengthsByKey": {
+                            "mp1": 1224,
+                            "mp2": 1190
+                        },
+                        "isBackgroundJob": false
+                    }
+                }
+            ],
+            "responses": [
+                {
+                    "text": "{\"mp1\":\"⟪TAG:dr6⟫⟪TAG:in⟫Wildlife Research⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Snare　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Gloves⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Waterskin　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Amulet⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Waterskin　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Belt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Pouch　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Amulet⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Waterskin　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Deadfall Trap⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Boots　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Amulet⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp2\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Exp when retrieving prey　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Leather Waterskin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Amulet⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Roasted meat　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Backpack / Bufotenin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Hat⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Waterskin　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Vest⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Bag　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Amulet⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Gada da Vida I / Hallucinogenic Mushroom　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Psychedelic T-shirt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫Gada da Vida II⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫Common (except ⟪TAG:wi1687⟫)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Damage taken from target⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Exp gained from target⟪TAG:dr29⟫+1\",\"kbase\":[{\"key\":\"ガダ･ダ･ヴィダI\",\"translation\":\"Gada da Vida I\",\"description\":\"A specific item name or title.\"},{\"key\":\"ガダ･ダ･ヴィダII\",\"translation\":\"Gada da Vida II\",\"description\":\"A specific item name or title.\"},{\"key\":\"蟾酥\",\"translation\":\"Bufotenin\",\"description\":\"A chemical compound derived from toad skin.\"}]}",
+                    "bestMap": {
+                        "mp1": "⟪TAG:dr6⟫⟪TAG:in⟫Wildlife Research⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Snare　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Gloves⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Waterskin　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Amulet⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Waterskin　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Belt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Pouch　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Amulet⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Waterskin　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Deadfall Trap⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Boots　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Amulet⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫",
+                        "mp2": "⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Exp when retrieving prey　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Leather Waterskin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Amulet⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Roasted meat　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Backpack / Bufotenin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Hat⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Waterskin　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Vest⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Bag　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Amulet⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Gada da Vida I / Hallucinogenic Mushroom　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Psychedelic T-shirt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫Gada da Vida II⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫Common (except ⟪TAG:wi1687⟫)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Damage taken from target⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Exp gained from target⟪TAG:dr29⟫+1",
+                        "kbase": [
+                            {
+                                "key": "ガダ･ダ･ヴィダI",
+                                "translation": "Gada da Vida I",
+                                "description": "A specific item name or title."
+                            },
+                            {
+                                "key": "ガダ･ダ･ヴィダII",
+                                "translation": "Gada da Vida II",
+                                "description": "A specific item name or title."
+                            },
+                            {
+                                "key": "蟾酥",
+                                "translation": "Bufotenin",
+                                "description": "A chemical compound derived from toad skin."
+                            }
+                        ]
+                    },
+                    "cancelledByGuardrail": false,
+                    "cancelReason": null
+                }
+            ],
+            "elapsedMs": 8163,
+            "result": {
+                "successes": [
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp1",
+                        "value": "\\C[6]\\{野生動物リサーチ\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]狩猟数: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]くくり罠　　　　\\C[17]Lv3: \\C[0]\\V[1681]皮の手袋\n　\\C[17]Lv4: \\C[0]\\V[1681]皮の水筒　\\C[17]Lv5: \\C[0]\\V[1681]の御守\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]狩猟数: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]皮の水筒　　\\C[17]Lv3: \\C[0]\\V[1683]皮のベルト\n　\\C[17]Lv4: \\C[0]\\V[1683]皮のポーチ　\\C[17]Lv5: \\C[0]\\V[1683]の御守\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]狩猟数: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]皮の水筒　\\C[17]Lv3: \\C[0]トラバサミ\n　\\C[17]Lv4: \\C[0]\\V[1685]皮の靴　　\\C[17]Lv5: \\C[0]\\V[1685]の御守\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]狩猟数: \\C[29]\\V[1688]\\C[0]\n",
+                        "translated": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Waterskin　\\C[17]Lv5: \\C[0]\\V[1681]Amulet\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Waterskin　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Amulet\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Waterskin　\\C[17]Lv3: \\C[0]Deadfall Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Boots　　\\C[17]Lv5: \\C[0]\\V[1685]Amulet\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n",
+                        "suspicions": [],
+                        "cacheKey": "experiment:2:0"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp2",
+                        "value": "　\\C[17]Lv2: \\C[0]獲物回収時経験値獲得　\\C[17]Lv3: \\C[0]\\V[1687]皮の水筒\n　\\C[17]Lv4: \\C[0]\\V[1687]の御守\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]狩猟数: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]の丸焼き　\\C[17]Lv3: \\C[0]\\V[2158]皮のリュック / 蟾酥\n　\\C[17]Lv4: \\C[0]\\V[2158]皮の帽子\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]狩猟数: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]皮の水筒　　\\C[17]Lv3: \\C[0]\\V[1689]皮のベスト\n　\\C[17]Lv4: \\C[0]\\V[1689]皮のバッグ　\\C[17]Lv5: \\C[0]\\V[1689]の御守\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]狩猟数: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]ガダ･ダ･ヴィダI / 幻覚キノコ　\\C[17]Lv3: \\C[0]サイケなTシャツ\n　\\C[17]Lv4: \\C[0]ガダ･ダ･ヴィダII\n\n　\\C[18]＊\\C[0]共通(\\V[1687]を除く)　\\C[17]Lv2: \\C[0]対象からの被ダメージ\\C[29]-1　\\C[17]Lv3: \\C[0]対象からの取得経験値\\C[29]+1",
+                        "translated": "　\\C[17]Lv2: \\C[0]Exp when retrieving prey　\\C[17]Lv3: \\C[0]\\V[1687]Leather Waterskin\n　\\C[17]Lv4: \\C[0]\\V[1687]Amulet\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Waterskin　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Amulet\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage taken from target\\C[29]-1　\\C[17]Lv3: \\C[0]Exp gained from target\\C[29]+1",
+                        "suspicions": [],
+                        "cacheKey": "experiment:2:1"
+                    }
+                ],
+                "failures": []
+            },
+            "allValid": true,
+            "reassembled": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Waterskin　\\C[17]Lv5: \\C[0]\\V[1681]Amulet\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Waterskin　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Amulet\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Waterskin　\\C[17]Lv3: \\C[0]Deadfall Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Boots　　\\C[17]Lv5: \\C[0]\\V[1685]Amulet\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]Exp when retrieving prey　\\C[17]Lv3: \\C[0]\\V[1687]Leather Waterskin\n　\\C[17]Lv4: \\C[0]\\V[1687]Amulet\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Waterskin　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Amulet\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage taken from target\\C[29]-1　\\C[17]Lv3: \\C[0]Exp gained from target\\C[29]+1",
+            "wholeValidation": {
+                "text": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Waterskin　\\C[17]Lv5: \\C[0]\\V[1681]Amulet\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Waterskin　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Amulet\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Waterskin　\\C[17]Lv3: \\C[0]Deadfall Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Boots　　\\C[17]Lv5: \\C[0]\\V[1685]Amulet\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]Exp when retrieving prey　\\C[17]Lv3: \\C[0]\\V[1687]Leather Waterskin\n　\\C[17]Lv4: \\C[0]\\V[1687]Amulet\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Waterskin　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Amulet\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage taken from target\\C[29]-1　\\C[17]Lv3: \\C[0]Exp gained from target\\C[29]+1",
+                "valid": true,
+                "differences": {},
+                "expectedLongRunLengthsByTagKey": {
+                    "longRun20": [],
+                    "longRun3000": [
+                        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                    ]
+                },
+                "actualLongRunLengthsByTagKey": {
+                    "longRun20": [],
+                    "longRun3000": [
+                        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                    ]
+                },
+                "expectedMaskedIdsByTagKey": {
+                    "Returns data from Glossary#25": []
+                },
+                "actualMaskedIdsByTagKey": {},
+                "expectedCounts": {
+                    "Explicit presentation line break.#0": 0,
+                    "Will be replaced with the value of the nth variable.#1": 41,
+                    "Will be replaced with the name of the nth actor.#2": 0,
+                    "Will be replaced by the name of the nth (arranged order) party member.#3": 0,
+                    "Will be replaced by the currency unit.#4": 0,
+                    "Draw the subsequent text in the nth color. Text color conforms to the contents of the [Window.png] system image.#5": 109,
+                    "Draws the nth icon.#6": 0,
+                    "Increases the text by 1 step.#7": 1,
+                    "Decreases the text by 1 step.#8": 2,
+                    "Replaced with the backslash character.#9": 0,
+                    "Open the gold window.#10": 0,
+                    "Wait for 1/4 second.#11": 0,
+                    "Wait for 1 second.#12": 0,
+                    "Wait for button input.#13": 0,
+                    "Display remaining text on same line all at once.#14": 0,
+                    "Cancel the effect that displays text all at once.#15": 0,
+                    "Do not wait for input after displaying the next.#16": 0,
+                    "SG description (ja)#17": 0,
+                    "SG description (en)#18": 0,
+                    "SG common description (ja)#19": 0,
+                    "SG common description (en)#20": 0,
+                    "SG not-yet description (ja)#21": 0,
+                    "SG not-yet description (en)#22": 0,
+                    "SG category (ja)#23": 0,
+                    "SG category (en)#24": 0,
+                    "Returns data from Glossary#25": 0,
+                    "Returns info from <CommonDescription>#26": 0,
+                    "Returns Enemy Max HP(Zero padding 3)#27": 0,
+                    "Returns Max MP#28": 0,
+                    "Returns Atk#29": 0,
+                    "Returns Def#30": 0,
+                    "Returns Mag#31": 0,
+                    "Returns Mdf#32": 0,
+                    "Returns Agi#33": 0,
+                    "Returns Luk#34": 0,
+                    "Returns Exp#35": 0,
+                    "Returns Gold#36": 0,
+                    "Returns Drop item N#37": 0,
+                    "SG description page2 (ja)#38": 0,
+                    "SG description page2 (en)#39": 0,
+                    "SG common description page2 (ja)#40": 0,
+                    "SG common description page2 (en)#41": 0,
+                    "SG not-yet description page2 (ja)#42": 0,
+                    "SG not-yet description page2 (en)#43": 0,
+                    "SG description page3 (ja)#44": 0,
+                    "SG description page3 (en)#45": 0,
+                    "SG common description page3 (ja)#46": 0,
+                    "SG common description page3 (en)#47": 0,
+                    "SG not-yet description page3 (ja)#48": 0,
+                    "SG not-yet description page3 (en)#49": 0,
+                    "SG description page4 (ja)#50": 0,
+                    "SG description page4 (en)#51": 0,
+                    "SG common description page4 (ja)#52": 0,
+                    "SG common description page4 (en)#53": 0,
+                    "SG not-yet description page4 (ja)#54": 0,
+                    "SG not-yet description page4 (en)#55": 0,
+                    "SG description page5 (ja)#56": 0,
+                    "SG description page5 (en)#57": 0,
+                    "SG common description page5 (ja)#58": 0,
+                    "SG common description page5 (en)#59": 0,
+                    "SG not-yet description page5 (ja)#60": 0,
+                    "SG not-yet description page5 (en)#61": 0,
+                    "longRun20": 0,
+                    "longRun3000": 23,
+                    "simpleN": 32
+                },
+                "actualCounts": {
+                    "SG description (ja)#17": 0,
+                    "SG description (en)#18": 0,
+                    "SG common description (ja)#19": 0,
+                    "SG common description (en)#20": 0,
+                    "SG not-yet description (ja)#21": 0,
+                    "SG not-yet description (en)#22": 0,
+                    "SG category (ja)#23": 0,
+                    "SG category (en)#24": 0,
+                    "Returns data from Glossary#25": 0,
+                    "SG description page2 (ja)#38": 0,
+                    "SG description page2 (en)#39": 0,
+                    "SG common description page2 (ja)#40": 0,
+                    "SG common description page2 (en)#41": 0,
+                    "SG not-yet description page2 (ja)#42": 0,
+                    "SG not-yet description page2 (en)#43": 0,
+                    "SG description page3 (ja)#44": 0,
+                    "SG description page3 (en)#45": 0,
+                    "SG common description page3 (ja)#46": 0,
+                    "SG common description page3 (en)#47": 0,
+                    "SG not-yet description page3 (ja)#48": 0,
+                    "SG not-yet description page3 (en)#49": 0,
+                    "SG description page4 (ja)#50": 0,
+                    "SG description page4 (en)#51": 0,
+                    "SG common description page4 (ja)#52": 0,
+                    "SG common description page4 (en)#53": 0,
+                    "SG not-yet description page4 (ja)#54": 0,
+                    "SG not-yet description page4 (en)#55": 0,
+                    "SG description page5 (ja)#56": 0,
+                    "SG description page5 (en)#57": 0,
+                    "SG common description page5 (ja)#58": 0,
+                    "SG common description page5 (en)#59": 0,
+                    "SG not-yet description page5 (ja)#60": 0,
+                    "SG not-yet description page5 (en)#61": 0,
+                    "Explicit presentation line break.#0": 0,
+                    "Will be replaced with the value of the nth variable.#1": 41,
+                    "Will be replaced with the name of the nth actor.#2": 0,
+                    "Will be replaced by the name of the nth (arranged order) party member.#3": 0,
+                    "Will be replaced by the currency unit.#4": 0,
+                    "Draw the subsequent text in the nth color. Text color conforms to the contents of the [Window.png] system image.#5": 109,
+                    "Draws the nth icon.#6": 0,
+                    "Increases the text by 1 step.#7": 0,
+                    "Decreases the text by 1 step.#8": 2,
+                    "Replaced with the backslash character.#9": 0,
+                    "Open the gold window.#10": 0,
+                    "Wait for 1/4 second.#11": 0,
+                    "Wait for 1 second.#12": 0,
+                    "Wait for button input.#13": 0,
+                    "Display remaining text on same line all at once.#14": 0,
+                    "Cancel the effect that displays text all at once.#15": 0,
+                    "Do not wait for input after displaying the next.#16": 0,
+                    "Returns info from <CommonDescription>#26": 0,
+                    "Returns Enemy Max HP(Zero padding 3)#27": 0,
+                    "Returns Max MP#28": 0,
+                    "Returns Atk#29": 0,
+                    "Returns Def#30": 0,
+                    "Returns Mag#31": 0,
+                    "Returns Mdf#32": 0,
+                    "Returns Agi#33": 0,
+                    "Returns Luk#34": 0,
+                    "Returns Exp#35": 0,
+                    "Returns Gold#36": 0,
+                    "Returns Drop item N#37": 0,
+                    "simpleN": 32,
+                    "longRun20": 0,
+                    "longRun3000": 23
+                },
+                "suspicions": []
+            }
+        },
+        {
+            "parts": 4,
+            "lengths": [370, 317, 381, 320],
+            "requests": [
+                {
+                    "payload": {
+                        "model": "gemma-4-26b-a4b-heretic-q4_k_m",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Translate video game text from Japanese to English. You are translating scripts that contain ⟪TAG:tags⟫ in the form ⟪TAG:shortcode⟫. Altering contents or order of any such tags, removing or adding tags will break the script. Preserve every ⟪TAG:tag⟫ exactly and keep tag order unchanged. The only exception are tags with <values> like this - ⟪TAG:na<しえる>⟫. In this case the <value> can be translated, but otherwise don't modify the tag. NEVER treat 【】as tags. Only translate the text between tags and <> values. Return only flat one-line JSON with exactly the same keys as input. No markdown, no comments, no code blocks, no extra keys, no missing keys, no duplicate keys, no arrays, no pretty formatting. Keys with the same prefix+index are context-linked fields of one entity (for example i0n and i0d are one item), so they must stay semantically consistent. Additional tag info: ⟪TAG:swN⟫ - Encoded spacing for presentation. Preserve its count and position. Keep line indentation at the start of its line; never move it to match grammar.; ⟪TAG:sn⟫ - This tag represents an authored newline. Preserve the original line structure; do not add line breaks for translated word wrapping.. Official name translations, they HAVE to be used for consistency with existing material, don't make up your own translations: . Knowledge base of proper names and terms that MUST be used for consistency: ガダ･ダ･ヴィダI: Gada da Vida I (A specific item name or title.), ガダ･ダ･ヴィダII: Gada da Vida II (A specific item name or title.), 蟾酥: Bufotenin (A chemical compound derived from toad skin.). The names might contain additional info, like gender, in brackets. Use it for additional context. If you encounter any proper names that were not passed in the previous list, add them at the end of THE SAME JSON, in key \"kbase\". If you put it into differentJSON it will be REJECTED. Add description only if you have additional context from the dialogue. Main focus should be key:translation pairs to ensure consistent naming convention. Description is optional and should be short, like Never include escaped transport tags in a knowledge key, translation or description. \"Capital name of SampleCountry\".\nExample:\n\"kbase\": [{\"key\": \"例題技法：例示的技法\", \"translation\": \"Example Technique of Examplatory Example\", \"description\": \"Special technique used by LLM ninja\"}]"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Good. Keep this one-line JSON style and exact keys! Now translate this: {\"mp1\":\"⟪TAG:dr6⟫⟪TAG:in⟫野生動物リサーチ⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫くくり罠　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫皮の手袋⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫皮の水筒　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮の水筒　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮のベルト⟪TAG:sn⟫\",\"mp2\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮のポーチ　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫皮の水筒　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫トラバサミ⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫皮の靴　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp3\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫獲物回収時経験値獲得　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫皮の水筒⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫の御守⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫の丸焼き　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫皮のリュック / 蟾酥⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫皮の帽子⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮の水筒　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮のベスト⟪TAG:sn⟫\",\"mp4\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮のバッグ　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫ガダ･ダ･ヴィダI / 幻覚キノコ　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫サイケなTシャツ⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫ガダ･ダ･ヴィダII⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫共通(⟪TAG:wi1687⟫を除く)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫対象からの被ダメージ⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫対象からの取得経験値⟪TAG:dr29⟫+1\"}"
+                            }
+                        ],
+                        "stream": true,
+                        "temperature": 0.7,
+                        "repetition_penalty": 1,
+                        "presence_penalty": 1.5,
+                        "top_p": 0.8,
+                        "top_k": 20,
+                        "response_format": {
+                            "type": "json_object"
+                        },
+                        "max_tokens": 12260
+                    },
+                    "options": {
+                        "expectedKeys": ["mp1", "mp2", "mp3", "mp4", "kbase"],
+                        "expectedValueLengthsByKey": {
+                            "mp1": 670,
+                            "mp2": 554,
+                            "mp3": 664,
+                            "mp4": 526
+                        },
+                        "isBackgroundJob": false
+                    }
+                }
+            ],
+            "responses": [
+                {
+                    "text": "{\"mp1\":\"⟪TAG:dr6⟫⟪TAG:in⟫Wildlife Research⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Snare Trap　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Gloves⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Canteen　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Canteen　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Belt⟪TAG:sn⟫\",\"mp2\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Pouch　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Canteen　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Leg Trap⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Shoes　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp3\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫EXP on Carcass Collection　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Leather Canteen⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Charm⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Roasted Meat　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Backpack / Bufotenin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Hat⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Canteen　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Vest⟪TAG:sn⟫\",\"mp4\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Bag　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Gada da Vida I / Hallucinogenic Mushroom　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Psychedelic T-shirt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫Gada da Vida II⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫Common (except ⟪TAG:wi1687⟫)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Damage taken from target⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫EXP gained from target⟪TAG:dr29⟫+1\",\"kbase\":[{\"key\":\"野生動物リサーチ\",\"translation\":\"Wildlife Research\",\"description\":\"A research skill or category related to hunting animals\"},{\"key\":\"くくり罠\",\"translation\":\"Snare Trap\",\"description\":\"A type of trap used in hunting\"},{\"key\":\"トラバサミ\",\"translation\":\"Leg Trap\",\"description\":\"A heavy metal trap used in hunting\"},{\"key\":\"の御守\",\"translation\":\"Charm\",\"description\":\"A protective item or talisman\"},{\"key\":\"サイケなTシャツ\",\"translation\":\"Psychedelic T-shirt\",\"description\":\"A themed piece of clothing\"}]}",
+                    "bestMap": {
+                        "mp1": "⟪TAG:dr6⟫⟪TAG:in⟫Wildlife Research⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Snare Trap　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Gloves⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Canteen　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Canteen　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Belt⟪TAG:sn⟫",
+                        "mp2": "⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Pouch　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Canteen　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Leg Trap⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Shoes　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫",
+                        "mp3": "⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫EXP on Carcass Collection　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Leather Canteen⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Charm⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Roasted Meat　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Backpack / Bufotenin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Hat⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Canteen　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Vest⟪TAG:sn⟫",
+                        "mp4": "⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Bag　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Gada da Vida I / Hallucinogenic Mushroom　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Psychedelic T-shirt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫Gada da Vida II⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫Common (except ⟪TAG:wi1687⟫)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Damage taken from target⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫EXP gained from target⟪TAG:dr29⟫+1",
+                        "kbase": [
+                            {
+                                "key": "野生動物リサーチ",
+                                "translation": "Wildlife Research",
+                                "description": "A research skill or category related to hunting animals"
+                            },
+                            {
+                                "key": "くくり罠",
+                                "translation": "Snare Trap",
+                                "description": "A type of trap used in hunting"
+                            },
+                            {
+                                "key": "トラバサミ",
+                                "translation": "Leg Trap",
+                                "description": "A heavy metal trap used in hunting"
+                            },
+                            {
+                                "key": "の御守",
+                                "translation": "Charm",
+                                "description": "A protective item or talisman"
+                            },
+                            {
+                                "key": "サイケなTシャツ",
+                                "translation": "Psychedelic T-shirt",
+                                "description": "A themed piece of clothing"
+                            }
+                        ]
+                    },
+                    "cancelledByGuardrail": false,
+                    "cancelReason": null
+                }
+            ],
+            "elapsedMs": 7783,
+            "result": {
+                "successes": [
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp1",
+                        "value": "\\C[6]\\{野生動物リサーチ\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]狩猟数: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]くくり罠　　　　\\C[17]Lv3: \\C[0]\\V[1681]皮の手袋\n　\\C[17]Lv4: \\C[0]\\V[1681]皮の水筒　\\C[17]Lv5: \\C[0]\\V[1681]の御守\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]狩猟数: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]皮の水筒　　\\C[17]Lv3: \\C[0]\\V[1683]皮のベルト\n",
+                        "translated": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare Trap　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Canteen　\\C[17]Lv5: \\C[0]\\V[1681]Charm\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n",
+                        "suspicions": [],
+                        "cacheKey": "experiment:4:0"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp2",
+                        "value": "　\\C[17]Lv4: \\C[0]\\V[1683]皮のポーチ　\\C[17]Lv5: \\C[0]\\V[1683]の御守\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]狩猟数: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]皮の水筒　\\C[17]Lv3: \\C[0]トラバサミ\n　\\C[17]Lv4: \\C[0]\\V[1685]皮の靴　　\\C[17]Lv5: \\C[0]\\V[1685]の御守\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]狩猟数: \\C[29]\\V[1688]\\C[0]\n",
+                        "translated": "　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Charm\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Canteen　\\C[17]Lv3: \\C[0]Leg Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Shoes　　\\C[17]Lv5: \\C[0]\\V[1685]Charm\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n",
+                        "suspicions": [],
+                        "cacheKey": "experiment:4:1"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp3",
+                        "value": "　\\C[17]Lv2: \\C[0]獲物回収時経験値獲得　\\C[17]Lv3: \\C[0]\\V[1687]皮の水筒\n　\\C[17]Lv4: \\C[0]\\V[1687]の御守\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]狩猟数: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]の丸焼き　\\C[17]Lv3: \\C[0]\\V[2158]皮のリュック / 蟾酥\n　\\C[17]Lv4: \\C[0]\\V[2158]皮の帽子\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]狩猟数: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]皮の水筒　　\\C[17]Lv3: \\C[0]\\V[1689]皮のベスト\n",
+                        "translated": "　\\C[17]Lv2: \\C[0]EXP on Carcass Collection　\\C[17]Lv3: \\C[0]\\V[1687]Leather Canteen\n　\\C[17]Lv4: \\C[0]\\V[1687]Charm\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted Meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n",
+                        "suspicions": [],
+                        "cacheKey": "experiment:4:2"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp4",
+                        "value": "　\\C[17]Lv4: \\C[0]\\V[1689]皮のバッグ　\\C[17]Lv5: \\C[0]\\V[1689]の御守\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]狩猟数: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]ガダ･ダ･ヴィダI / 幻覚キノコ　\\C[17]Lv3: \\C[0]サイケなTシャツ\n　\\C[17]Lv4: \\C[0]ガダ･ダ･ヴィダII\n\n　\\C[18]＊\\C[0]共通(\\V[1687]を除く)　\\C[17]Lv2: \\C[0]対象からの被ダメージ\\C[29]-1　\\C[17]Lv3: \\C[0]対象からの取得経験値\\C[29]+1",
+                        "translated": "　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Charm\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage taken from target\\C[29]-1　\\C[17]Lv3: \\C[0]EXP gained from target\\C[29]+1",
+                        "suspicions": [],
+                        "cacheKey": "experiment:4:3"
+                    }
+                ],
+                "failures": []
+            },
+            "allValid": true,
+            "reassembled": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare Trap　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Canteen　\\C[17]Lv5: \\C[0]\\V[1681]Charm\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Charm\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Canteen　\\C[17]Lv3: \\C[0]Leg Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Shoes　　\\C[17]Lv5: \\C[0]\\V[1685]Charm\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]EXP on Carcass Collection　\\C[17]Lv3: \\C[0]\\V[1687]Leather Canteen\n　\\C[17]Lv4: \\C[0]\\V[1687]Charm\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted Meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Charm\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage taken from target\\C[29]-1　\\C[17]Lv3: \\C[0]EXP gained from target\\C[29]+1",
+            "wholeValidation": {
+                "text": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare Trap　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Canteen　\\C[17]Lv5: \\C[0]\\V[1681]Charm\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Charm\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Canteen　\\C[17]Lv3: \\C[0]Leg Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Shoes　　\\C[17]Lv5: \\C[0]\\V[1685]Charm\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]EXP on Carcass Collection　\\C[17]Lv3: \\C[0]\\V[1687]Leather Canteen\n　\\C[17]Lv4: \\C[0]\\V[1687]Charm\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted Meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Charm\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage taken from target\\C[29]-1　\\C[17]Lv3: \\C[0]EXP gained from target\\C[29]+1",
+                "valid": true,
+                "differences": {},
+                "expectedLongRunLengthsByTagKey": {
+                    "longRun20": [],
+                    "longRun3000": [
+                        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                    ]
+                },
+                "actualLongRunLengthsByTagKey": {
+                    "longRun20": [],
+                    "longRun3000": [
+                        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                    ]
+                },
+                "expectedMaskedIdsByTagKey": {
+                    "Returns data from Glossary#25": []
+                },
+                "actualMaskedIdsByTagKey": {},
+                "expectedCounts": {
+                    "Explicit presentation line break.#0": 0,
+                    "Will be replaced with the value of the nth variable.#1": 41,
+                    "Will be replaced with the name of the nth actor.#2": 0,
+                    "Will be replaced by the name of the nth (arranged order) party member.#3": 0,
+                    "Will be replaced by the currency unit.#4": 0,
+                    "Draw the subsequent text in the nth color. Text color conforms to the contents of the [Window.png] system image.#5": 109,
+                    "Draws the nth icon.#6": 0,
+                    "Increases the text by 1 step.#7": 1,
+                    "Decreases the text by 1 step.#8": 2,
+                    "Replaced with the backslash character.#9": 0,
+                    "Open the gold window.#10": 0,
+                    "Wait for 1/4 second.#11": 0,
+                    "Wait for 1 second.#12": 0,
+                    "Wait for button input.#13": 0,
+                    "Display remaining text on same line all at once.#14": 0,
+                    "Cancel the effect that displays text all at once.#15": 0,
+                    "Do not wait for input after displaying the next.#16": 0,
+                    "SG description (ja)#17": 0,
+                    "SG description (en)#18": 0,
+                    "SG common description (ja)#19": 0,
+                    "SG common description (en)#20": 0,
+                    "SG not-yet description (ja)#21": 0,
+                    "SG not-yet description (en)#22": 0,
+                    "SG category (ja)#23": 0,
+                    "SG category (en)#24": 0,
+                    "Returns data from Glossary#25": 0,
+                    "Returns info from <CommonDescription>#26": 0,
+                    "Returns Enemy Max HP(Zero padding 3)#27": 0,
+                    "Returns Max MP#28": 0,
+                    "Returns Atk#29": 0,
+                    "Returns Def#30": 0,
+                    "Returns Mag#31": 0,
+                    "Returns Mdf#32": 0,
+                    "Returns Agi#33": 0,
+                    "Returns Luk#34": 0,
+                    "Returns Exp#35": 0,
+                    "Returns Gold#36": 0,
+                    "Returns Drop item N#37": 0,
+                    "SG description page2 (ja)#38": 0,
+                    "SG description page2 (en)#39": 0,
+                    "SG common description page2 (ja)#40": 0,
+                    "SG common description page2 (en)#41": 0,
+                    "SG not-yet description page2 (ja)#42": 0,
+                    "SG not-yet description page2 (en)#43": 0,
+                    "SG description page3 (ja)#44": 0,
+                    "SG description page3 (en)#45": 0,
+                    "SG common description page3 (ja)#46": 0,
+                    "SG common description page3 (en)#47": 0,
+                    "SG not-yet description page3 (ja)#48": 0,
+                    "SG not-yet description page3 (en)#49": 0,
+                    "SG description page4 (ja)#50": 0,
+                    "SG description page4 (en)#51": 0,
+                    "SG common description page4 (ja)#52": 0,
+                    "SG common description page4 (en)#53": 0,
+                    "SG not-yet description page4 (ja)#54": 0,
+                    "SG not-yet description page4 (en)#55": 0,
+                    "SG description page5 (ja)#56": 0,
+                    "SG description page5 (en)#57": 0,
+                    "SG common description page5 (ja)#58": 0,
+                    "SG common description page5 (en)#59": 0,
+                    "SG not-yet description page5 (ja)#60": 0,
+                    "SG not-yet description page5 (en)#61": 0,
+                    "longRun20": 0,
+                    "longRun3000": 23,
+                    "simpleN": 32
+                },
+                "actualCounts": {
+                    "SG description (ja)#17": 0,
+                    "SG description (en)#18": 0,
+                    "SG common description (ja)#19": 0,
+                    "SG common description (en)#20": 0,
+                    "SG not-yet description (ja)#21": 0,
+                    "SG not-yet description (en)#22": 0,
+                    "SG category (ja)#23": 0,
+                    "SG category (en)#24": 0,
+                    "Returns data from Glossary#25": 0,
+                    "SG description page2 (ja)#38": 0,
+                    "SG description page2 (en)#39": 0,
+                    "SG common description page2 (ja)#40": 0,
+                    "SG common description page2 (en)#41": 0,
+                    "SG not-yet description page2 (ja)#42": 0,
+                    "SG not-yet description page2 (en)#43": 0,
+                    "SG description page3 (ja)#44": 0,
+                    "SG description page3 (en)#45": 0,
+                    "SG common description page3 (ja)#46": 0,
+                    "SG common description page3 (en)#47": 0,
+                    "SG not-yet description page3 (ja)#48": 0,
+                    "SG not-yet description page3 (en)#49": 0,
+                    "SG description page4 (ja)#50": 0,
+                    "SG description page4 (en)#51": 0,
+                    "SG common description page4 (ja)#52": 0,
+                    "SG common description page4 (en)#53": 0,
+                    "SG not-yet description page4 (ja)#54": 0,
+                    "SG not-yet description page4 (en)#55": 0,
+                    "SG description page5 (ja)#56": 0,
+                    "SG description page5 (en)#57": 0,
+                    "SG common description page5 (ja)#58": 0,
+                    "SG common description page5 (en)#59": 0,
+                    "SG not-yet description page5 (ja)#60": 0,
+                    "SG not-yet description page5 (en)#61": 0,
+                    "Explicit presentation line break.#0": 0,
+                    "Will be replaced with the value of the nth variable.#1": 41,
+                    "Will be replaced with the name of the nth actor.#2": 0,
+                    "Will be replaced by the name of the nth (arranged order) party member.#3": 0,
+                    "Will be replaced by the currency unit.#4": 0,
+                    "Draw the subsequent text in the nth color. Text color conforms to the contents of the [Window.png] system image.#5": 109,
+                    "Draws the nth icon.#6": 0,
+                    "Increases the text by 1 step.#7": 0,
+                    "Decreases the text by 1 step.#8": 2,
+                    "Replaced with the backslash character.#9": 0,
+                    "Open the gold window.#10": 0,
+                    "Wait for 1/4 second.#11": 0,
+                    "Wait for 1 second.#12": 0,
+                    "Wait for button input.#13": 0,
+                    "Display remaining text on same line all at once.#14": 0,
+                    "Cancel the effect that displays text all at once.#15": 0,
+                    "Do not wait for input after displaying the next.#16": 0,
+                    "Returns info from <CommonDescription>#26": 0,
+                    "Returns Enemy Max HP(Zero padding 3)#27": 0,
+                    "Returns Max MP#28": 0,
+                    "Returns Atk#29": 0,
+                    "Returns Def#30": 0,
+                    "Returns Mag#31": 0,
+                    "Returns Mdf#32": 0,
+                    "Returns Agi#33": 0,
+                    "Returns Luk#34": 0,
+                    "Returns Exp#35": 0,
+                    "Returns Gold#36": 0,
+                    "Returns Drop item N#37": 0,
+                    "simpleN": 32,
+                    "longRun20": 0,
+                    "longRun3000": 23
+                },
+                "suspicions": []
+            }
+        },
+        {
+            "parts": 8,
+            "lengths": [177, 170, 156, 184, 180, 171, 163, 187],
+            "requests": [
+                {
+                    "payload": {
+                        "model": "gemma-4-26b-a4b-heretic-q4_k_m",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Translate video game text from Japanese to English. You are translating scripts that contain ⟪TAG:tags⟫ in the form ⟪TAG:shortcode⟫. Altering contents or order of any such tags, removing or adding tags will break the script. Preserve every ⟪TAG:tag⟫ exactly and keep tag order unchanged. The only exception are tags with <values> like this - ⟪TAG:na<しえる>⟫. In this case the <value> can be translated, but otherwise don't modify the tag. NEVER treat 【】as tags. Only translate the text between tags and <> values. Return only flat one-line JSON with exactly the same keys as input. No markdown, no comments, no code blocks, no extra keys, no missing keys, no duplicate keys, no arrays, no pretty formatting. Keys with the same prefix+index are context-linked fields of one entity (for example i0n and i0d are one item), so they must stay semantically consistent. Additional tag info: ⟪TAG:swN⟫ - Encoded spacing for presentation. Preserve its count and position. Keep line indentation at the start of its line; never move it to match grammar.; ⟪TAG:sn⟫ - This tag represents an authored newline. Preserve the original line structure; do not add line breaks for translated word wrapping.. Official name translations, they HAVE to be used for consistency with existing material, don't make up your own translations: . Knowledge base of proper names and terms that MUST be used for consistency: ガダ･ダ･ヴィダI: Gada da Vida I (A specific item name or title.), ガダ･ダ･ヴィダII: Gada da Vida II (A specific item name or title.), 蟾酥: Bufotenin (A chemical compound derived from toad skin.), 野生動物リサーチ: Wildlife Research (A research skill or category related to hunting animals), くくり罠: Snare Trap (A type of trap used in hunting), トラバサミ: Leg Trap (A heavy metal trap used in hunting), の御守: Charm (A protective item or talisman), サイケなTシャツ: Psychedelic T-shirt (A themed piece of clothing). The names might contain additional info, like gender, in brackets. Use it for additional context. If you encounter any proper names that were not passed in the previous list, add them at the end of THE SAME JSON, in key \"kbase\". If you put it into differentJSON it will be REJECTED. Add description only if you have additional context from the dialogue. Main focus should be key:translation pairs to ensure consistent naming convention. Description is optional and should be short, like Never include escaped transport tags in a knowledge key, translation or description. \"Capital name of SampleCountry\".\nExample:\n\"kbase\": [{\"key\": \"例題技法：例示的技法\", \"translation\": \"Example Technique of Examplatory Example\", \"description\": \"Special technique used by LLM ninja\"}]"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Good. Keep this one-line JSON style and exact keys! Now translate this: {\"mp1\":\"⟪TAG:dr6⟫⟪TAG:in⟫野生動物リサーチ⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫くくり罠　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫皮の手袋⟪TAG:sn⟫\",\"mp2\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫皮の水筒　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮の水筒　　⟪TAG:dr17⟫L\",\"mp3\":\"v3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮のベルト⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫皮のポーチ　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp4\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫皮の水筒　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫トラバサミ⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫皮の靴　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp5\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫獲物回収時経験値獲得　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫皮の水筒⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫の御守⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫\",\"mp6\":\"の丸焼き　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫皮のリュック / 蟾酥⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫皮の帽子⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮の水筒　　\",\"mp7\":\"⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮のベスト⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫皮のバッグ　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫の御守⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫狩猟数: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp8\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫ガダ･ダ･ヴィダI / 幻覚キノコ　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫サイケなTシャツ⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫ガダ･ダ･ヴィダII⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫共通(⟪TAG:wi1687⟫を除く)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫対象からの被ダメージ⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫対象からの取得経験値⟪TAG:dr29⟫+1\"}"
+                            }
+                        ],
+                        "stream": true,
+                        "temperature": 0.7,
+                        "repetition_penalty": 1,
+                        "presence_penalty": 1.5,
+                        "top_p": 0.8,
+                        "top_k": 20,
+                        "response_format": {
+                            "type": "json_object"
+                        },
+                        "max_tokens": 12440
+                    },
+                    "options": {
+                        "expectedKeys": [
+                            "mp1",
+                            "mp2",
+                            "mp3",
+                            "mp4",
+                            "mp5",
+                            "mp6",
+                            "mp7",
+                            "mp8",
+                            "kbase"
+                        ],
+                        "expectedValueLengthsByKey": {
+                            "mp1": 337,
+                            "mp2": 295,
+                            "mp3": 272,
+                            "mp4": 320,
+                            "mp5": 320,
+                            "mp6": 295,
+                            "mp7": 283,
+                            "mp8": 292
+                        },
+                        "isBackgroundJob": false
+                    }
+                }
+            ],
+            "responses": [
+                {
+                    "text": "{\"mp1\":\"⟪TAG:dr6⟫⟪TAG:in⟫Wildlife Research⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Snare Trap　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Gloves⟪TAG:sn⟫\",\"mp2\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Canteen　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Canteen　　⟪TAG:dr17⟫L\",\"mp3\":\"v3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Belt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Pouch　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp4\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Canteen　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Leg Trap⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Shoes　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp5\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Exp when retrieving prey　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Leather Canteen⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Charm⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫\",\"mp6\":\"Roasted meat　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Backpack / Bufotenin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Hat⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Canteen　　\",\"mp7\":\"⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Vest⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Bag　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫\",\"mp8\":\"⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Gada da Vida I / Hallucinogenic Mushroom　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Psychedelic T-shirt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫Gada da Vida II⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫Common (except ⟪TAG:wi1687⟫)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Damage taken from target⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Exp obtained from target⟪TAG:dr29⟫+1\",\"kbase\":[{\"key\":\"皮の水筒\",\"translation\":\"Leather Canteen\",\"description\":\"A water container made of leather.\"},{\"key\":\"皮のポーチ\",\"translation\":\"Leather Pouch\",\"description\":\"A small bag made of leather.\"},{\"key\":\"幻覚キノコ\",\"translation\":\"Hallucinogenic Mushroom\",\"description\":\"A mushroom that causes hallucinations.\"}]}",
+                    "bestMap": {
+                        "mp1": "⟪TAG:dr6⟫⟪TAG:in⟫Wildlife Research⟪TAG:de⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫\\{R⟪TAG:de⟫⟪TAG:dr8⟫esearch⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1681⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1691⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1682⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Snare Trap　　　　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Gloves⟪TAG:sn⟫",
+                        "mp2": "⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Leather Canteen　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1681⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1683⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1692⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1684⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Canteen　　⟪TAG:dr17⟫L",
+                        "mp3": "v3: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Belt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Leather Pouch　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1683⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1685⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1693⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1686⟫⟪TAG:dr0⟫⟪TAG:sn⟫",
+                        "mp4": "⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Canteen　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Leg Trap⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Leather Shoes　　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1685⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1687⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1694⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1688⟫⟪TAG:dr0⟫⟪TAG:sn⟫",
+                        "mp5": "⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Exp when retrieving prey　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Leather Canteen⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1687⟫Charm⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2158⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2159⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2160⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi2158⟫",
+                        "mp6": "Roasted meat　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Backpack / Bufotenin⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi2158⟫Leather Hat⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi1689⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi1695⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi1690⟫⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Canteen　　",
+                        "mp7": "⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Vest⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Leather Bag　⟪TAG:dr17⟫Lv5: ⟪TAG:dr0⟫⟪TAG:wi1689⟫Charm⟪TAG:dr0⟫⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr14⟫⟪TAG:wi2155⟫ ⟪TAG:dr0⟫Lv⟪TAG:dr29⟫⟪TAG:wi2156⟫ ⟪TAG:dr0⟫Hunt Count: ⟪TAG:dr29⟫⟪TAG:wi2157⟫⟪TAG:dr0⟫⟪TAG:sn⟫",
+                        "mp8": "⟪TAG:sw1⟫⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Gada da Vida I / Hallucinogenic Mushroom　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Psychedelic T-shirt⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr17⟫Lv4: ⟪TAG:dr0⟫Gada da Vida II⟪TAG:sn⟫⟪TAG:sn⟫⟪TAG:sw1⟫⟪TAG:dr18⟫＊⟪TAG:dr0⟫Common (except ⟪TAG:wi1687⟫)　⟪TAG:dr17⟫Lv2: ⟪TAG:dr0⟫Damage taken from target⟪TAG:dr29⟫-1　⟪TAG:dr17⟫Lv3: ⟪TAG:dr0⟫Exp obtained from target⟪TAG:dr29⟫+1",
+                        "kbase": [
+                            {
+                                "key": "皮の水筒",
+                                "translation": "Leather Canteen",
+                                "description": "A water container made of leather."
+                            },
+                            {
+                                "key": "皮のポーチ",
+                                "translation": "Leather Pouch",
+                                "description": "A small bag made of leather."
+                            },
+                            {
+                                "key": "幻覚キノコ",
+                                "translation": "Hallucinogenic Mushroom",
+                                "description": "A mushroom that causes hallucinations."
+                            }
+                        ]
+                    },
+                    "cancelledByGuardrail": false,
+                    "cancelReason": null
+                }
+            ],
+            "elapsedMs": 7948,
+            "result": {
+                "successes": [
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp1",
+                        "value": "\\C[6]\\{野生動物リサーチ\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]狩猟数: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]くくり罠　　　　\\C[17]Lv3: \\C[0]\\V[1681]皮の手袋\n",
+                        "translated": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare Trap　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n",
+                        "suspicions": [],
+                        "cacheKey": "experiment:8:0"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp2",
+                        "value": "　\\C[17]Lv4: \\C[0]\\V[1681]皮の水筒　\\C[17]Lv5: \\C[0]\\V[1681]の御守\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]狩猟数: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]皮の水筒　　\\C[17]L",
+                        "translated": "　\\C[17]Lv4: \\C[0]\\V[1681]Leather Canteen　\\C[17]Lv5: \\C[0]\\V[1681]Charm\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Canteen　　\\C[17]L",
+                        "suspicions": [],
+                        "cacheKey": "experiment:8:1"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp3",
+                        "value": "v3: \\C[0]\\V[1683]皮のベルト\n　\\C[17]Lv4: \\C[0]\\V[1683]皮のポーチ　\\C[17]Lv5: \\C[0]\\V[1683]の御守\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]狩猟数: \\C[29]\\V[1686]\\C[0]\n",
+                        "translated": "v3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Charm\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n",
+                        "suspicions": [],
+                        "cacheKey": "experiment:8:2"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp4",
+                        "value": "　\\C[17]Lv2: \\C[0]\\V[1685]皮の水筒　\\C[17]Lv3: \\C[0]トラバサミ\n　\\C[17]Lv4: \\C[0]\\V[1685]皮の靴　　\\C[17]Lv5: \\C[0]\\V[1685]の御守\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]狩猟数: \\C[29]\\V[1688]\\C[0]\n",
+                        "translated": "　\\C[17]Lv2: \\C[0]\\V[1685]Leather Canteen　\\C[17]Lv3: \\C[0]Leg Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Shoes　　\\C[17]Lv5: \\C[0]\\V[1685]Charm\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n",
+                        "suspicions": [],
+                        "cacheKey": "experiment:8:3"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp5",
+                        "value": "　\\C[17]Lv2: \\C[0]獲物回収時経験値獲得　\\C[17]Lv3: \\C[0]\\V[1687]皮の水筒\n　\\C[17]Lv4: \\C[0]\\V[1687]の御守\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]狩猟数: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]",
+                        "translated": "　\\C[17]Lv2: \\C[0]Exp when retrieving prey　\\C[17]Lv3: \\C[0]\\V[1687]Leather Canteen\n　\\C[17]Lv4: \\C[0]\\V[1687]Charm\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]",
+                        "suspicions": [],
+                        "cacheKey": "experiment:8:4"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp6",
+                        "value": "の丸焼き　\\C[17]Lv3: \\C[0]\\V[2158]皮のリュック / 蟾酥\n　\\C[17]Lv4: \\C[0]\\V[2158]皮の帽子\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]狩猟数: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]皮の水筒　　",
+                        "translated": "Roasted meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Canteen　　",
+                        "suspicions": [],
+                        "cacheKey": "experiment:8:5"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp7",
+                        "value": "\\C[17]Lv3: \\C[0]\\V[1689]皮のベスト\n　\\C[17]Lv4: \\C[0]\\V[1689]皮のバッグ　\\C[17]Lv5: \\C[0]\\V[1689]の御守\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]狩猟数: \\C[29]\\V[2157]\\C[0]\n",
+                        "translated": "\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Charm\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n",
+                        "suspicions": [],
+                        "cacheKey": "experiment:8:6"
+                    },
+                    {
+                        "type": "plugin_scene_glossary",
+                        "id": "mp8",
+                        "value": "　\\C[17]Lv2: \\C[0]ガダ･ダ･ヴィダI / 幻覚キノコ　\\C[17]Lv3: \\C[0]サイケなTシャツ\n　\\C[17]Lv4: \\C[0]ガダ･ダ･ヴィダII\n\n　\\C[18]＊\\C[0]共通(\\V[1687]を除く)　\\C[17]Lv2: \\C[0]対象からの被ダメージ\\C[29]-1　\\C[17]Lv3: \\C[0]対象からの取得経験値\\C[29]+1",
+                        "translated": "　\\C[17]Lv2: \\C[0]Gada da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage taken from target\\C[29]-1　\\C[17]Lv3: \\C[0]Exp obtained from target\\C[29]+1",
+                        "suspicions": [],
+                        "cacheKey": "experiment:8:7"
+                    }
+                ],
+                "failures": []
+            },
+            "allValid": true,
+            "reassembled": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare Trap　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Canteen　\\C[17]Lv5: \\C[0]\\V[1681]Charm\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Charm\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Canteen　\\C[17]Lv3: \\C[0]Leg Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Shoes　　\\C[17]Lv5: \\C[0]\\V[1685]Charm\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]Exp when retrieving prey　\\C[17]Lv3: \\C[0]\\V[1687]Leather Canteen\n　\\C[17]Lv4: \\C[0]\\V[1687]Charm\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Charm\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage taken from target\\C[29]-1　\\C[17]Lv3: \\C[0]Exp obtained from target\\C[29]+1",
+            "wholeValidation": {
+                "text": "\\C[6]\\{Wildlife Research\\}\\C[0]\n\n　\\C[18]\\{R\\}\\C[8]esearch\\C[0]\n\n　\\C[14]\\V[1681] \\C[0]Lv\\C[29]\\V[1691] \\C[0]Hunt Count: \\C[29]\\V[1682]\\C[0]\n　\\C[17]Lv2: \\C[0]Snare Trap　　　　\\C[17]Lv3: \\C[0]\\V[1681]Leather Gloves\n　\\C[17]Lv4: \\C[0]\\V[1681]Leather Canteen　\\C[17]Lv5: \\C[0]\\V[1681]Charm\\C[0]\n\n　\\C[14]\\V[1683] \\C[0]Lv\\C[29]\\V[1692] \\C[0]Hunt Count: \\C[29]\\V[1684]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1683]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1683]Leather Belt\n　\\C[17]Lv4: \\C[0]\\V[1683]Leather Pouch　\\C[17]Lv5: \\C[0]\\V[1683]Charm\\C[0]\n\n　\\C[14]\\V[1685] \\C[0]Lv\\C[29]\\V[1693] \\C[0]Hunt Count: \\C[29]\\V[1686]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1685]Leather Canteen　\\C[17]Lv3: \\C[0]Leg Trap\n　\\C[17]Lv4: \\C[0]\\V[1685]Leather Shoes　　\\C[17]Lv5: \\C[0]\\V[1685]Charm\\C[0]\n\n　\\C[14]\\V[1687] \\C[0]Lv\\C[29]\\V[1694] \\C[0]Hunt Count: \\C[29]\\V[1688]\\C[0]\n　\\C[17]Lv2: \\C[0]Exp when retrieving prey　\\C[17]Lv3: \\C[0]\\V[1687]Leather Canteen\n　\\C[17]Lv4: \\C[0]\\V[1687]Charm\n\n　\\C[14]\\V[2158] \\C[0]Lv\\C[29]\\V[2159] \\C[0]Hunt Count: \\C[29]\\V[2160]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[2158]Roasted meat　\\C[17]Lv3: \\C[0]\\V[2158]Leather Backpack / Bufotenin\n　\\C[17]Lv4: \\C[0]\\V[2158]Leather Hat\n\n　\\C[14]\\V[1689] \\C[0]Lv\\C[29]\\V[1695] \\C[0]Hunt Count: \\C[29]\\V[1690]\\C[0]\n　\\C[17]Lv2: \\C[0]\\V[1689]Leather Canteen　　\\C[17]Lv3: \\C[0]\\V[1689]Leather Vest\n　\\C[17]Lv4: \\C[0]\\V[1689]Leather Bag　\\C[17]Lv5: \\C[0]\\V[1689]Charm\\C[0]\n\n　\\C[14]\\V[2155] \\C[0]Lv\\C[29]\\V[2156] \\C[0]Hunt Count: \\C[29]\\V[2157]\\C[0]\n　\\C[17]Lv2: \\C[0]Gada da Vida I / Hallucinogenic Mushroom　\\C[17]Lv3: \\C[0]Psychedelic T-shirt\n　\\C[17]Lv4: \\C[0]Gada da Vida II\n\n　\\C[18]＊\\C[0]Common (except \\V[1687])　\\C[17]Lv2: \\C[0]Damage taken from target\\C[29]-1　\\C[17]Lv3: \\C[0]Exp obtained from target\\C[29]+1",
+                "valid": true,
+                "differences": {},
+                "expectedLongRunLengthsByTagKey": {
+                    "longRun20": [],
+                    "longRun3000": [
+                        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                    ]
+                },
+                "actualLongRunLengthsByTagKey": {
+                    "longRun20": [],
+                    "longRun3000": [
+                        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                    ]
+                },
+                "expectedMaskedIdsByTagKey": {
+                    "Returns data from Glossary#25": []
+                },
+                "actualMaskedIdsByTagKey": {},
+                "expectedCounts": {
+                    "Explicit presentation line break.#0": 0,
+                    "Will be replaced with the value of the nth variable.#1": 41,
+                    "Will be replaced with the name of the nth actor.#2": 0,
+                    "Will be replaced by the name of the nth (arranged order) party member.#3": 0,
+                    "Will be replaced by the currency unit.#4": 0,
+                    "Draw the subsequent text in the nth color. Text color conforms to the contents of the [Window.png] system image.#5": 109,
+                    "Draws the nth icon.#6": 0,
+                    "Increases the text by 1 step.#7": 1,
+                    "Decreases the text by 1 step.#8": 2,
+                    "Replaced with the backslash character.#9": 0,
+                    "Open the gold window.#10": 0,
+                    "Wait for 1/4 second.#11": 0,
+                    "Wait for 1 second.#12": 0,
+                    "Wait for button input.#13": 0,
+                    "Display remaining text on same line all at once.#14": 0,
+                    "Cancel the effect that displays text all at once.#15": 0,
+                    "Do not wait for input after displaying the next.#16": 0,
+                    "SG description (ja)#17": 0,
+                    "SG description (en)#18": 0,
+                    "SG common description (ja)#19": 0,
+                    "SG common description (en)#20": 0,
+                    "SG not-yet description (ja)#21": 0,
+                    "SG not-yet description (en)#22": 0,
+                    "SG category (ja)#23": 0,
+                    "SG category (en)#24": 0,
+                    "Returns data from Glossary#25": 0,
+                    "Returns info from <CommonDescription>#26": 0,
+                    "Returns Enemy Max HP(Zero padding 3)#27": 0,
+                    "Returns Max MP#28": 0,
+                    "Returns Atk#29": 0,
+                    "Returns Def#30": 0,
+                    "Returns Mag#31": 0,
+                    "Returns Mdf#32": 0,
+                    "Returns Agi#33": 0,
+                    "Returns Luk#34": 0,
+                    "Returns Exp#35": 0,
+                    "Returns Gold#36": 0,
+                    "Returns Drop item N#37": 0,
+                    "SG description page2 (ja)#38": 0,
+                    "SG description page2 (en)#39": 0,
+                    "SG common description page2 (ja)#40": 0,
+                    "SG common description page2 (en)#41": 0,
+                    "SG not-yet description page2 (ja)#42": 0,
+                    "SG not-yet description page2 (en)#43": 0,
+                    "SG description page3 (ja)#44": 0,
+                    "SG description page3 (en)#45": 0,
+                    "SG common description page3 (ja)#46": 0,
+                    "SG common description page3 (en)#47": 0,
+                    "SG not-yet description page3 (ja)#48": 0,
+                    "SG not-yet description page3 (en)#49": 0,
+                    "SG description page4 (ja)#50": 0,
+                    "SG description page4 (en)#51": 0,
+                    "SG common description page4 (ja)#52": 0,
+                    "SG common description page4 (en)#53": 0,
+                    "SG not-yet description page4 (ja)#54": 0,
+                    "SG not-yet description page4 (en)#55": 0,
+                    "SG description page5 (ja)#56": 0,
+                    "SG description page5 (en)#57": 0,
+                    "SG common description page5 (ja)#58": 0,
+                    "SG common description page5 (en)#59": 0,
+                    "SG not-yet description page5 (ja)#60": 0,
+                    "SG not-yet description page5 (en)#61": 0,
+                    "longRun20": 0,
+                    "longRun3000": 23,
+                    "simpleN": 32
+                },
+                "actualCounts": {
+                    "SG description (ja)#17": 0,
+                    "SG description (en)#18": 0,
+                    "SG common description (ja)#19": 0,
+                    "SG common description (en)#20": 0,
+                    "SG not-yet description (ja)#21": 0,
+                    "SG not-yet description (en)#22": 0,
+                    "SG category (ja)#23": 0,
+                    "SG category (en)#24": 0,
+                    "Returns data from Glossary#25": 0,
+                    "SG description page2 (ja)#38": 0,
+                    "SG description page2 (en)#39": 0,
+                    "SG common description page2 (ja)#40": 0,
+                    "SG common description page2 (en)#41": 0,
+                    "SG not-yet description page2 (ja)#42": 0,
+                    "SG not-yet description page2 (en)#43": 0,
+                    "SG description page3 (ja)#44": 0,
+                    "SG description page3 (en)#45": 0,
+                    "SG common description page3 (ja)#46": 0,
+                    "SG common description page3 (en)#47": 0,
+                    "SG not-yet description page3 (ja)#48": 0,
+                    "SG not-yet description page3 (en)#49": 0,
+                    "SG description page4 (ja)#50": 0,
+                    "SG description page4 (en)#51": 0,
+                    "SG common description page4 (ja)#52": 0,
+                    "SG common description page4 (en)#53": 0,
+                    "SG not-yet description page4 (ja)#54": 0,
+                    "SG not-yet description page4 (en)#55": 0,
+                    "SG description page5 (ja)#56": 0,
+                    "SG description page5 (en)#57": 0,
+                    "SG common description page5 (ja)#58": 0,
+                    "SG common description page5 (en)#59": 0,
+                    "SG not-yet description page5 (ja)#60": 0,
+                    "SG not-yet description page5 (en)#61": 0,
+                    "Explicit presentation line break.#0": 0,
+                    "Will be replaced with the value of the nth variable.#1": 41,
+                    "Will be replaced with the name of the nth actor.#2": 0,
+                    "Will be replaced by the name of the nth (arranged order) party member.#3": 0,
+                    "Will be replaced by the currency unit.#4": 0,
+                    "Draw the subsequent text in the nth color. Text color conforms to the contents of the [Window.png] system image.#5": 109,
+                    "Draws the nth icon.#6": 0,
+                    "Increases the text by 1 step.#7": 0,
+                    "Decreases the text by 1 step.#8": 2,
+                    "Replaced with the backslash character.#9": 0,
+                    "Open the gold window.#10": 0,
+                    "Wait for 1/4 second.#11": 0,
+                    "Wait for 1 second.#12": 0,
+                    "Wait for button input.#13": 0,
+                    "Display remaining text on same line all at once.#14": 0,
+                    "Cancel the effect that displays text all at once.#15": 0,
+                    "Do not wait for input after displaying the next.#16": 0,
+                    "Returns info from <CommonDescription>#26": 0,
+                    "Returns Enemy Max HP(Zero padding 3)#27": 0,
+                    "Returns Max MP#28": 0,
+                    "Returns Atk#29": 0,
+                    "Returns Def#30": 0,
+                    "Returns Mag#31": 0,
+                    "Returns Mdf#32": 0,
+                    "Returns Agi#33": 0,
+                    "Returns Luk#34": 0,
+                    "Returns Exp#35": 0,
+                    "Returns Gold#36": 0,
+                    "Returns Drop item N#37": 0,
+                    "simpleN": 32,
+                    "longRun20": 0,
+                    "longRun3000": 23
+                },
+                "suspicions": []
+            }
+        }
+    ]
+}

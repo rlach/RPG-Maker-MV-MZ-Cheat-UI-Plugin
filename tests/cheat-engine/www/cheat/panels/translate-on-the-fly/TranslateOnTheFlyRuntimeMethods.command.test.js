@@ -406,7 +406,7 @@ describe('TranslateOnTheFlyRuntimeMethods command handling', () => {
 
     it('keeps safe time and outfit variables raw for game logic while translating text expansion', () => {
         installRpgMakerGlobals();
-        const values = { 1: '朝', 2: '月曜日', 3: 'お嬢様スタイル', 4: 10 };
+        const values = { 1: '朝', 2: '月曜日', 3: 'お嬢様スタイル', 4: 10, 442: 'ミスティー' };
         Game_Variables.prototype.value = (id) => values[id];
         const variables = new Game_Variables();
         class Base {
@@ -430,7 +430,8 @@ describe('TranslateOnTheFlyRuntimeMethods command handling', () => {
         globalThis.Window_SceneExtra = Extra;
         try {
             const runtime = createRuntime({ translationEnabled: true });
-            runtime.isVariableSafeForTranslation = (id) => id <= 4;
+            runtime.isVariableSafeForTranslation = (id) => id <= 4 || id === 442;
+            runtime.translationCache.set(runtime.getCacheKey('ミスティー', 'actor_name'), 'Mistie');
             for (const [source, target] of [
                 ['朝', 'Morning'],
                 ['月曜日', 'Monday'],
@@ -443,16 +444,80 @@ describe('TranslateOnTheFlyRuntimeMethods command handling', () => {
             expect(new Base().convertEscapeCharacters('\\V[1] \\V[2] \\V[3] \\V[4]')).toBe(
                 'Morning Monday Lady Style 10'
             );
+            expect(new Base().convertEscapeCharacters('\\V[442]')).toBe('Mistie');
+            expect(variables.value(442)).toBe('ミスティー');
             expect(new Picture().updateDText()).toBe('Lady Style');
             expect(new Extra().drawAllText()).toBe('Morning Monday');
             expect(() => new Base().convertEscapeCharacters('throw')).toThrow('conversion failure');
             expect(variables.value(3)).toBe('お嬢様スタイル');
-            expect(values).toEqual({ 1: '朝', 2: '月曜日', 3: 'お嬢様スタイル', 4: 10 });
+            expect(values).toEqual({
+                1: '朝',
+                2: '月曜日',
+                3: 'お嬢様スタイル',
+                4: 10,
+                442: 'ミスティー',
+            });
         } finally {
             delete globalThis.Window_Base;
             delete globalThis.Game_Picture;
             delete globalThis.Window_SceneExtra;
         }
+    });
+
+    it('resolves translated variable controls, nested values and actor references after native conversion without changing game state', () => {
+        installRpgMakerGlobals();
+        const esc = String.fromCharCode(27);
+        const values = {
+            100: esc + '>操作：' + esc + 'C[3]緑枠',
+            101: '説明',
+            102: '深い値',
+            103: 75,
+            104: '循環',
+        };
+        Game_Variables.prototype.value = (id) => values[id];
+        globalThis.$gameVariables = new Game_Variables();
+        class Base {
+            actorName() {
+                return 'ミーサ';
+            }
+            partyMemberName() {
+                return 'ミーサ';
+            }
+            convertEscapeCharacters(text) {
+                text = text.replace(/\\/g, esc).replace(new RegExp(esc + esc, 'g'), '\\');
+                for (let i = 0; i < 2; i++)
+                    text = text.replace(new RegExp(esc + 'V\\[(\\d+)\\]', 'gi'), (_, id) =>
+                        $gameVariables.value(Number(id))
+                    );
+                return text.replace(new RegExp(esc + 'N\\[(\\d+)\\]', 'gi'), (_, id) =>
+                    this.actorName(Number(id))
+                );
+            }
+        }
+        globalThis.Window_Base = Base;
+        const runtime = createRuntime({ translationEnabled: true });
+        runtime.isVariableSafeForTranslation = () => true;
+        const cache = (source, type, value) =>
+            runtime.translationCache.set(runtime.getCacheKey(source, type), value);
+        cache(values[100], 'variable_value', '\\>Operation: \\C[3]green frame\\C[0]');
+        cache(values[101], 'variable_value', '\\N[1] released \\V[102]');
+        cache(values[102], 'variable_value', '\\V[103]%');
+        cache(values[104], 'variable_value', '\\V[104]');
+        cache('ミーサ', 'actor_name', 'Misa');
+        translateOnTheFlyRuntimeMethods.setupTranslationHook.call(runtime);
+        const panel = new Base();
+        expect(panel.convertEscapeCharacters('\\V[100]')).toBe(
+            esc + '>Operation: ' + esc + 'C[3]green frame' + esc + 'C[0]'
+        );
+        expect(panel.convertEscapeCharacters('\\V[101]')).toBe('Misa released 75%');
+        expect(panel.convertEscapeCharacters('\\V[104]')).toBe(esc + 'V[104]');
+        expect($gameVariables.value(100)).toBe(values[100]);
+        expect($gameVariables.value(101)).toBe('説明');
+        runtime.isTranslationEnabled = () => false;
+        expect(panel.convertEscapeCharacters('\\V[101]')).toBe('説明');
+        runtime.enableTranslation = true;
+        expect(panel.convertEscapeCharacters('\\V[101]')).toBe('Misa released 75%');
+        delete globalThis.Window_Base;
     });
 
     it('injects cached command translations during menu refresh when cache-mode is enabled', () => {

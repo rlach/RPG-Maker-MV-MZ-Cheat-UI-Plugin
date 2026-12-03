@@ -7,6 +7,7 @@ import { getTagConsistencyMode } from './constants.js';
 
 import {
     LLM_MAX_CONSECUTIVE_IDENTICAL_CHARS,
+    SIMPLE_NEWLINE_TAG_CONFIG,
     TAG_BRACKET,
     TAG_CONFIGS,
     TAG_STYLE,
@@ -31,8 +32,7 @@ const LONG_RUN_TAG_CONFIGS = Object.freeze([
     { tagId: 'sp', character: ' ' },
     { tagId: 'sw', character: '　' },
 ]);
-const SIMPLE_NEWLINE_PROMPT_DEFAULT =
-    'This tag represents newline, put it in places where newline typically would appear';
+const SIMPLE_NEWLINE_PROMPT_DEFAULT = SIMPLE_NEWLINE_TAG_CONFIG.extraPromptForLlm;
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
@@ -537,22 +537,19 @@ export class TagManager {
                 let replacementResult;
 
                 if (entry.style === TAG_STYLE.XML) {
-                    replacementResult = {
-                        count: (result.match(entry.prePattern) || []).length,
-                        text: result.replace(entry.prePattern, (_, paramValue) => {
-                            if (!entry.maskValue) {
-                                return this.syntax.encode(
-                                    `${entry.tagId}${entry.bracket}${paramValue}${entry.bracketClose}`
-                                );
-                            }
-
-                            const nextMaskId = maskedValues.length;
-                            maskedValues.push(paramValue);
+                    replacementResult = this.replaceXmlCustomTags(result, entry, (paramValue) => {
+                        if (!entry.maskValue) {
                             return this.syntax.encode(
-                                `${entry.tagId}${entry.bracket}${nextMaskId}${entry.bracketClose}`
+                                `${entry.tagId}${entry.bracket}${paramValue}${entry.bracketClose}`
                             );
-                        }),
-                    };
+                        }
+
+                        const nextMaskId = maskedValues.length;
+                        maskedValues.push(paramValue);
+                        return this.syntax.encode(
+                            `${entry.tagId}${entry.bracket}${nextMaskId}${entry.bracketClose}`
+                        );
+                    });
                 } else {
                     replacementResult = this.replaceEscapeStyleCustomTags(
                         result,
@@ -634,7 +631,6 @@ export class TagManager {
 
         const strictResult = this.postprocessTagsOnce(text, tagCounts, caseMap, {
             allowLooseXmlCustomTagClosing: false,
-            suppressUnresolvedWarning: true,
         });
 
         if (
@@ -669,7 +665,6 @@ export class TagManager {
 
         return this.postprocessTagsOnce(text, tagCounts, caseMap, {
             allowLooseXmlCustomTagClosing: true,
-            suppressUnresolvedWarning: false,
             onlyLooseXmlTagIds: fallbackXmlTagIds,
             skipMalformedRangeProtection: true,
         });
@@ -691,7 +686,6 @@ export class TagManager {
         const usedMaskedIdsByTagKey = {};
         const maskedByTagKey = caseMap?.maskedByTagKey || {};
         const allowLooseXmlCustomTagClosing = options?.allowLooseXmlCustomTagClosing === true;
-        const suppressUnresolvedWarning = options?.suppressUnresolvedWarning === true;
         const onlyLooseXmlTagIds = options?.onlyLooseXmlTagIds || null;
         const skipMalformedRangeProtection = options?.skipMalformedRangeProtection === true;
         const processingEntries = [
@@ -898,12 +892,6 @@ export class TagManager {
                     ),
                 };
             });
-            if (!suppressUnresolvedWarning) {
-                console.warn('[TagManager] Unresolved escaped tags found in postprocessed text:', {
-                    text: result,
-                    unresolvedTags,
-                });
-            }
             return {
                 text: result,
                 valid: false,
@@ -971,8 +959,8 @@ export class TagManager {
             valid = false;
         }
 
+        const differences = {};
         if (!valid) {
-            const differences = {};
             const allKeys = new Set([
                 ...Object.keys(tagCounts || {}),
                 ...Object.keys(actualCounts || {}),
@@ -990,18 +978,19 @@ export class TagManager {
                     got,
                 };
             }
-
-            console.warn('[TagManager] Tag count mismatch:', {
-                differences,
-                expectedLongRunLengthsByTagKey,
-                actualLongRunLengthsByTagKey,
-            });
         }
 
         return {
             text: result,
             valid,
-            errorReason: 'Tag count mismatch',
+            errorReason: valid ? undefined : 'Tag count mismatch',
+            differences,
+            expectedLongRunLengthsByTagKey,
+            actualLongRunLengthsByTagKey,
+            expectedMaskedIdsByTagKey,
+            actualMaskedIdsByTagKey: Object.fromEntries(
+                Object.entries(usedMaskedIdsByTagKey).map(([key, ids]) => [key, [...ids]])
+            ),
             expectedCounts: tagCounts,
             actualCounts,
             suspicions: this.getConsistencySuspicions(tagCounts, actualCounts),
@@ -1095,6 +1084,38 @@ export class TagManager {
         return `${replacement} `;
     }
 
+    replaceXmlCustomTags(text, entry, replacementFactory) {
+        const prefix = `<${entry.tagSymbol}:`.toLowerCase();
+        const lower = text.toLowerCase();
+        let cursor = 0;
+        let count = 0;
+        let output = '';
+        while (cursor < text.length) {
+            const start = lower.indexOf(prefix, cursor);
+            if (start === -1) {
+                output += text.slice(cursor);
+                break;
+            }
+            output += text.slice(cursor, start);
+            // Read the complete value, including nested XML, rather than stopping
+            // at the first inner closing bracket and corrupting token ownership.
+            const balanced = this.readBalancedValue(text, start, '<', '>');
+            if (!balanced) {
+                output += text[start];
+                cursor = start + 1;
+                continue;
+            }
+            const value = balanced.value.slice(prefix.length - 1);
+            const nested = entry.maskValue
+                ? { text: value, count: 0 }
+                : this.replaceXmlCustomTags(value, entry, replacementFactory);
+            output += replacementFactory(nested.text);
+            count += nested.count + 1;
+            cursor = balanced.closeIndex + 1;
+        }
+        return { text: output, count };
+    }
+
     replaceEncodedCustomTags(text, entry, replacementFactory, options = {}) {
         if (typeof text !== 'string') {
             return { text, count: 0 };
@@ -1136,11 +1157,14 @@ export class TagManager {
             }
 
             const nextIndex = balanced.closeIndex + (hasStrictClosing ? 2 : 1);
-            output += replacementFactory(balanced.value, {
+            const nested = entry.maskValue
+                ? { text: balanced.value, count: 0 }
+                : this.replaceEncodedCustomTags(balanced.value, entry, replacementFactory, options);
+            output += replacementFactory(nested.text, {
                 nextChar: source[nextIndex] || '',
             });
             cursor = nextIndex;
-            count += 1;
+            count += nested.count + 1;
         }
 
         return { text: output, count };
@@ -1501,7 +1525,14 @@ export class TagManager {
                     t.includes(this.syntax.encode(`${this.simpleNEntry.tagId}`))
             )
         ) {
-            const compactPrompt = newlinePrompt.replace(/\s+/g, ' ').trim();
+            const mode = getTagConsistencyMode(this.simpleNEntry);
+            const consistencyPrompt =
+                mode === 'full'
+                    ? ' Preserve exactly the same number of newline tokens in EACH JSON value. Never merge or split source lines. This requirement overrides suggestions to reflow text.'
+                    : mode === 'missing'
+                      ? ' Do not add newline tokens; existing ones may be omitted.'
+                      : '';
+            const compactPrompt = newlinePrompt.replace(/\s+/g, ' ').trim() + consistencyPrompt;
             result.push(
                 `${this.syntax.encode(this.simpleNEntry.tagId)} - ${this.syntax.formatPrompt(compactPrompt)}`
             );

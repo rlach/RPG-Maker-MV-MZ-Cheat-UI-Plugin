@@ -83,10 +83,11 @@ export function loadMapDataById(mapId) {
 
     const cache = getMapDataCache();
     const cached = cache.get(safeMapId);
-    if (cached) {
+    if (cache.has(safeMapId)) {
         return Promise.resolve(cached);
     }
 
+    const filename = `Map${String(safeMapId).padStart(3, '0')}.json`;
     const loadViaDataManager = () => loadMapDataViaDataManager(DataManager, safeMapId);
     const shouldUseDataManagerOnly = getMapDataLoadMethod() === MAP_DATA_LOAD_METHOD_DATA_MANAGER;
 
@@ -101,10 +102,31 @@ export function loadMapDataById(mapId) {
                   })
               );
 
-    return promise.then((mapData) => {
-        cache.set(safeMapId, mapData);
-        return mapData;
-    });
+    return promise
+        .catch((error) => {
+            if (!isMissingLocalMap(filename)) throw error;
+            return null;
+        })
+        .then((mapData) => {
+            cache.set(safeMapId, mapData);
+            return mapData;
+        });
+}
+
+// A missing plaintext file is only skipped after the game's own loader also failed.
+export function isMissingLocalMap(filename) {
+    try {
+        const url = new URL(`data/${filename}`, document.baseURI);
+        if (url.protocol !== 'file:' || typeof require !== 'function') return false;
+        try {
+            require('fs').statSync(require('url').fileURLToPath(url.href));
+            return false;
+        } catch (error) {
+            return error.code === 'ENOENT';
+        }
+    } catch {
+        return false;
+    }
 }
 
 function validateXhrMapDataOrThrow(mapData) {
@@ -123,17 +145,49 @@ function validateXhrMapDataOrThrow(mapData) {
     throw new Error('Map data is encrypted or not JSON');
 }
 
-function loadMapDataViaDataManager(dataManager, mapId) {
+export function loadDataFileViaDataManager(dataManager, filename) {
     return new Promise((resolve, reject) => {
-        const filename = `Map${String(mapId).padStart(3, '0')}.json`;
-        const tempName = `__cheatMapLoad_${mapId}_${Date.now()}_${Math.random()
+        const safeTag = String(filename || 'data').replace(/[^a-zA-Z0-9_]/g, '_');
+        const tempName = `__cheatDataLoad_${safeTag}_${Date.now()}_${Math.random()
             .toString(36)
             .slice(2, 8)}`;
+        let requestError = null;
+        const handlers = ensureRootWindowStateValue(
+            '__CHEAT_DATA_LOAD_HANDLERS__',
+            () => new Map()
+        );
+        let handler = handlers.get(dataManager);
+        if (!handler) {
+            const original = dataManager.onXhrError;
+            handler = { original, requests: new Map() };
+            handler.wrapper = function (name, src, url) {
+                const request = handler.requests.get(name);
+                if (request && request.filename === src) {
+                    request.fail(new Error(`Failed to load ${src}: ${url}`));
+                    return;
+                }
+                return original.apply(this, arguments);
+            };
+            if (original) dataManager.onXhrError = handler.wrapper;
+            handlers.set(dataManager, handler);
+        }
+        handler.requests.set(tempName, {
+            filename,
+            fail: (error) => {
+                requestError = error;
+            },
+        });
         const startedAt = Date.now();
         const pollMs = 16;
         const timeoutMs = 15000;
 
         const cleanup = () => {
+            handler.requests.delete(tempName);
+            if (!handler.requests.size) {
+                if (dataManager.onXhrError === handler.wrapper)
+                    dataManager.onXhrError = handler.original;
+                handlers.delete(dataManager);
+            }
             try {
                 delete window[tempName];
             } catch {
@@ -147,10 +201,15 @@ function loadMapDataViaDataManager(dataManager, mapId) {
         };
 
         const checkLoaded = () => {
-            const loadedMap = window[tempName];
-            if (loadedMap) {
+            if (requestError) {
                 cleanup();
-                resolve(loadedMap);
+                reject(requestError);
+                return;
+            }
+            const loadedData = window[tempName];
+            if (loadedData) {
+                cleanup();
+                resolve(loadedData);
                 return;
             }
 
@@ -162,12 +221,12 @@ function loadMapDataViaDataManager(dataManager, mapId) {
             if (errorIndex >= 0) {
                 const [loadError] = errors.splice(errorIndex, 1);
                 const url = loadError && loadError.url ? loadError.url : `data/${filename}`;
-                rejectWithError(`Failed to load map ${mapId}: ${url}`);
+                rejectWithError(`Failed to load ${filename}: ${url}`);
                 return;
             }
 
             if (Date.now() - startedAt >= timeoutMs) {
-                rejectWithError(`Timed out while loading map ${mapId}`);
+                rejectWithError(`Timed out while loading ${filename}`);
                 return;
             }
 
@@ -175,7 +234,7 @@ function loadMapDataViaDataManager(dataManager, mapId) {
         };
 
         // Defer to a macrotask so synchronous/custom DataManager.loadDataFile fallbacks
-        // (e.g. encrypted archives) cannot starve UI rendering across consecutive map loads.
+        // (e.g. encrypted archives) cannot starve UI rendering across consecutive loads.
         setTimeout(() => {
             try {
                 dataManager.loadDataFile(tempName, filename);
@@ -186,6 +245,11 @@ function loadMapDataViaDataManager(dataManager, mapId) {
             }
         }, 0);
     });
+}
+
+function loadMapDataViaDataManager(dataManager, mapId) {
+    const filename = `Map${String(mapId).padStart(3, '0')}.json`;
+    return loadDataFileViaDataManager(dataManager, filename);
 }
 
 function loadMapDataViaXhr(safeMapId) {

@@ -1,3 +1,4 @@
+import { installEquipmentCaptionDrawing } from './EquipmentCaptionDrawing.js';
 import { BasePhase } from './BasePhase.js';
 
 export class GameArrays extends BasePhase {
@@ -35,6 +36,7 @@ export class GameArrays extends BasePhase {
                     parentObj[`${entry.prop}Original`] = originalCopy.slice();
                 }
 
+                if (entry.prop === 'equipTypes') installEquipmentCaptionDrawing(parentObj);
                 for (let i = 0; i < originalCopy.length; i++) {
                     const value = originalCopy[i];
                     if (value == null || typeof value !== 'string' || value === '') {

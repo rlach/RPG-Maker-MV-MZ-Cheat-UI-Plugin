@@ -1,3 +1,4 @@
+import { shouldDeferSeenRefresh, addNewSeenKey } from '../js/CacheManagerRefreshPolicy.js';
 import { KeyValueStorage } from '../js/KeyValueStorage.js';
 import { getRowsPerPage, setRowsPerPage } from '../js/TableSettings.js';
 import { createTranslationBatchManager } from '../translate-engines/batch-manager/TranslationBatchManagerFactory.js';
@@ -48,6 +49,10 @@ export default {
                 <span>{{ activeLanguagePairTooltip }}</span>
             </cheat-tooltip>
             <div class="d-flex align-center" style="gap: 4px;">
+                <span v-if="pendingSeenCount" class="text-caption">{{ pendingSeenCount }} new seens</span>
+                <v-btn icon size="small" variant="text" aria-label="Refresh cache entries" title="Refresh cache entries" @click="refreshEntries">
+                    <v-icon>mdi-refresh</v-icon>
+                </v-btn>
                 <v-btn size="small" variant="text"
                     color="primary"
                     :loading="isTranslatingEmptyStrings"
@@ -276,6 +281,7 @@ export default {
             isLoadingEntries: false,
             draftByKey: {},
             refreshTimer: null,
+            pendingSeenCount: 0,
             searchDebounceTimer: null,
             isTranslatingEmptyStrings: false,
             tableHeaders: [
@@ -318,9 +324,14 @@ export default {
         const runtime = ensureTranslateCacheRuntime();
         this.translationCache = runtime.cache;
         this.lastSeenByCacheKey = runtime.lastSeenByCacheKey;
+        this._knownSeenKeys = new Set(this.lastSeenByCacheKey.keys());
 
         this.unsubscribeRuntime = onTranslateCacheRuntimeChanged((detail) => {
             if (!this._cacheManagerActive) return;
+            if (shouldDeferSeenRefresh(detail)) {
+                if (addNewSeenKey(this._knownSeenKeys, detail.key)) this.pendingSeenCount++;
+                return;
+            }
             if (detail?.reason === 'suspicions-updated') {
                 const keys = new Set(detail.keys || []);
                 for (const entry of this.entries) {
@@ -834,6 +845,8 @@ export default {
         },
 
         async refreshEntries() {
+            this.pendingSeenCount = 0;
+            this._knownSeenKeys = new Set(this.lastSeenByCacheKey.keys());
             const pair = this.getActiveLanguagePair();
             this.sourceLang = pair.sourceLang;
             this.targetLang = pair.targetLang;

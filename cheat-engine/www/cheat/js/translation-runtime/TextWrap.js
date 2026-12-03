@@ -286,7 +286,7 @@ function measureTextWidthAndFontLevel(
             }
 
             if (symbol === '\\') {
-                weightedWidth += font ? font.measureGlyph('\\', fontLevel) : 2;
+                weightedWidth += font ? 2 * font.measureGlyph('0', fontLevel) : 2;
                 i += 2;
                 continue;
             }
@@ -325,9 +325,14 @@ function measureTextWidthAndFontLevel(
             }
         }
 
+        // Geometry defines a hard capacity in text units, not a proportional-
+        // glyph packing opportunity. Narrow letters must still consume one unit.
         const character = font ? String.fromCodePoint(sourceText.codePointAt(i)) : sourceText[i];
         weightedWidth += font
-            ? font.measureGlyph(character, fontLevel)
+            ? Math.max(
+                  font.measureGlyph(character, fontLevel),
+                  font.measureGlyph('0', fontLevel) * (character.codePointAt(0) > 0xff ? 2 : 1)
+              )
             : computeVisibleCharWidthCost(fontLevel, multiplier) *
               (character.charCodeAt(0) > 0xff ? 2 : 1);
 
@@ -499,13 +504,14 @@ export function textFitsVisibleBox(text, maxWidth, maxRows, options = {}) {
     const lines = normalizeSourceText(text, false).split('\n');
     if (lines.length > maxRows) return false;
     const tags = buildKnownEscapeTagRegex(options.tagEntries);
-    let fontLevel = 1;
+    let fontLevel = options.font?.baseFontSize ?? 1;
     for (const line of lines) {
         const metrics = measureTextWidthAndFontLevel(
             line,
             fontLevel,
             options.fontScaleWidthMultiplier,
-            tags
+            tags,
+            options.font
         );
         if (metrics.weightedWidth > maxWidth) return false;
         fontLevel = metrics.fontLevel;

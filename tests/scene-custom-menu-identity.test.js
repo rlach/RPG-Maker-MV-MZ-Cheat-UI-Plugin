@@ -133,6 +133,7 @@ it('does not harvest generated save timestamps while still observing help text',
             }),
         },
     }]);
+    vi.stubGlobal('fetch', async () => ({ok:true,text:async () => 'var $plugins = '+JSON.stringify(window.$plugins.map(p => ({...p,status:true})))+';'}));
     translator._loadActorSourceNames = vi.fn().mockResolvedValue();
     for (const entry of await translator.buildScanEntries()) {
         translator.entries.set(entry.text, entry);

@@ -126,7 +126,7 @@ export default class BaseTranslationEngine {
         return type === 'message' || type === 'message_portrait' || type === 'scroll_text';
     }
 
-    getWrapConfigForType(type, { boxingMode } = {}) {
+    getWrapConfigForType(type, { boxingMode, sourceText } = {}) {
         const isDescription = this.isDescriptionType(type);
         const isPortraitMessage = type === 'message_portrait';
         let maxWidth = this.runtime.maxLineWidth;
@@ -139,7 +139,7 @@ export default class BaseTranslationEngine {
         const layout =
             !boxingMode &&
             (isDescription || type === 'message' || isPortraitMessage) &&
-            this.runtime.getAutomaticTextLayout?.(geometryType);
+            this.runtime.getAutomaticTextLayout?.(geometryType, { sourceText });
         if (layout) maxWidth = layout.width;
         const wrapOptions =
             isDescription || layout
@@ -153,7 +153,7 @@ export default class BaseTranslationEngine {
         let value = typeof translated === 'string' ? translated : '';
         const { isDescription, isMessage, maxWidth, wrapOptions } = this.getWrapConfigForType(
             itemType,
-            options
+            { ...options, sourceText: item?.value }
         );
 
         if (isMessage && !isDescription) {

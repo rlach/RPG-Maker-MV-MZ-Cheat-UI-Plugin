@@ -1,3 +1,39 @@
+import { AddPartyLoserTranslator } from './translators/AddPartyLoserTranslator.js';
+import { YepPartySystemTranslator } from './translators/YepPartySystemTranslator.js';
+import { AltMenuScreenCustomTranslator } from './translators/AltMenuScreenCustomTranslator.js';
+import { CbrEroStatusNpcTranslator } from './translators/CbrEroStatusNpcTranslator.js';
+import { TsumioMenuSystemTranslator } from './translators/TsumioMenuSystemTranslator.js';
+import { YepBattleAniSpeedOptTranslator } from './translators/YepBattleAniSpeedOptTranslator.js';
+import { YepItemCoreTranslator } from './translators/YepItemCoreTranslator.js';
+import { WataridoriCustomUiTranslator } from './translators/WataridoriCustomUiTranslator.js';
+import { KmsExtendStatusSceneTranslator } from './translators/KmsExtendStatusSceneTranslator.js';
+import { EmpBtMesNonViewTranslator } from './translators/EmpBtMesNonViewTranslator.js';
+import { SeparateChoiceWindowTranslator } from './translators/SeparateChoiceWindowTranslator.js';
+import { SceneOriginalConfigTranslator } from './translators/SceneOriginalConfigTranslator.js';
+import { VisuQteTriggerTranslator } from './translators/VisuQteTriggerTranslator.js';
+import { EvilcatUiTranslator } from './translators/EvilcatUiTranslator.js';
+import { VisuMessagePresentationTranslator } from './translators/VisuMessagePresentationTranslator.js';
+import { AutoSkillDescriptionTranslator } from './translators/AutoSkillDescriptionTranslator.js';
+import { VisuTutorialPanelTranslator } from './translators/VisuTutorialPanelTranslator.js';
+import { VisuCommonEventMenuTranslator } from './translators/VisuCommonEventMenuTranslator.js';
+import { SvrUiTranslator } from './translators/SvrUiTranslator.js';
+import { ExpandStatusSceneTranslator } from './translators/ExpandStatusSceneTranslator.js';
+import { SceneFormationMvTranslator } from './translators/SceneFormationMvTranslator.js';
+import { AutoBattleTranslator } from './translators/AutoBattleTranslator.js';
+import { AnTaresTranslator } from './translators/AnTaresTranslator.js';
+import { AltWindowTextMoveTranslator } from './translators/AltWindowTextMoveTranslator.js';
+import { VisuProximityMessagesTranslator } from './translators/VisuProximityMessagesTranslator.js';
+import { VisuEventLabelsTranslator } from './translators/VisuEventLabelsTranslator.js';
+import { NuunOptionExTranslator } from './translators/NuunOptionExTranslator.js';
+import { SaveFileExtrasTranslator } from './translators/SaveFileExtrasTranslator.js';
+import { TatsuBlackJackTranslator } from './translators/TatsuBlackJackTranslator.js';
+import { TatsuPokerGamesTranslator } from './translators/TatsuPokerGamesTranslator.js';
+import { TatsuHighAndLowTranslator } from './translators/TatsuHighAndLowTranslator.js';
+import { TatsuEightLineSlotTranslator } from './translators/TatsuEightLineSlotTranslator.js';
+import { LlActorChoicesTranslator } from './translators/LlActorChoicesTranslator.js';
+import { DsJobChangeTranslator } from './translators/DsJobChangeTranslator.js';
+import { TorigoyaBalloonInBattleMvTranslator } from './translators/TorigoyaBalloonInBattleMvTranslator.js';
+import { BattleEffectPopupTranslator } from './translators/BattleEffectPopupTranslator.js';
 import { MyGameSuiteTranslator } from './translators/MyGameSuiteTranslator.js';
 import { WindowsetMenuTranslator } from './translators/WindowsetMenuTranslator.js';
 import { DarkPlasmaAutoLineBreakTranslator } from './translators/DarkPlasmaAutoLineBreakTranslator.js';
@@ -5,6 +41,7 @@ import { MessagePlusTranslator } from './translators/MessagePlusTranslator.js';
 import { MoviePictureTranslator } from './translators/MoviePictureTranslator.js';
 import { NlmCardItemSelectTranslator } from './translators/NlmCardItemSelectTranslator.js';
 import { OnlyOneBattleStatusTranslator } from './translators/OnlyOneBattleStatusTranslator.js';
+import { VrhSuiteTranslator } from './translators/VrhSuiteTranslator.js';
 import { TomomiUiTranslator } from './translators/TomomiUiTranslator.js';
 import { YepVictoryAftermathTranslator } from './translators/YepVictoryAftermathTranslator.js';
 import { Project3UiTranslator } from './translators/Project3UiTranslator.js';
@@ -88,6 +125,8 @@ import { LevelUpMessagePlusTranslator } from './translators/LevelUpMessagePlusTr
 import { KekeSpeedStarBattleTranslator } from './translators/KekeSpeedStarBattleTranslator.js';
 import { PHWarehouseTranslator } from './translators/PHWarehouseTranslator.js';
 import { AbilitySystemTranslator } from './translators/AbilitySystemTranslator.js';
+import { MapTravelSelectTranslator } from './translators/MapTravelSelectTranslator.js';
+import { SoloPortraitMenuTranslator } from './translators/SoloPortraitMenuTranslator.js';
 import { NYAInfoMenuWindowTranslator } from './translators/NYAInfoMenuWindowTranslator.js';
 import { VitsunoDifficultyTranslator } from './translators/VitsunoDifficultyTranslator.js';
 import { AnimationMapNameTranslator } from './translators/AnimationMapNameTranslator.js';
@@ -377,14 +416,18 @@ class PluginTranslatorRegistry {
             FtkrOriginalSceneWindowTranslator,
             InputFormMzTranslator,
             NYAInfoMenuWindowTranslator,
+            SoloPortraitMenuTranslator,
+            MapTravelSelectTranslator,
             VitsunoDifficultyTranslator,
             DarkPlasmaAutoLineBreakTranslator,
+            AltWindowTextMoveTranslator,
             MessagePlusTranslator,
             MyGameSuiteTranslator,
             WindowsetMenuTranslator,
             MoviePictureTranslator,
             NlmCardItemSelectTranslator,
             OnlyOneBattleStatusTranslator,
+            VrhSuiteTranslator,
             TomomiUiTranslator,
             YepVictoryAftermathTranslator,
             AnimationMapNameTranslator,
@@ -402,6 +445,19 @@ class PluginTranslatorRegistry {
             HaAdventureUiTranslator,
             PurefullBattleMenuTranslator,
             VisuCoreInterfaceTranslator,
+            VisuQteTriggerTranslator,
+            YepItemCoreTranslator,
+            YepBattleAniSpeedOptTranslator,
+            TsumioMenuSystemTranslator,
+            CbrEroStatusNpcTranslator,
+            AltMenuScreenCustomTranslator,
+            YepPartySystemTranslator,
+            AddPartyLoserTranslator,
+            WataridoriCustomUiTranslator,
+            KmsExtendStatusSceneTranslator,
+            EmpBtMesNonViewTranslator,
+            SeparateChoiceWindowTranslator,
+            SceneOriginalConfigTranslator,
             HbCaseUiTranslator,
             DisplayI18nTextsTranslator,
             NoEquipmentTextTranslator,
@@ -429,6 +485,10 @@ class PluginTranslatorRegistry {
             NoreClickerUiTranslator,
             TMLogWindowTranslator,
             TMCardTranslator,
+            AnTaresTranslator,
+            ExpandStatusSceneTranslator,
+            SceneFormationMvTranslator,
+            AutoBattleTranslator,
             TMBunnyTouchTranslator,
             TrpCustomWindowTranslator,
             GachaTranslator,
@@ -464,6 +524,10 @@ class PluginTranslatorRegistry {
             LLTrackNameWindowTranslator,
             NuunDestinationTranslator,
             FtkrCssDetailedStatusTranslator,
+            DsJobChangeTranslator,
+            TorigoyaBalloonInBattleMvTranslator,
+            BattleEffectPopupTranslator,
+
             FtkrCssShopStatusTranslator,
             FtkrCustomSimpleActorStatusTranslator,
             FtkrGdmWindowEditorTranslator,
@@ -529,6 +593,13 @@ class PluginTranslatorRegistry {
             EquipInfoAllViewTranslator,
             EquipAndShopStatusRTranslator,
             EventLabelTranslator,
+            AutoSkillDescriptionTranslator,
+            VisuTutorialPanelTranslator,
+            VisuCommonEventMenuTranslator,
+            VisuMessagePresentationTranslator,
+            SvrUiTranslator,
+            EvilcatUiTranslator,
+
             EventInformationTranslator,
             ExtraWindowTranslator,
             GetInformationTranslator,
@@ -542,6 +613,7 @@ class PluginTranslatorRegistry {
             EquipSceneExtensionTranslator,
             KanjiPartyChangeTranslator,
             KOriginalMenuScreenTranslator,
+            SaveFileExtrasTranslator,
             KmsMapActiveMessageTranslator,
             KmsQuickNotificationTranslator,
             KisekiTranslator,
@@ -575,6 +647,7 @@ class PluginTranslatorRegistry {
             MogEventTextTranslator,
             NameBoxNoUseTranslator,
             NuunMenuScreenExTranslator,
+            NuunOptionExTranslator,
             MppChoiceExTranslator,
             QuestListMenuTranslator,
             MppRemovoEquipTextTranslator,
@@ -604,6 +677,12 @@ class PluginTranslatorRegistry {
             PHQuestBookTranslator,
             PlayMsgWndCharSeMZTranslator,
             QuestSystemTranslator,
+            TatsuBlackJackTranslator,
+            TatsuPokerGamesTranslator,
+            TatsuHighAndLowTranslator,
+            TatsuEightLineSlotTranslator,
+            LlActorChoicesTranslator,
+
             ResidentWindowTranslator,
             RecollectionForMZTranslator,
             RecollectionModeTranslator,
@@ -660,6 +739,8 @@ class PluginTranslatorRegistry {
             YepGabWindowTranslator,
             SoRGabWindowTranslator,
             VisuVisualTextWindowsTranslator,
+            VisuProximityMessagesTranslator,
+            VisuEventLabelsTranslator,
             VisuSideChatterTranslator,
             XoMgrSentenceTranslator,
             CustomSaveLoadTranslator,

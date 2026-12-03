@@ -57,7 +57,7 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
 
     readSkillSourceText(skill, field) {
         const originalFromSkill = skill?._translateOriginal?.[field];
-        if (this.isUsableText(originalFromSkill)) {
+        if (typeof originalFromSkill === 'string') {
             return originalFromSkill;
         }
 
@@ -66,7 +66,7 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
             ? globalThis.$dataSkills[skillId]
             : null;
         const originalFromBase = baseSkill?._translateOriginal?.[field];
-        if (this.isUsableText(originalFromBase)) {
+        if (typeof originalFromBase === 'string') {
             return originalFromBase;
         }
 
@@ -93,12 +93,14 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
         const translated = this.resolveRuntimeTranslation(sourceText, runtime, cacheTypes, {
             requireRuntimeTranslationActive: true,
             missValue: sourceText,
+            trackUsage: false,
         });
 
         if (!this.isUsableText(translated) || translated === skill[field]) {
             return false;
         }
 
+        skill._translateOriginal = { ...skill._translateOriginal, [field]: sourceText };
         skill[field] = translated;
         return true;
     }
@@ -116,7 +118,9 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
 
                 const sourceDescription = this.isUsableText(entry._translateOriginalDescription)
                     ? entry._translateOriginalDescription
-                    : entry.description;
+                    : entry === skill.descs?.[0] && entry.description === skill.description
+                      ? this.readSkillSourceText(skill, 'description')
+                      : entry.description;
                 if (!this.isUsableText(sourceDescription)) {
                     continue;
                 }
@@ -132,6 +136,7 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
                     {
                         requireRuntimeTranslationActive: true,
                         missValue: sourceDescription,
+                        trackUsage: false,
                     }
                 );
 
@@ -146,10 +151,26 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
     }
 
     applyRuntimeTranslationsToSkill(skill, runtime = this.getRuntime()) {
-        if (!skill || typeof skill !== 'object' || !this.isRuntimeTranslationActive(runtime)) {
+        if (
+            !skill ||
+            typeof skill !== 'object' ||
+            skill.itypeId !== undefined ||
+            skill.wtypeId !== undefined ||
+            skill.atypeId !== undefined
+        ) {
             return skill;
         }
 
+        if (!this.isRuntimeTranslationActive(runtime)) {
+            for (const field of Object.keys(SKILL_FIELD_CACHE_TYPES))
+                if (typeof skill._translateOriginal?.[field] === 'string')
+                    skill[field] = skill._translateOriginal[field];
+            for (const list of [skill.descs, skill.sep?.descs])
+                for (const entry of Array.isArray(list) ? list : [])
+                    if (typeof entry?._translateOriginalDescription === 'string')
+                        entry.description = entry._translateOriginalDescription;
+            return skill;
+        }
         for (const field of Object.keys(SKILL_FIELD_CACHE_TYPES)) {
             this.translateSkillField(skill, field, runtime);
         }
@@ -159,7 +180,7 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
     }
 
     applyRuntimeTranslationsToSkillCollection(skills, runtime = this.getRuntime()) {
-        if (!Array.isArray(skills) || !this.isRuntimeTranslationActive(runtime)) {
+        if (!Array.isArray(skills)) {
             return skills;
         }
 
@@ -177,11 +198,13 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
         const translator = this;
         prototype.setItem = function (item) {
             const cacheType =
-                item?.wtypeId !== undefined
-                    ? 'weapon_description'
-                    : item?.atypeId !== undefined
-                      ? 'armor_description'
-                      : null;
+                item?.itypeId !== undefined
+                    ? 'item_description'
+                    : item?.wtypeId !== undefined
+                      ? 'weapon_description'
+                      : item?.atypeId !== undefined
+                        ? 'armor_description'
+                        : null;
             if (!cacheType) return original.call(this, item);
             const setText = this.setText;
             const own = Object.getOwnPropertyDescriptor(this, 'setText');
@@ -191,7 +214,7 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
                     translator.resolveRuntimeTranslation(
                         item.actorId && Array.isArray(item.descs)
                             ? text
-                            : item._translateOriginal?.description || text,
+                            : (item._translateOriginal?.description ?? text),
                         translator.getRuntime(),
                         cacheType,
                         {

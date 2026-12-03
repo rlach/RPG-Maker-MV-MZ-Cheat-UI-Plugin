@@ -1,12 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { FailedResourcesModal } from '../cheat-engine/www/cheat/js/FailedResourcesModal.js';
 
 afterEach(() => vi.useRealTimers());
 
-it('promotes the native printer and Retry into the top layer and restores it on dismissal', () => {
+it('places native Retry above the game but below the cheat overlay without entering the modal top layer', () => {
     const doc = {};
-    const element = () => ({
+    const element = (tag) => ({
+        tag,
         ownerDocument: doc,
         style: { pointerEvents: 'none', zIndex: '99' },
         children: [],
@@ -39,9 +41,19 @@ it('promotes the native printer and Retry into the top layer and restores it on 
     const hack = new FailedResourcesModal({ document: doc, Graphics: { _errorPrinter: printer } });
     hack.setEnabled(true);
     hack.show('img/missing.png', vi.fn());
-    const dialog = hack.portal.dialog;
-    expect(dialog.showModal).toHaveBeenCalledOnce();
-    expect(printer.parentNode).toBe(dialog);
+    const container = hack.portal.container;
+    expect(container.tag).toBe('div');
+    expect(container.showModal).not.toHaveBeenCalled();
+    expect(container.style.cssText).toContain('pointer-events:none');
+    const errorLayer = Number(container.style.cssText.match(/z-index:(\d+)/)[1]);
+    const css = readFileSync(
+        new URL('../cheat-engine/www/cheat/css/main.css', import.meta.url),
+        'utf8'
+    );
+    const overlayLayer = Number(css.match(/\.z-index-cheat-0\s*\{\s*z-index:\s*(\d+)/)[1]);
+    expect(errorLayer).toBeGreaterThan(99);
+    expect(errorLayer).toBeLessThan(overlayLayer);
+    expect(printer.parentNode).toBe(container);
     expect(printer.style.pointerEvents).toBe('auto');
     expect(printer.children).toContain(retry);
     retry.onclick();
@@ -49,7 +61,8 @@ it('promotes the native printer and Retry into the top layer and restores it on 
     hack.removeButtons();
     expect(printer.parentNode).toBe(doc.body);
     expect(printer.style.pointerEvents).toBe('none');
-    expect(dialog.close).toHaveBeenCalledOnce();
+    expect(container.parentNode).toBeNull();
+    expect(printer.style.zIndex).toBe('99');
     expect(printer.children).toEqual([retry]);
 });
 

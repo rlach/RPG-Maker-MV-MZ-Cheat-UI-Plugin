@@ -36,27 +36,12 @@ function splitHelpTextBlock(text) {
     return String(text ?? '').split('\n');
 }
 
-function normalizeAsDialogueText(text, runtime) {
-    const value = String(text ?? '');
-    if (!value) {
-        return value;
-    }
-
-    const cleaned = runtime?.cleanTranslatedText?.(value) || value;
-
-    const maxWidth = Number(runtime?.maxLineWidth) || 0;
-    if (maxWidth > 0) {
-        return runtime.wrapText(cleaned, maxWidth);
-    }
-
-    return cleaned;
-}
-
 /**
  * MPP_ChoiceEX plugin translator.
  * Translates choice items and per-choice help text messages.
  *
  * Supported versions:
+ *   - ver.2.1 (MV): no choice-help API; translate command captions only while drawing.
  *   - ver.3.7 (MV): Help text stored on $gameMessage._helpTexts (private property,
  *     no public getter). setChoiceHelpTexts() is the only public mutator.
  *   - Older versions (MV): May expose a helpTexts() getter method instead of
@@ -110,7 +95,9 @@ export class MppChoiceExTranslator extends BasePluginTranslator {
         ) {
             // Op1 is also distributed standalone; its choices use the engine's
             // standard choice translation path and do not expose help windows.
-            return typeof runtimeGlobal.Game_System?.prototype.getCustomChoices === 'function';
+            if (typeof runtimeGlobal.Game_System?.prototype.getCustomChoices === 'function')
+                return true;
+            return this.installLegacyChoiceDrawing(choices);
         }
         const translator = this;
         const updateHelp = choices.updateHelp;
@@ -137,6 +124,45 @@ export class MppChoiceExTranslator extends BasePluginTranslator {
             }
         };
 
+        this.installLegacyChoiceDrawing(choices);
+        runtimeGlobal[RUNTIME_HOOK_GUARD] = true;
+        return true;
+    }
+
+    installLegacyChoiceDrawing(choices) {
+        if (
+            typeof runtimeGlobal.Game_Message?.prototype.choiceEnables !== 'function' ||
+            typeof choices?.drawItem !== 'function' ||
+            typeof choices.commandName !== 'function'
+        )
+            return false;
+        const translator = this;
+        const original = choices.drawItem;
+        choices.drawItem = function (...args) {
+            const runtime = translator.getRuntime();
+            if (!translator.isRuntimeTranslationActive(runtime)) return original.apply(this, args);
+            const commandName = this.commandName;
+            const own = Object.getOwnPropertyDescriptor(this, 'commandName');
+            this.commandName = function (index) {
+                const text = commandName.call(this, index);
+                // The standard choice pipeline may already have localized this
+                // caption. Only original, known choice keys are eligible here.
+                if (
+                    !translator.isUsableText(text) ||
+                    !runtime.hasUsableCacheValue(runtime.getCacheKey(text, 'choice'))
+                )
+                    return text;
+                return translator.resolveRuntimeTranslation(text, runtime, 'choice', {
+                    harvestMissing: false,
+                });
+            };
+            try {
+                return original.apply(this, args);
+            } finally {
+                if (own) Object.defineProperty(this, 'commandName', own);
+                else delete this.commandName;
+            }
+        };
         runtimeGlobal[RUNTIME_HOOK_GUARD] = true;
         return true;
     }
@@ -199,7 +225,7 @@ export class MppChoiceExTranslator extends BasePluginTranslator {
             this.getChoiceHelpCacheType(),
             { missValue: originalBlock, requireRuntimeTranslationActive: true }
         );
-        return translated === originalBlock ? null : normalizeAsDialogueText(translated, runtime);
+        return translated === originalBlock ? null : translated;
     }
 
     getChoiceHelpCommands() {
