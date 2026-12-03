@@ -1,4 +1,5 @@
 import { installImagePathCompatibility } from '../js/ImagePathCompatibility.js';
+import { installScreenDumpTracking } from '../js/ScreenDumpRuntime.js';
 // RPG MV API : https://kinoar.github.io/rmmv-doc-web/index.html
 
 import { loadWindowUiLibraries, createWindowUiApp } from '../js/WindowUiLibraries.js';
@@ -130,6 +131,7 @@ function ensureTranslateOnTheFlyRuntimeWithRetry(options = {}) {
 async function bootstrapCheatUi() {
     await ensureEveryDependencyReadyWithRetry({ delayMs: 250, logEvery: 8 });
     installImagePathCompatibility();
+    installScreenDumpTracking();
 
     // initialize vue
     await loadWindowUiLibraries(window);

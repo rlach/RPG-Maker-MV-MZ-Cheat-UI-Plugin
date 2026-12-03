@@ -292,6 +292,115 @@ class ImageExporterRuntime {
         return BufferApi.from(base64, 'base64');
     }
 
+    resolveExistingImageSource(fs, path, sourceRoot, entry) {
+        if (!sourceRoot || !entry || !entry.logicalRelativePath) {
+            return null;
+        }
+
+        const logicalRelativePath = String(entry.logicalRelativePath);
+        if (logicalRelativePath.split('/').includes('..')) {
+            return null;
+        }
+
+        const plainPngPath = path.join(sourceRoot, `${logicalRelativePath}.png`);
+        if (fs.existsSync(plainPngPath)) {
+            return {
+                kind: 'plain',
+                filePath: plainPngPath,
+                targetRelativePath: `${logicalRelativePath}.png`,
+            };
+        }
+
+        for (const ext of ['.rpgmvp', '.png_']) {
+            const encryptedPath = path.join(sourceRoot, `${logicalRelativePath}${ext}`);
+            if (fs.existsSync(encryptedPath)) {
+                return {
+                    kind: 'encrypted',
+                    filePath: encryptedPath,
+                    targetRelativePath: `${logicalRelativePath}.png`,
+                };
+            }
+        }
+
+        const rawRelative = String(entry.displayPath || '').replace(/^img\//i, '');
+        if (rawRelative && !rawRelative.split('/').includes('..')) {
+            const rawFilePath = path.join(sourceRoot, rawRelative);
+            if (fs.existsSync(rawFilePath)) {
+                return {
+                    kind: 'plain',
+                    filePath: rawFilePath,
+                    targetRelativePath: rawRelative,
+                };
+            }
+        }
+
+        return null;
+    }
+
+    async exportImageEntries(entries, targetRoot, { sourceRoot = '' } = {}) {
+        const nodeRequire = this.getNodeRequire();
+        if (!nodeRequire) {
+            throw new Error('Filesystem API unavailable in this environment');
+        }
+
+        const fs = nodeRequire('fs');
+        const path = nodeRequire('path');
+        const resolvedSourceRoot = sourceRoot || this.getImageRootAbsolutePath();
+        const list = Array.isArray(entries) ? entries : [];
+
+        fs.mkdirSync(targetRoot, { recursive: true });
+
+        let eligibleCount = 0;
+        let exportedCount = 0;
+        let failedCount = 0;
+        let skippedCount = 0;
+
+        for (const entry of list) {
+            const resolved = this.resolveExistingImageSource(fs, path, resolvedSourceRoot, entry);
+            if (!resolved) {
+                skippedCount += 1;
+                continue;
+            }
+
+            eligibleCount += 1;
+            let loadedBitmap = null;
+            try {
+                let outputBuffer = null;
+
+                if (resolved.kind === 'plain') {
+                    outputBuffer = fs.readFileSync(resolved.filePath);
+                } else {
+                    const logicalUrl = `img/${this.encodeRelativeLogicalPath(entry.logicalRelativePath)}.png`;
+                    loadedBitmap = await this.loadBitmapByUrl(logicalUrl);
+                    outputBuffer = this.bitmapToPngBuffer(loadedBitmap);
+                }
+
+                const targetFilePath = path.join(targetRoot, resolved.targetRelativePath);
+                fs.mkdirSync(path.dirname(targetFilePath), { recursive: true });
+                fs.writeFileSync(targetFilePath, outputBuffer);
+                exportedCount += 1;
+            } catch (error) {
+                failedCount += 1;
+                console.warn('[ImageExporterRuntime] Failed to export screen dump image', {
+                    displayPath: entry.displayPath,
+                    targetRelativePath: resolved.targetRelativePath,
+                    error,
+                });
+            } finally {
+                if (loadedBitmap && typeof loadedBitmap.destroy === 'function') {
+                    loadedBitmap.destroy();
+                }
+            }
+        }
+
+        return {
+            exportedCount,
+            failedCount,
+            skippedCount,
+            totalCount: eligibleCount,
+        };
+    }
+
     async startExport({
         sourceRoot,
         cacheRoot,

@@ -419,7 +419,7 @@ export class YepMessageCoreTranslator extends BasePluginTranslator {
         const scrollEntry = extractScrollTextEntryAt(list, startIndex);
         if (scrollEntry) {
             return {
-                type: 'message',
+                type: 'scroll_text',
                 value: String(scrollEntry.text || ''),
                 nextIndex: scrollEntry.nextIndex,
                 command: scrollEntry.command,
@@ -572,7 +572,7 @@ export class YepMessageCoreTranslator extends BasePluginTranslator {
 
         const entries = collectEventCommandEntries(list, this.getScanTraversalOptions());
         for (const entry of entries) {
-            if (entry.type !== 'message' && entry.type !== 'message_portrait') {
+            if (!['message', 'message_portrait', 'scroll_text'].includes(entry.type)) {
                 continue;
             }
 

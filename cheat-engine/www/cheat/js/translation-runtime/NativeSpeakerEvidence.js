@@ -62,7 +62,7 @@ async function readSource(file) {
         if (mapId > 0) {
             try {
                 const mapData = await loadMapDataById(mapId);
-                if (isValidNativeSpeakerSource(file, mapData)) {
+                if (mapData === null || isValidNativeSpeakerSource(file, mapData)) {
                     return mapData;
                 }
             } catch {
@@ -126,6 +126,7 @@ export async function loadNativeSpeakerEvidence(
     const counts = await Promise.all(
         sources.map(async ([file, lists]) => {
             const source = await read(file);
+            if (file.startsWith('Map') && source === null) return { total: 0, named: 0 };
             const data = file.startsWith('Map') ? source?.events : source;
             if (!Array.isArray(data)) throw new Error(`Invalid native speaker evidence: ${file}`);
             return countNativeSpeakerMessages(lists(data), nativeSources, speakerNames);

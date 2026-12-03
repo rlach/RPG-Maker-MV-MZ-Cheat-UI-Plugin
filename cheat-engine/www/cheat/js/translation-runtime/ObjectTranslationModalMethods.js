@@ -7,7 +7,11 @@ import {
     getSystemMessageCacheKey,
     getSystemMessagesSource,
 } from '../../translate-engines/translation-phases/SystemMessageCacheRules.js';
-import { ensureRootWindowStateValue, setRootWindowStateValue } from '../RootWindowState.js';
+import {
+    ensureRootWindowStateValue,
+    setRootWindowStateValue,
+    getRootWindow,
+} from '../RootWindowState.js';
 
 const MAP_DATA_CACHE_KEY = '__CHEAT_MAP_DATA_CACHE__';
 const MAP_DATA_LOAD_METHOD_STATE_KEY = '__CHEAT_MAP_DATA_LOAD_METHOD_STATE__';
@@ -115,11 +119,23 @@ export function loadMapDataById(mapId) {
 
 // A missing plaintext file is only skipped after the game's own loader also failed.
 export function isMissingLocalMap(filename) {
+    const root = getRootWindow();
+    const nodeRequire = root.require || (typeof require === 'function' ? require : null);
+    if (!nodeRequire) return false;
     try {
-        const url = new URL(`data/${filename}`, document.baseURI);
-        if (url.protocol !== 'file:' || typeof require !== 'function') return false;
+        const url = new URL(`data/${filename}`, (root.document || document).baseURI);
+        let localPath;
+        if (url.protocol === 'file:') {
+            localPath = nodeRequire('url').fileURLToPath(url.href);
+        } else if (url.protocol === 'chrome-extension:' && root.process?.mainModule?.filename) {
+            // NW.js serves local game files under a chrome-extension origin by default.
+            const path = nodeRequire('path');
+            localPath = path.join(path.dirname(root.process.mainModule.filename), 'data', filename);
+        } else {
+            return false;
+        }
         try {
-            require('fs').statSync(require('url').fileURLToPath(url.href));
+            nodeRequire('fs').statSync(localPath);
             return false;
         } catch (error) {
             return error.code === 'ENOENT';

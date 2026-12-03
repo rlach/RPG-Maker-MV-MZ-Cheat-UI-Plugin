@@ -4,6 +4,7 @@ import { cloneObject, isNwjsEnvironment, isUtilsReady } from './Tools.js';
 import { SpeedCheat, SceneCheat, GeneralCheat, BattleCheat, MessageCheat } from './CheatHelper.js';
 import { ShortcutMap } from './ShortcutHelper.js';
 import { getRootWindow, setRootWindowStateValue } from './RootWindowState.js';
+import { ensureScreenDumpRuntime } from './ScreenDumpRuntime.js';
 
 const INIT_RETRY_TIMEOUT_MS = 100;
 
@@ -115,6 +116,14 @@ const defaultShortcutSettings = {
 
     openObjectTranslationModal: {
         shortcut: 'alt shift t',
+    },
+
+    dumpCurrentScreen: {
+        shortcut: 'ctrl \\',
+    },
+
+    dumpCurrentScreenWithImages: {
+        shortcut: 'ctrl alt \\',
     },
 
     openDevTool: {
@@ -409,6 +418,22 @@ const shortcutConfig = {
         desc: 'Select and start background translation for game objects',
         enterAction() {
             MessageCheat.openObjectTranslationModal();
+        },
+    },
+
+    dumpCurrentScreen: {
+        name: 'Dump current screen',
+        desc: 'Save currently rendered images and texts to www/cheat-settings/dumps',
+        enterAction() {
+            ensureScreenDumpRuntime().dumpCurrentScreen({ exportImages: false });
+        },
+    },
+
+    dumpCurrentScreenWithImages: {
+        name: 'Dump current screen with images',
+        desc: 'Save currently rendered images and texts and export images to a dump subfolder',
+        enterAction() {
+            ensureScreenDumpRuntime().dumpCurrentScreen({ exportImages: true });
         },
     },
 

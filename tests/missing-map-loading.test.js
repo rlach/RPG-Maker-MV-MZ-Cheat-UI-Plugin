@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { loadDataFileViaDataManager, loadMapDataById } from '../cheat-engine/www/cheat/js/translation-runtime/ObjectTranslationModalMethods.js';
+import { loadDataFileViaDataManager, loadMapDataById, isMissingLocalMap } from '../cheat-engine/www/cheat/js/translation-runtime/ObjectTranslationModalMethods.js';
 afterEach(() => vi.unstubAllGlobals());
 it('isolates concurrent scan failures from engine errors and restores its handler', async () => {
     vi.stubGlobal('window', {});
@@ -34,4 +34,33 @@ it('keeps failures visible when absence cannot be confirmed', async () => {
     vi.stubGlobal('XMLHttpRequest', class { open() {} send() { this.status = 500; this.onload(); } });
     vi.stubGlobal('DataManager', {onXhrError() {}, loadDataFile(name, src) { this.onXhrError(name, src, src); }});
     await expect(loadMapDataById(4)).rejects.toThrow('Failed to load Map004.json');
+});
+
+
+it('checks NW.js chrome-extension maps in the game root from a separate UI window', async () => {
+    const inspected = [];
+    const game = {
+        document: {baseURI: 'chrome-extension://game-id/index.html'},
+        process: {mainModule: {filename: 'D:/Games/Game/index.html'}},
+        require(name) {
+            if (name === 'path') return {dirname: value => value.slice(0, value.lastIndexOf('/')), join: (...parts) => parts.join('/')};
+            if (name === 'fs') return {statSync(path) {
+                inspected.push(path);
+                if (path.endsWith('Map001.json')) throw Object.assign(new Error('Missing'), {code: 'ENOENT'});
+                if (path.endsWith('Map002.json')) throw Object.assign(new Error('Denied'), {code: 'EACCES'});
+                return {};
+            }};
+            throw new Error('Unexpected module');
+        },
+    };
+    vi.stubGlobal('window', {__CHEAT_EXTERNAL_WINDOW__: true, opener: game});
+    vi.stubGlobal('document', {baseURI: 'chrome-extension://game-id/cheat/window.html'});
+    expect(isMissingLocalMap('Map001.json')).toBe(true);
+    expect(isMissingLocalMap('Map002.json')).toBe(false);
+    expect(isMissingLocalMap('Map003.json')).toBe(false);
+    expect(inspected).toEqual(['D:/Games/Game/data/Map001.json', 'D:/Games/Game/data/Map002.json', 'D:/Games/Game/data/Map003.json']);
+    vi.stubGlobal('XMLHttpRequest', class {open() {} send() {this.onerror();}});
+    vi.stubGlobal('DataManager', {onXhrError() {}, loadDataFile(name, src) {this.onXhrError(name, src, `data/${src}`);}});
+    await expect(loadMapDataById(1)).resolves.toBeNull();
+    await expect(loadMapDataById(3)).rejects.toThrow('Failed to load Map003.json');
 });

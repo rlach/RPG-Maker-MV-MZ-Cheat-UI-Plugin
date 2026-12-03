@@ -111,3 +111,26 @@ describe('YepMessageCoreTranslator traversal extension', () => {
         );
     });
 });
+
+
+it('preserves scroll_text identity with YEP traversal enabled, including the plugin scan', () => {
+    const list = [
+        {code:105, parameters:[2,true]},
+        {code:405, parameters:[String.raw`\c[17]依頼主\c[0]`]},
+        {code:405, parameters:['これは闇のギルドからの依頼じゃ']},
+        {code:101, parameters:['',0,0,2]},
+        {code:401, parameters:['Ordinary dialogue']},
+        {code:0, parameters:[]},
+    ];
+    const snapshot = JSON.stringify(list);
+    const translator = new YepMessageCoreTranslator();
+    for (let scan = 0; scan < 2; scan++) {
+        const entries = collectEventCommandEntries(list, translator.getScanTraversalOptions());
+        expect(entries.map(entry => entry.type)).toEqual(['scroll_text','message']);
+        expect(entries[0].value).toBe(String.raw`\c[17]依頼主\c[0]`+'\nこれは闇のギルドからの依頼じゃ');
+        const output = [];
+        translator.collectFromList(list, {scope:'commonEvent',commonEventId:100}, output);
+        expect(output.map(entry => entry.cacheType)).toEqual(['scroll_text','message']);
+    }
+    expect(JSON.stringify(list)).toBe(snapshot);
+});
