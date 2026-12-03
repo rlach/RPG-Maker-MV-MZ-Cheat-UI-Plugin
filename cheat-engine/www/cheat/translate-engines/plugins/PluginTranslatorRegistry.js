@@ -1,3 +1,4 @@
+import { CherryMenuStatusTranslator } from './translators/CherryMenuStatusTranslator.js';
 import { AddPartyLoserTranslator } from './translators/AddPartyLoserTranslator.js';
 import { YepPartySystemTranslator } from './translators/YepPartySystemTranslator.js';
 import { AltMenuScreenCustomTranslator } from './translators/AltMenuScreenCustomTranslator.js';
@@ -448,6 +449,7 @@ class PluginTranslatorRegistry {
             VisuQteTriggerTranslator,
             YepItemCoreTranslator,
             YepBattleAniSpeedOptTranslator,
+            CherryMenuStatusTranslator,
             TsumioMenuSystemTranslator,
             CbrEroStatusNpcTranslator,
             AltMenuScreenCustomTranslator,

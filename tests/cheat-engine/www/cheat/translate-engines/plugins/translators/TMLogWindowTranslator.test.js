@@ -121,3 +121,40 @@ it.each([TMLogWindowTranslator, MNKRTMLogWindowMZTranslator])(
         expect(log.drawTextEx('会話')).toBe('会話');
     }
 );
+
+it('restores original log provenance after serialization and a fresh translator session', () => {
+    vi.stubGlobal('window', globalThis);
+    const source = String.raw`スライムを倒した　\V[12]Kane手に入れた`;
+    const translated = String.raw`Defeated Slime; obtained \V[12] Kane`;
+    const convert = text => text.replace(/\\V\[12\]/g, '5');
+    const runtime = {
+        isTranslationEnabled: () => true,
+        getPreferredMessageCacheEntry: () => null,
+        translationCache: new Map([[`plugin_tm_log_window:${source}`,translated]]),
+        getCacheKey: (text,type) => `${type}:${text}`,
+        hasUsableCacheValue(key) {return this.translationCache.has(key);},
+        trackCacheKeyUsage: vi.fn(),
+    };
+    const install = () => {
+        class System {constructor() {this._actionLog=[];} addLog(text) {this._actionLog.push(convert(text));}}
+        class Message {add() {}}
+        class Base {drawTextEx(text) {return convert(text);}}
+        class Window_MapLog extends Base {}
+        vi.stubGlobal('Game_System',System);vi.stubGlobal('Game_Message',Message);vi.stubGlobal('Window_Base',Base);
+        vi.stubGlobal('$gameTemp',{dummyWindow:()=>({convertEscapeCharacters:convert})});
+        const translator=new TMLogWindowTranslator();vi.spyOn(translator,'getRuntime').mockReturnValue(runtime);
+        expect(translator.enablePluginTranslation()).toBe(true);
+        return {System,Window_MapLog};
+    };
+    let session=install();
+    const system=new session.System();vi.stubGlobal('$gameSystem',system);
+    system.addLog(source);
+    const saved=JSON.stringify(system);
+    expect(saved).not.toContain('Defeated');
+    session=install();
+    vi.stubGlobal('$gameSystem',Object.assign(new session.System(),JSON.parse(saved)));
+    const log=new session.Window_MapLog();
+    for(let i=0;i<2;i++)expect(log.drawTextEx($gameSystem._actionLog[0])).toBe('Defeated Slime; obtained 5 Kane');
+    expect($gameSystem._actionLog[0]).toBe('スライムを倒した　5Kane手に入れた');
+    expect(JSON.stringify($gameSystem)).toBe(saved);
+});

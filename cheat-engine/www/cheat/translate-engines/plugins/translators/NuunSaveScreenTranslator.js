@@ -14,8 +14,9 @@ import { parseJsonSafely } from './TranslatorHelpers.js';
  * Notes:
  * - Runtime hooks translate visible labels, AnyName text and saved map names.
  * - Saved map names reuse map_name translations through a display-only copy.
- * - Other dynamic values are not targeted; label hooks intercept only the first
- *   drawText call inside label renderer methods.
+ * - Author-modified v1.4.1 layout: SaV01-SaV06 and CaV saved values honor safe
+ *   variable settings. Fallback AnyDefaultName and all four original labels are covered.
+ * - Saved values are localized through display copies, without evaluating scripts.
  */
 
 const LEGACY_COMMAND_SET_ANY_NAME = 'SetAnyName';
@@ -95,9 +96,56 @@ export class NuunSaveScreenTranslator extends BasePluginTranslator {
         this._hookFirstDrawTextOfMethod(savefileListProto, 'drawGold');
         this._hookFirstDrawTextOfMethod(savefileListProto, 'drawOriginal_1');
         this._hookFirstDrawTextOfMethod(savefileListProto, 'drawOriginal_2');
+        this._hookFirstDrawTextOfMethod(savefileListProto, 'drawOriginal_3');
+        this._hookFirstDrawTextOfMethod(savefileListProto, 'drawOriginal_4');
+        this._hookFirstDrawTextOfMethod(savefileListProto, 'drawAnyName');
+        this._hookLegacySavedVariables(savefileListProto);
 
         savefileListProto.__CHEAT_NUUN_SAVE_SCREEN_TRANSLATOR_HOOKED__ = true;
         return true;
+    }
+
+    _hookLegacySavedVariables(prototype) {
+        const params = this.findPluginEntry()?.parameters || {};
+        const fields = Object.fromEntries(
+            Array.from({ length: 6 }, (_, i) => {
+                const index = String(i + 1).padStart(2, '0');
+                return [`SaV${index}`, Number(params[`${index}_VariableId`])];
+            })
+        );
+        fields.CaV = Number(params.CaV);
+        const translator = this;
+        for (const method of [
+            'drawAnyName',
+            'drawOriginal_1',
+            'drawOriginal_2',
+            'drawOriginal_3',
+            'drawOriginal_4',
+            'drawCap',
+        ]) {
+            const original = prototype[method];
+            if (typeof original !== 'function') continue;
+            prototype[method] = function (info, ...args) {
+                const runtime = translator.getRuntime();
+                if (!translator.isRuntimeTranslationActive(runtime))
+                    return original.call(this, info, ...args);
+                const display = { ...info };
+                for (const [field, id] of Object.entries(fields)) {
+                    if (
+                        id > 0 &&
+                        runtime.isVariableSafeForTranslation?.(id) &&
+                        typeof info?.[field] === 'string'
+                    ) {
+                        display[field] = translator.resolveRuntimeTranslation(
+                            info[field],
+                            runtime,
+                            'variable_value'
+                        );
+                    }
+                }
+                return original.call(this, display, ...args);
+            };
+        }
     }
 
     _hookSavedVariableValue(prototype) {
@@ -229,6 +277,9 @@ export class NuunSaveScreenTranslator extends BasePluginTranslator {
         }
 
         savefileListProto[methodName] = function (...args) {
+            // Explicit AnyName values are already handled by _hookDrawAnyName.
+            // Only intercept the native fallback caption, avoiding translated sources.
+            if (methodName === 'drawAnyName' && args[0]?.AnyName) return original.apply(this, args);
             const runtime = getRuntime();
             if (!isRuntimeTranslationActive(runtime)) {
                 return original.apply(this, args);

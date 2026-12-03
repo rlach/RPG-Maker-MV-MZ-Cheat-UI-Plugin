@@ -184,9 +184,18 @@ export class MNKRTMLogWindowMZTranslator extends BasePluginTranslator {
                             : translated;
                     if (rendered !== text && rendered !== stored) displayText = rendered;
                 }
-                origins.set(
-                    stored,
-                    mirror ? { ...mirror, mirrored: true } : { source: text, displayText }
+                const origin = mirror
+                    ? { ...mirror, mirrored: true }
+                    : { source: text, displayText };
+                origins.set(stored, origin);
+                // Save only original provenance, never localized display text. Expanded
+                // log strings alone cannot recover their authored variable references.
+                const { displayText: ignoredDisplay, ...sourceOrigin } = origin;
+                void ignoredDisplay;
+                this._cheatLogSourceOrigins ??= [];
+                this._cheatLogSourceOrigins.push({ stored, origin: sourceOrigin });
+                this._cheatLogSourceOrigins = this._cheatLogSourceOrigins.slice(
+                    -this._actionLog.length
                 );
                 if (origins.size > 4096) origins.delete(origins.keys().next().value);
             }
@@ -208,6 +217,13 @@ export class MNKRTMLogWindowMZTranslator extends BasePluginTranslator {
             // eslint-disable-next-line no-control-regex -- Native stored logs use RPG Maker ESC controls.
             const prefix = origin ? '' : String(text).match(/^(?:\\|\x1b)FS\[\d+\]/i)?.[0] || '';
             origin ??= origins.get(String(text).slice(prefix.length));
+            if (!origin) {
+                const saved = window.$gameSystem?._cheatLogSourceOrigins;
+                const stored = String(text).slice(prefix.length);
+                origin = Array.isArray(saved)
+                    ? [...saved].reverse().find((entry) => entry.stored === stored)?.origin
+                    : null;
+            }
             if (!origin) {
                 // Loaded saves have no in-memory origin map. Recover only exact
                 // authored commands, allowing native ESC conversion of controls.
