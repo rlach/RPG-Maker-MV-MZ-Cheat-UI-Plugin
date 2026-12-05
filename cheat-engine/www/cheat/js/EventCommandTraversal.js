@@ -1,3 +1,5 @@
+import { collectTextQuestionAnswers } from './TextQuestionAnswers.js';
+
 const SHOW_TEXT_CODE = 101;
 const SHOW_TEXT_LINE_CODE = 401;
 const SHOW_CHOICES_CODE = 102;
@@ -483,8 +485,9 @@ export function collectEventCommandEntries(
             continue;
         }
 
-        if (cmd.code === SHOW_CHOICES_CODE) {
-            const choices = cmd.parameters && cmd.parameters[0];
+        if (cmd.code === SHOW_CHOICES_CODE || cmd.code === 303) {
+            const choices =
+                cmd.code === 303 ? collectTextQuestionAnswers(list, i) : cmd.parameters?.[0];
             if (!Array.isArray(choices)) {
                 continue;
             }

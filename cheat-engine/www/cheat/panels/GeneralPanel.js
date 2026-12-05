@@ -20,6 +20,11 @@ import {
     OVERLAY_LAUNCHER_CORNERS,
 } from '../js/OverlayLauncherSettings.js';
 import { subscribeRootWindowEvent } from '../js/RootWindowState.js';
+import {
+    getShowTextQuestionAnswers,
+    setShowTextQuestionAnswers,
+    TEXT_QUESTION_SETTINGS_EVENT,
+} from '../js/TextQuestionSettings.js';
 
 export default {
     name: 'GeneralPanel',
@@ -42,6 +47,8 @@ export default {
         <v-select v-if="launcher.enabled" v-model="launcher.corner" :items="launcherCorners"
             label="Overlay button position" variant="outlined" density="compact" hide-details
             class="mb-3" @update:model-value="onLauncherChange" />
+        <v-checkbox v-model="showTextQuestionAnswers" label="Show answers to questions in overlay"
+            hide-details density="compact" @update:model-value="onShowTextQuestionAnswersChange" />
     </v-card-text>
 
     <v-card-text
@@ -207,6 +214,7 @@ export default {
             godMode: false,
             dimOverlayWhenNotHovered: getOverlayDimWhenNotHovered(),
             launcher: { ...getOverlayLauncherSettings() },
+            showTextQuestionAnswers: getShowTextQuestionAnswers(),
             launcherCorners: OVERLAY_LAUNCHER_CORNERS,
             noClip: false,
             gold: 0,
@@ -259,6 +267,12 @@ export default {
         this.unsubscribeLauncher = subscribeRootWindowEvent(OVERLAY_LAUNCHER_EVENT, () => {
             this.launcher = { ...getOverlayLauncherSettings() };
         });
+        this.unsubscribeTextQuestionSettings = subscribeRootWindowEvent(
+            TEXT_QUESTION_SETTINGS_EVENT,
+            (enabled) => {
+                this.showTextQuestionAnswers = enabled;
+            }
+        );
         const root =
             window.__CHEAT_EXTERNAL_WINDOW__ && window.opener && !window.opener.closed
                 ? window.opener
@@ -282,6 +296,7 @@ export default {
     beforeUnmount() {
         this.unsubscribeAppearance?.();
         this.unsubscribeLauncher?.();
+        this.unsubscribeTextQuestionSettings?.();
     },
     methods: {
         onOverlayAppearanceChange() {
@@ -289,6 +304,9 @@ export default {
         },
         onLauncherChange() {
             setOverlayLauncherSettings(this.launcher);
+        },
+        onShowTextQuestionAnswersChange(enabled) {
+            setShowTextQuestionAnswers(enabled);
         },
         getRootWindow() {
             const root = this.rootWindow;

@@ -14,6 +14,7 @@ import { translateOnTheFlyRuntimeMethods } from './TranslateOnTheFlyRuntimeMetho
 import { objectTranslationRuntimeMethods } from './ObjectTranslationModalMethods.js';
 import { translateOnTheFlyCoreMethods } from './TranslateOnTheFlyCoreMethods.js';
 import { ensureKnowledgeForLangPair } from '../KnowledgeBaseRuntime.js';
+import { installTextQuestionInput } from './TextQuestionInput.js';
 import {
     createTranslationRuntimeStateDefaults,
     UI_SYNC_STATE_KEYS,
@@ -76,6 +77,7 @@ class TranslationRuntime {
         this.batchManager = createTranslationBatchManager(this);
 
         this.restoreTranslationEngineSettings();
+        installTextQuestionInput(this);
         this.bindEngineConfigTo(this);
         this.loadAiApiKeyFromSecureStore().catch((error) => {
             console.warn(

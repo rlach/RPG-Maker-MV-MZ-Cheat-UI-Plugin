@@ -6,11 +6,11 @@ const COMMAND_HOOK_NAME = 'CHEAT_COMMAND_TRANSLATION_HOOK';
  * Returns whether any translation mode is active on the runtime
  * (full OTF, cache-only, or background batch process).
  */
-export function isTranslationActive(runtime) {
+export function isTranslationActive(runtime, { includeBackground = true } = {}) {
     return (
         runtime.isTranslationEnabled() ||
         !!runtime.enableTranslation ||
-        runtime.isNonOtfTranslationProcessActive()
+        (includeBackground && runtime.isNonOtfTranslationProcessActive())
     );
 }
 

@@ -205,6 +205,7 @@ declare interface Window {
     CageOfOrder_EroticAttackSystem?: any;
     Scene_Message?: any;
     SceneManager?: any;
+    Scene_Name?: any;
     MessageCheat?: any;
     Game_Message?: any;
     Game_Screen?: any;
