@@ -1,3 +1,10 @@
+import {
+    EXTERNAL_GLOSSARY_TABLES,
+    externalGlossaryPattern,
+    hasExternalGlossaryReference,
+    parseExternalGlossaryText,
+} from './GlossaryExternalTexts.js';
+import { normalizeVariableEscapeText } from '../../../js/translation-runtime/VariableEscapeText.js';
 import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 import { mergeKnowledgeEntries } from '../../../js/KnowledgeBaseRuntime.js';
@@ -530,7 +537,7 @@ function applyTranslatedGlossaryMeta(translator, item) {
     }
 
     const cacheKey = runtime.getCacheKey(originalNote, NOTE_CACHE_TYPE);
-    runtime.trackCacheKeyUsage(cacheKey);
+    runtime.trackCacheKeyUsage(cacheKey, { harvestMissing: false });
 
     if (!runtime.hasUsableCacheValue(cacheKey)) {
         item.meta = { ...originalMeta };
@@ -544,6 +551,9 @@ function applyTranslatedGlossaryMeta(translator, item) {
     }
 
     const patch = buildMetaPatchFromNoteText(translatedNote);
+    // External resource IDs belong to native resolution, never to translated notes.
+    for (const [key, value] of Object.entries(originalMeta))
+        if (hasExternalGlossaryReference(value)) patch[key] = value;
     item.meta = Object.keys(patch).length > 0 ? { ...originalMeta, ...patch } : { ...originalMeta };
 }
 
@@ -683,6 +693,13 @@ function installGlossaryDescriptionHooks(translator, glossaryWindowPrototype) {
         const description = originalGetDescription.apply(this, arguments);
 
         try {
+            // External templates are translated before native DATA/COMMON expansion.
+            if (
+                hasExternalGlossaryReference(
+                    extractDescriptionFromNoteText(getOriginalItemNote(this._itemData), index)
+                )
+            )
+                return description;
             // Resolve the source description even when item_note already translated meta.
             const item = this._itemData;
             const displayMeta = item?.meta;
@@ -724,7 +741,24 @@ function installGlossaryDescriptionHooks(translator, glossaryWindowPrototype) {
             if (!this._cheatGlossaryReadingSource) {
                 applyTranslatedGlossaryMeta(translator, this._itemData);
             }
-            return originalGetMetaContents.apply(this, arguments);
+            const value = originalGetMetaContents.apply(this, arguments);
+            if (this._cheatGlossaryReadingSource || !translator.isRuntimeTranslationActive())
+                return value;
+            return typeof value === 'string'
+                ? value.replace(externalGlossaryPattern(), (token, code, id) => {
+                      const source = translator.externalGlossaryTexts
+                          ?.get(code.toUpperCase())
+                          ?.get(id);
+                      if (!source) return token;
+                      const translated = translator.resolveRuntimeTranslation(
+                          source,
+                          translator.getRuntime(),
+                          translator.getCacheType(),
+                          { harvestMissing: false }
+                      );
+                      return normalizeVariableEscapeText(translated);
+                  })
+                : value;
         };
     }
 
@@ -1051,6 +1085,7 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
             .then(async (parameters) => {
                 this.displayTexts.collectDisplayReferences(JSON.stringify(parameters));
                 const entries = this.buildScanEntries(parameters);
+                await this.collectExternalGlossaryTexts(entries);
                 await this.displayTexts.buildCatalog();
                 for (const entry of this.displayTexts.entries.values())
                     entries.push({ ...entry, cacheType: entry.cacheType || this.getCacheType() });
@@ -1068,6 +1103,42 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
             });
 
         return this._scanPromise;
+    }
+
+    async collectExternalGlossaryTexts(entries) {
+        if (typeof window.Scene_Boot?.prototype.loadGlossaryHelpText !== 'function') return;
+        this.externalGlossaryTexts = new Map();
+        for (const [code, filename] of Object.entries(EXTERNAL_GLOSSARY_TABLES)) {
+            const response = await fetch(`glossary/${filename}.dat`);
+            if (!response.ok) throw new Error(`Cannot read glossary resource: ${filename}`);
+            const table = parseExternalGlossaryText(await response.text());
+            this.externalGlossaryTexts.set(code, table);
+            for (const [id, text] of table)
+                if (text.trim())
+                    entries.push({
+                        text,
+                        cacheType: this.getCacheType(),
+                        source: { scope: 'externalGlossary', filename, id },
+                    });
+        }
+        // Scan authored display tags before the database has been touched by drawing.
+        for (const source of NOTE_TAG_DATABASE_SOURCES) {
+            const filename = source.scope[0].toUpperCase() + source.scope.slice(1);
+            const response = await fetch(`data/${filename}.json`);
+            if (!response.ok) throw new Error(`Cannot read glossary notes: ${filename}`);
+            const records = parseJsonSafely(await response.text());
+            if (!Array.isArray(records)) throw new Error(`Invalid glossary notes: ${filename}`);
+            const allowed = new Set([...this._customTagSymbols].map((tag) => tag.toLowerCase()));
+            records.forEach((record, id) =>
+                appendEntriesFromGlossaryDatabaseNoteRecord(
+                    record,
+                    source.scope,
+                    id,
+                    allowed,
+                    entries
+                )
+            );
+        }
     }
 
     buildScanEntries(parameters = {}) {
@@ -1109,6 +1180,7 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
                 }
             }
             const text = typeof entry.text === 'string' ? entry.text : '';
+            if (hasExternalGlossaryReference(text)) continue;
             if (!this.isUsableText(text)) {
                 continue;
             }

@@ -125,11 +125,19 @@ export function resolveTextLayout(
             : scene?._messageWindow ||
               getStandardMessageWindow(root, scene, mv) ||
               runtime.currentMessageWindow;
+        // MV MessageWindowPopup changes font and padding on the same live window.
+        // Batch/preview geometry is the standard dialogue baseline; source-specific
+        // providers may override it below. Never cache the current popup's font as
+        // the capacity for unrelated messages, or mutate the live window to probe it.
+        const measurementWindow =
+            !description && mv && typeof window?.isPopup === 'function'
+                ? Object.create(window, { isPopup: { value: () => false } })
+                : window;
         let layout;
         if (window?.contents) {
             layout = windowLayouts.get(window);
             if (!layout) {
-                layout = describeTextLayoutWindow(window, root, description, mv);
+                layout = describeTextLayoutWindow(measurementWindow, root, description, mv);
                 if (layout) windowLayouts.set(window, layout);
             }
         } else if (description && root.Window_Help && root.Graphics?.boxWidth) {
@@ -141,7 +149,7 @@ export function resolveTextLayout(
         if (!description) {
             const activePortrait = !!root.$gameMessage?.faceName();
             if (!layout.insets.has(activePortrait)) {
-                const currentInset = window.newLineX({ rtl: false });
+                const currentInset = measurementWindow.newLineX({ rtl: false });
                 if (Number.isFinite(currentInset)) layout.insets.set(activePortrait, currentInset);
             }
             const faceInset = mv

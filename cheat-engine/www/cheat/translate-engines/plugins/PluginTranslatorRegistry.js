@@ -1,3 +1,4 @@
+import { KaniUiTranslator } from './translators/KaniUiTranslator.js';
 import { CherryMenuStatusTranslator } from './translators/CherryMenuStatusTranslator.js';
 import { AddPartyLoserTranslator } from './translators/AddPartyLoserTranslator.js';
 import { YepPartySystemTranslator } from './translators/YepPartySystemTranslator.js';
@@ -449,6 +450,7 @@ class PluginTranslatorRegistry {
             VisuQteTriggerTranslator,
             YepItemCoreTranslator,
             YepBattleAniSpeedOptTranslator,
+            KaniUiTranslator,
             CherryMenuStatusTranslator,
             TsumioMenuSystemTranslator,
             CbrEroStatusNpcTranslator,

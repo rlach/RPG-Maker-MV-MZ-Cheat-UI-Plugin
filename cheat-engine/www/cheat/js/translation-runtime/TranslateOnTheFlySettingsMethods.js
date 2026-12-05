@@ -295,17 +295,17 @@ export const translateOnTheFlySettingsMethods = {
             this.descriptionMaxLineWidth = this.maxLineWidth;
         }
 
-        // Don't clear cache - wrapping is applied on display, not stored in cache
+        // Keep existing translations; changed widths apply to future cache postprocessing.
         this.saveSettings();
     },
 
     onChangeMaxWidthWithPortrait() {
-        // Don't clear cache - wrapping is applied on display, not stored in cache
+        // Keep existing translations; changed widths apply to future cache postprocessing.
         this.saveSettings();
     },
 
     onChangeDescriptionMaxWidth() {
-        // Don't clear cache - wrapping is applied on display, not stored in cache
+        // Keep existing translations; changed widths apply to future cache postprocessing.
         this.saveSettings();
     },
 
@@ -344,7 +344,7 @@ export const translateOnTheFlySettingsMethods = {
                 ? parsedMultiplier
                 : getDefaultEngineSpecificSettings().textWrapFontScaleMultiplier;
 
-        // Don't clear cache - wrapping is applied on display, not stored in cache
+        // Keep existing translations; changed widths apply to future cache postprocessing.
         this.saveSettings();
     },
 

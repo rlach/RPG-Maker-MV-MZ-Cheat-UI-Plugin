@@ -9,7 +9,11 @@ export async function readOriginalUiPlugins(names) {
     const plugins = readJavaScriptLiteralData(await response.text(), ['$plugins']).bindings
         .$plugins;
     if (!Array.isArray(plugins)) throw new Error('Invalid original plugin manifest');
-    return plugins.filter((plugin) => plugin.status && names.includes(plugin.name));
+    return plugins.filter(
+        (plugin) =>
+            plugin.status &&
+            (names.includes(plugin.name) || names.includes(plugin.name.split('/').pop()))
+    );
 }
 
 const DISPLAY_FIELD =

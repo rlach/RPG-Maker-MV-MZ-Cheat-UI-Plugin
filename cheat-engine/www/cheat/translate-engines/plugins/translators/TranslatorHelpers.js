@@ -169,7 +169,11 @@ export async function readOriginalPluginParameters(names) {
     const plugins = readJavaScriptLiteralData(await response.text(), ['$plugins']).bindings
         .$plugins;
     return (
-        plugins?.find((plugin) => plugin?.status && names.includes(plugin.name))?.parameters || {}
+        plugins?.find(
+            (plugin) =>
+                plugin?.status &&
+                (names.includes(plugin.name) || names.includes(plugin.name.split('/').pop()))
+        )?.parameters || {}
     );
 }
 

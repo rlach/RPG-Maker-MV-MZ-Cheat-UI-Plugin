@@ -24,6 +24,7 @@ const QUEST_DETAIL_FIELDS = [
 
 const TEXT_COMMAND_FIELDS = new Set([
     'MenuQuestSystemText',
+    'questShowOrderText',
     'AllCommandText',
     'QuestOrderCommandText',
     'OrderingQuestCommandText',
