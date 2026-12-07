@@ -1,7 +1,11 @@
 import { applyModelSampling, normalizeSamplingProfiles } from './ModelSampling.js';
 import { TagFormatRecovery } from './TagFormatRecovery.js';
 import { getTagConsistencyMode } from './constants.js';
-import { detectTranslationSuspicions, isCutOffTranslation } from './TranslationSuspicions.js';
+import {
+    detectTranslationSuspicions,
+    getForeignScriptPattern,
+    isCutOffTranslation,
+} from './TranslationSuspicions.js';
 import { TagSyntax } from './TagSyntax.js';
 import { LlmConnectionError, LLM_CONNECTION_ERROR } from './LlmConnectionError.js';
 import { buildOfficialNameMap } from '../../js/NamePatternCacheRepair.js';
@@ -361,6 +365,14 @@ class AIEngine extends BaseTranslationEngine {
             normalized.maskValue = !!config.maskValue;
         }
 
+        if (
+            config.translationMode === 'rubyBase' &&
+            normalized.type === 'withCustomParameter' &&
+            normalized.style === 'escape' &&
+            normalized.bracket === '['
+        ) {
+            normalized.translationMode = 'rubyBase';
+        }
         normalized.alwaysTranslate = config.alwaysTranslate === true;
         normalized.alwaysAddToKnowledgeBase = config.alwaysAddToKnowledgeBase === true;
 
@@ -1064,8 +1076,9 @@ class AIEngine extends BaseTranslationEngine {
             });
 
             const nameHints = requestTagManager.buildNameHints();
-            const sourceName = this.getLanguageName(this.runtime.sourceLang);
-            const targetName = this.getLanguageName(this.runtime.targetLang);
+            const { sourceLang, targetLang } = this.runtime;
+            const sourceName = this.getLanguageName(sourceLang);
+            const targetName = this.getLanguageName(targetLang);
             const content = JSON.stringify(jsonMap);
             const expectedKeys = Object.keys(jsonMap);
             const expectedValueLengthsByKey = {};
@@ -1333,15 +1346,25 @@ class AIEngine extends BaseTranslationEngine {
                     ...knowledgeEntries.map((entry) => entry.key),
                     ...nameCacheEntries.map((entry) => entry.key),
                 ]);
-                const actorPrefix = `actor_name:${this.runtime.sourceLang}-${this.runtime.targetLang}-`;
+                const actorPrefix = `actor_name:${sourceLang}-${targetLang}-`;
                 for (const [key, value] of this.runtime.translationCache || []) {
                     if (key.startsWith(actorPrefix) && typeof value === 'string' && value.trim())
                         knownKeys.add(key.slice(actorPrefix.length).trim());
                 }
+                const foreignPattern =
+                    this.runtime.banForeignCharactersInKnowledge !== false
+                        ? getForeignScriptPattern(sourceLang, targetLang)
+                        : null;
                 const kbaseEntries = extractKbaseEntries(translatedMap).filter(
-                    (entry) => !knownKeys.has(entry.key)
+                    (entry) =>
+                        !knownKeys.has(entry.key) &&
+                        (!foreignPattern || entry.translation.search(foreignPattern) === -1)
                 );
-                if (kbaseEntries.length > 0) {
+                if (
+                    kbaseEntries.length > 0 &&
+                    sourceLang === this.runtime.sourceLang &&
+                    targetLang === this.runtime.targetLang
+                ) {
                     mergeKnowledgeEntries(kbaseEntries);
                     console.log(
                         '[AIEngine] Merged',

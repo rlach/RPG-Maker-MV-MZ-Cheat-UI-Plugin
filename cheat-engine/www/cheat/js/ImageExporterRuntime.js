@@ -211,6 +211,8 @@ class ImageExporterRuntime {
             }
 
             let settled = false;
+            let pollTimer;
+            let timeoutTimer;
             const bitmap = BitmapApi.load(url);
             const settle = (kind, value) => {
                 if (settled) {
@@ -242,19 +244,16 @@ class ImageExporterRuntime {
                 return;
             }
 
+            pollTimer = setInterval(tryResolve, 50);
+            timeoutTimer = setTimeout(() => {
+                settle('reject', new Error(`Bitmap load timeout: ${url}`));
+            }, 30000);
+
             if (bitmap && typeof bitmap.addLoadListener === 'function') {
                 bitmap.addLoadListener(() => {
                     settle('resolve', bitmap);
                 });
             }
-
-            const pollTimer = setInterval(() => {
-                tryResolve();
-            }, 50);
-
-            const timeoutTimer = setTimeout(() => {
-                settle('reject', new Error(`Bitmap load timeout: ${url}`));
-            }, 30000);
         });
     }
 
@@ -401,6 +400,56 @@ class ImageExporterRuntime {
         };
     }
 
+    getCacheRoot(splitCacheDirectory, targetLang) {
+        const nodeRequire = this.getNodeRequire();
+        return nodeRequire && splitCacheDirectory
+            ? nodeRequire('path').join(splitCacheDirectory, 'img', targetLang)
+            : '';
+    }
+
+    getCacheImagePath(cacheRoot, logicalPath) {
+        if (!cacheRoot || typeof logicalPath !== 'string') return '';
+        const valid = logicalPath
+            .split('/')
+            .every(
+                (segment) =>
+                    segment && segment !== '.' && segment !== '..' && !/[\\:]/.test(segment)
+            );
+        return valid ? this.getNodeRequire()('path').join(cacheRoot, logicalPath + '.png') : '';
+    }
+
+    hasCachedImage(cacheRoot, logicalPath) {
+        const file = this.getCacheImagePath(cacheRoot, logicalPath);
+        return !!file && this.getNodeRequire()('fs').existsSync(file);
+    }
+
+    async sendImageToCache(cacheRoot, logicalPath) {
+        if (this.hasCachedImage(cacheRoot, logicalPath)) return;
+        try {
+            await this.writeCacheImage(cacheRoot, logicalPath, true);
+        } catch (error) {
+            if (error.code !== 'EEXIST') throw error;
+        }
+        notifyRootWindowEvent(RUNTIME_EVENT_NAME, { reason: 'image-sent' });
+    }
+
+    async writeCacheImage(cacheRoot, logicalPath, skipExisting) {
+        const target = this.getCacheImagePath(cacheRoot, logicalPath);
+        if (!target) throw new Error('Invalid image cache path');
+        const nodeRequire = this.getNodeRequire();
+        const fs = nodeRequire('fs');
+        const path = nodeRequire('path');
+        const logicalUrl = `img/${this.encodeRelativeLogicalPath(logicalPath)}.png`;
+        const bitmap = await this.loadBitmapByUrl(logicalUrl);
+        try {
+            const png = this.bitmapToPngBuffer(bitmap);
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, png, skipExisting ? { flag: 'wx' } : undefined);
+        } finally {
+            if (bitmap && typeof bitmap.destroy === 'function') bitmap.destroy();
+        }
+    }
+
     async startExport({
         sourceRoot,
         cacheRoot,
@@ -475,30 +524,16 @@ class ImageExporterRuntime {
             fs.mkdirSync(cacheRoot, { recursive: true });
 
             for (const item of exportPlan) {
-                const logicalUrl = `img/${this.encodeRelativeLogicalPath(item.logicalRelativePath)}.png`;
-
-                let bitmap;
                 try {
-                    bitmap = await this.loadBitmapByUrl(logicalUrl);
-                    const pngBuffer = this.bitmapToPngBuffer(bitmap);
-                    const targetFilePath = path.join(cacheRoot, `${item.logicalRelativePath}.png`);
-                    fs.mkdirSync(path.dirname(targetFilePath), { recursive: true });
-                    fs.writeFileSync(
-                        targetFilePath,
-                        pngBuffer,
-                        skipExisting ? { flag: 'wx' } : undefined
-                    );
+                    await this.writeCacheImage(cacheRoot, item.logicalRelativePath, skipExisting);
                     processedCount += 1;
                 } catch (error) {
                     if (skipExisting && error.code === 'EEXIST') continue;
                     failedCount += 1;
                     console.warn('[ImageExporterRuntime] Failed to decode image', {
                         relativeFilePath: item.relativeFilePath,
-                        logicalUrl,
                         error,
                     });
-                } finally {
-                    if (bitmap && typeof bitmap.destroy === 'function') bitmap.destroy();
                 }
 
                 const now = Date.now();

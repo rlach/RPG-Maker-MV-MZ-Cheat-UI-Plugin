@@ -7,6 +7,8 @@ import {
     ensureKnowledgeForLangPair,
     getKnowledgeLangPair,
 } from '../js/KnowledgeBaseRuntime.js';
+import { onTranslateCacheRuntimeChanged } from '../js/TranslateCacheRuntime.js';
+import { getForeignScriptPattern } from '../translate-engines/ai-engine/TranslationSuspicions.js';
 import { ensureTranslationRuntime } from '../js/translation-runtime/TranslationRuntime.js';
 
 const knowledgePanelTableStateMemory = {
@@ -38,6 +40,14 @@ export default {
             class="mt-1"
             @click.self.stop
             @update:model-value="onToggleAskLlm">
+        </v-switch>
+        <v-switch
+            v-if="supportsForeignCharacters"
+            :model-value="banForeignCharactersInKnowledge"
+            label="Ban foreign characters from translations" density="compact"
+            hide-details
+            @click.self.stop
+            @update:model-value="onToggleBanForeignCharacters">
         </v-switch>
     </v-card-text>
 
@@ -220,6 +230,8 @@ export default {
             refreshTimer: null,
             searchDebounceTimer: null,
             askLlmToAddToKnowledge: true,
+            supportsForeignCharacters: false,
+            banForeignCharactersInKnowledge: true,
             isAdding: false,
             addDraft: { key: '', translation: '', info: '' },
             editingKey: null,
@@ -235,8 +247,13 @@ export default {
     },
 
     created() {
-        this.syncToggleFromRuntime();
+        this.syncTogglesFromRuntime();
 
+        this.unsubscribeSettings = onTranslateCacheRuntimeChanged(({ reason }) => {
+            if (reason === 'settings-language' || reason === 'settings-knowledge') {
+                this.syncTogglesFromRuntime();
+            }
+        });
         this.unsubscribeRuntime = onKnowledgeBaseChanged(() => {
             this.scheduleRefresh();
         });
@@ -246,11 +263,12 @@ export default {
     },
 
     activated() {
-        this.syncToggleFromRuntime();
+        this.syncTogglesFromRuntime();
         this.refreshEntries();
     },
 
     beforeUnmount() {
+        this.unsubscribeSettings();
         if (this.unsubscribeRuntime) {
             this.unsubscribeRuntime();
             this.unsubscribeRuntime = null;
@@ -329,8 +347,14 @@ export default {
     },
 
     methods: {
-        syncToggleFromRuntime() {
+        syncTogglesFromRuntime() {
             const runtime = ensureTranslationRuntime();
+            this.supportsForeignCharacters = !!getForeignScriptPattern(
+                runtime.sourceLang,
+                runtime.targetLang
+            );
+            this.banForeignCharactersInKnowledge =
+                runtime.banForeignCharactersInKnowledge !== false;
             if (runtime && typeof runtime.askLlmToAddToKnowledge === 'boolean') {
                 this.askLlmToAddToKnowledge = runtime.askLlmToAddToKnowledge;
             }
@@ -344,6 +368,13 @@ export default {
                     runtime.saveSettings();
                 }
             }
+        },
+
+        onToggleBanForeignCharacters(value) {
+            const runtime = ensureTranslationRuntime();
+            runtime.banForeignCharactersInKnowledge = !!value;
+            runtime.saveSettings();
+            runtime.notifyCacheRuntime('settings-knowledge');
         },
 
         scheduleSearchDebounce(value) {

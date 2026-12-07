@@ -24,7 +24,12 @@ it('checks the selected model without changing the saved connection settings', a
     expect(engine.runtime.saveSettings).not.toHaveBeenCalled();
 
     engine.selectedModel = 'offline';
-    await expect(checkAiConnection()).rejects.toThrow('The selected model is unavailable.');
+    await expect(checkAiConnection()).rejects.toMatchObject({
+        code: 'AI_MODEL_UNAVAILABLE',
+        message: 'The selected model is unavailable.',
+    });
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    await expect(checkAiConnection()).rejects.toThrow('Invalid model list');
     fetch.mockResolvedValueOnce({ ok: false, status: 401 });
     await expect(checkAiConnection()).rejects.toThrow('HTTP 401');
 });

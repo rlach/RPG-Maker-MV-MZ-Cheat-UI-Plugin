@@ -1,12 +1,15 @@
 import { Alert } from './AlertHelper.js';
 import { shouldApplyHook } from './HookGuardHelper.js';
 import { ensureImageExporterRuntime } from './ImageExporterRuntime.js';
-import { ensureRootWindowStateValue, getRootWindow } from './RootWindowState.js';
+import {
+    ensureRootWindowStateValue,
+    getRootWindow,
+    notifyRootWindowEvent,
+} from './RootWindowState.js';
 import { getRpgMakerName } from './RpgMakerRuntime.js';
 import {
     collectCurrentScreenSnapshot,
     formatDumpTimestamp,
-    formatScreenDumpText,
     pruneClearedTextEntries,
 } from './ScreenDumpCollector.js';
 
@@ -14,6 +17,9 @@ const ROOT_RUNTIME_KEY = '__CheatScreenDumpRuntime';
 const ROOT_TRACKER_STATE_KEY = '__CheatScreenDumpTrackerState';
 const HOOK_NAME = 'CHEAT_SCREEN_DUMP_TRACKER';
 const DUMPS_RELATIVE_DIR = './www/cheat-settings/dumps';
+export const SCREEN_DUMPS_CHANGED = 'screen-dumps-changed';
+
+const DUMP_ID = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-\d{3}$/;
 const MAX_ENTRIES_PER_SURFACE = 2000;
 
 function createTrackerState() {
@@ -364,6 +370,101 @@ class ScreenDumpRuntime {
         return path.resolve(DUMPS_RELATIVE_DIR);
     }
 
+    listDumps() {
+        const nodeRequire = this.getNodeRequire();
+        if (!nodeRequire) return [];
+        const fs = nodeRequire('fs');
+        const directory = this.getDumpsDirectory();
+        if (!fs.existsSync(directory)) return [];
+
+        const ids = fs
+            .readdirSync(directory, { withFileTypes: true })
+            .filter((entry) => entry.isFile() && /\.json$/.test(entry.name))
+            .map((entry) => entry.name.replace(/\.json$/, ''))
+            .filter((id) => DUMP_ID.test(id));
+        return ids.sort().reverse();
+    }
+
+    listImageFolders() {
+        const nodeRequire = this.getNodeRequire();
+        if (!nodeRequire) return [];
+        const fs = nodeRequire('fs');
+        const directory = ensureImageExporterRuntime().getImageRootAbsolutePath();
+        if (!fs.existsSync(directory)) return [];
+
+        return fs
+            .readdirSync(directory, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            .sort((a, b) => a.localeCompare(b));
+    }
+
+    readDump(id) {
+        if (!DUMP_ID.test(id)) throw new Error('Invalid dump timestamp');
+        const nodeRequire = this.getNodeRequire();
+        const fs = nodeRequire('fs');
+        const path = nodeRequire('path');
+        const { pathToFileURL } = nodeRequire('url');
+        const base = path.join(this.getDumpsDirectory(), id);
+        const snapshot = JSON.parse(fs.readFileSync(base + '.json', 'utf8'));
+        const hasExports = fs.existsSync(base) && fs.lstatSync(base).isDirectory();
+
+        return {
+            ...snapshot,
+            images: snapshot.images.map(({ displayPath, logicalRelativePath }) => {
+                const relativePath = displayPath.replace(/^img\//i, '');
+                const folder = /^img\/([^/]+)\//i.exec(displayPath)?.[1] || '';
+                const preview =
+                    hasExports && logicalRelativePath
+                        ? [logicalRelativePath + '.png', relativePath].find((candidate) => {
+                              const segments = candidate.split('/');
+                              return (
+                                  segments.every(
+                                      (segment) =>
+                                          segment &&
+                                          segment !== '.' &&
+                                          segment !== '..' &&
+                                          !/[\\:]/.test(segment)
+                                  ) && fs.existsSync(path.join(base, candidate))
+                              );
+                          })
+                        : null;
+                return {
+                    displayPath,
+                    logicalRelativePath,
+                    folder,
+                    previewUrl: preview ? pathToFileURL(path.join(base, preview)).href : '',
+                };
+            }),
+        };
+    }
+
+    async deleteDumps(ids) {
+        if (!ids.every((id) => DUMP_ID.test(id))) throw new Error('Invalid dump timestamp');
+        const nodeRequire = this.getNodeRequire();
+        const fs = nodeRequire('fs');
+        const path = nodeRequire('path');
+        const directory = this.getDumpsDirectory();
+
+        try {
+            for (const id of ids) {
+                const base = path.join(directory, id);
+                if (fs.promises.rm) {
+                    await fs.promises.rm(base, { recursive: true, force: true });
+                } else if (fs.existsSync(base)) {
+                    await fs.promises.rmdir(base, { recursive: true });
+                }
+                try {
+                    await fs.promises.unlink(base + '.json');
+                } catch (error) {
+                    if (error.code !== 'ENOENT') throw error;
+                }
+            }
+        } finally {
+            notifyRootWindowEvent(SCREEN_DUMPS_CHANGED);
+        }
+    }
+
     captureSnapshot(timestamp = formatDumpTimestamp()) {
         const root = getRootWindow();
         const state = ensureTrackerState();
@@ -406,23 +507,25 @@ class ScreenDumpRuntime {
         const path = nodeRequire('path');
 
         try {
-            const timestamp = formatDumpTimestamp();
+            const time = Math.max(Date.now(), (this.lastDumpTime || 0) + 1);
+            this.lastDumpTime = time;
+            const timestamp = formatDumpTimestamp(time);
             const snapshot = this.captureSnapshot(timestamp);
             const dumpsDir = this.getDumpsDirectory();
             fs.mkdirSync(dumpsDir, { recursive: true });
 
-            const dumpBaseName = timestamp;
-            const txtPath = path.join(dumpsDir, `${dumpBaseName}.txt`);
-            const content = formatScreenDumpText(snapshot);
-            fs.writeFileSync(txtPath, content, 'utf-8');
-
             let exportDir = null;
             let exportResult = null;
             if (exportImages) {
-                exportDir = path.join(dumpsDir, dumpBaseName);
+                exportDir = path.join(dumpsDir, timestamp);
                 const exporter = ensureImageExporterRuntime();
                 exportResult = await exporter.exportImageEntries(snapshot.images, exportDir);
             }
+
+            const dumpPath = path.join(dumpsDir, timestamp + '.json');
+            fs.writeFileSync(dumpPath + '.tmp', JSON.stringify(snapshot, null, 2), 'utf8');
+            fs.renameSync(dumpPath + '.tmp', dumpPath);
+            notifyRootWindowEvent(SCREEN_DUMPS_CHANGED, { id: timestamp });
 
             const exportSuffix = exportResult
                 ? `, exported ${exportResult.exportedCount}/${exportResult.totalCount} images` +
@@ -430,13 +533,13 @@ class ScreenDumpRuntime {
                 : '';
 
             Alert.success(
-                `Screen dump saved: ${dumpBaseName}.txt (${snapshot.images.length} images, ${snapshot.totalTextLines} texts${exportSuffix})`,
+                `Screen dump saved: ${timestamp}.json (${snapshot.images.length} images, ${snapshot.totalTextLines} texts${exportSuffix})`,
                 null,
                 3000
             );
 
             return {
-                txtPath,
+                dumpPath,
                 exportDir,
                 snapshot,
                 exportResult,

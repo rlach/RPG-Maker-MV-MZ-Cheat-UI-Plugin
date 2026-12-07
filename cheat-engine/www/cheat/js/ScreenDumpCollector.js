@@ -333,13 +333,15 @@ function collectRawUrlsFromBaseTexture(baseTexture) {
         return urls;
     }
 
-    if (typeof baseTexture.imageUrl === 'string') {
-        urls.push(baseTexture.imageUrl);
-    }
-
-    if (baseTexture.resource && typeof baseTexture.resource === 'object') {
-        if (typeof baseTexture.resource.url === 'string') {
-            urls.push(baseTexture.resource.url);
+    if ('resource' in baseTexture) {
+        const url = baseTexture.resource?.url;
+        if (typeof url === 'string') {
+            urls.push(url);
+        }
+    } else {
+        const url = baseTexture.imageUrl;
+        if (typeof url === 'string') {
+            urls.push(url);
         }
     }
 
@@ -370,10 +372,6 @@ function getBaseTextureCanvas(texture) {
         return candidate;
     }
     return null;
-}
-
-function getBaseTextureDrawableSource(texture) {
-    return getBaseTextureSource(texture && texture.baseTexture);
 }
 
 function safeReadNumericDimensions(node) {
@@ -453,7 +451,7 @@ export function collectCurrentScreenSnapshot({
     const imageMap = new Map();
     const textSections = [];
 
-    const recordImage = (rawUrl, sourceName, liveRef = null) => {
+    const recordImage = (rawUrl, sourceName) => {
         const normalized = normalizeImageResourceUrl(rawUrl);
         if (!normalized) {
             return;
@@ -463,12 +461,6 @@ export function collectCurrentScreenSnapshot({
         if (existing) {
             if (sourceName && !existing.sources.includes(sourceName)) {
                 existing.sources.push(sourceName);
-            }
-            if (!existing.liveBitmap && liveRef && liveRef.bitmap) {
-                existing.liveBitmap = liveRef.bitmap;
-            }
-            if (!existing.liveSource && liveRef && liveRef.source) {
-                existing.liveSource = liveRef.source;
             }
             return;
         }
@@ -480,8 +472,6 @@ export function collectCurrentScreenSnapshot({
             exportRelativePath: normalized.exportRelativePath,
             rawUrl: normalized.rawUrl,
             sources: sourceName ? [sourceName] : [],
-            liveBitmap: liveRef && liveRef.bitmap ? liveRef.bitmap : null,
-            liveSource: liveRef && liveRef.source ? liveRef.source : null,
         });
     };
 
@@ -505,9 +495,9 @@ export function collectCurrentScreenSnapshot({
             (typeof bitmap.url === 'string' && bitmap.url) ||
             '';
         if (directUrl) {
-            recordImage(directUrl, sourceName, { bitmap });
+            recordImage(directUrl, sourceName);
         } else if (bitmap._image && typeof bitmap._image.src === 'string') {
-            recordImage(bitmap._image.src, sourceName, { bitmap, source: bitmap._image });
+            recordImage(bitmap._image.src, sourceName);
         }
 
         const bitmapMeta = bitmapMetaMap && bitmapMetaMap.get(bitmap);
@@ -556,7 +546,6 @@ export function collectCurrentScreenSnapshot({
             return;
         }
 
-        const drawableSource = getBaseTextureDrawableSource(texture);
         const rawUrls = collectRawUrlsFromBaseTexture(texture.baseTexture);
         if (rawUrls.length === 0 && Array.isArray(texture.textureCacheIds)) {
             for (const id of texture.textureCacheIds) {
@@ -567,7 +556,7 @@ export function collectCurrentScreenSnapshot({
         }
 
         for (const rawUrl of rawUrls) {
-            recordImage(rawUrl, sourceName, { source: drawableSource });
+            recordImage(rawUrl, sourceName);
         }
 
         const canvas = getBaseTextureCanvas(texture);
@@ -684,54 +673,4 @@ export function collectCurrentScreenSnapshot({
         textSections,
         totalTextLines,
     };
-}
-
-export function formatScreenDumpText(snapshot) {
-    const lines = [];
-    lines.push('=== SCREEN DUMP ===');
-    lines.push(`Timestamp: ${snapshot.timestamp || ''}`);
-    if (snapshot.makerName) {
-        lines.push(`Engine: RPG Maker ${snapshot.makerName}`);
-    }
-    if (snapshot.sceneName) {
-        lines.push(`Scene: ${snapshot.sceneName}`);
-    }
-    if (snapshot.mapId) {
-        const mapSuffix = snapshot.mapName ? ` (${snapshot.mapName})` : '';
-        lines.push(`Map: #${snapshot.mapId}${mapSuffix}`);
-    }
-
-    const images = Array.isArray(snapshot.images) ? snapshot.images : [];
-    lines.push('');
-    lines.push(`=== RENDERED IMAGES (${images.length}) ===`);
-    if (images.length === 0) {
-        lines.push('(none)');
-    } else {
-        for (const image of images) {
-            const sourceTag =
-                Array.isArray(image.sources) && image.sources.length > 0
-                    ? `  [${image.sources.join(', ')}]`
-                    : '';
-            lines.push(`${image.displayPath}${sourceTag}`);
-        }
-    }
-
-    const textSections = Array.isArray(snapshot.textSections) ? snapshot.textSections : [];
-    const totalTextLines = Number.isFinite(snapshot.totalTextLines)
-        ? snapshot.totalTextLines
-        : textSections.reduce((sum, section) => sum + section.lines.length, 0);
-    lines.push('');
-    lines.push(`=== RENDERED TEXTS (${totalTextLines}) ===`);
-    if (textSections.length === 0) {
-        lines.push('(none)');
-    } else {
-        for (const section of textSections) {
-            lines.push(`[${section.container}]`);
-            for (const textLine of section.lines) {
-                lines.push(`  ${textLine}`);
-            }
-        }
-    }
-
-    return `${lines.join('\n')}\n`;
 }

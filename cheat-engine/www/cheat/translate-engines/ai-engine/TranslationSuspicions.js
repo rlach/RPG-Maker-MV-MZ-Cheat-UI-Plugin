@@ -2,6 +2,7 @@ import { TAG_TYPE } from './constants.js';
 
 function stripTranslationTags(value, tagManager) {
     let text = String(value || '');
+    if (tagManager?.prepareTranslationText) text = tagManager.prepareTranslationText(text);
     for (const entry of tagManager?.tagEntries || []) {
         text = text.replace(new RegExp(entry.prePattern.source, 'gi'), '');
     }
@@ -15,6 +16,7 @@ function stripTranslationTags(value, tagManager) {
  */
 function stripNonTranslatableTags(value, tagManager) {
     let text = String(value || '');
+    if (tagManager?.prepareTranslationText) text = tagManager.prepareTranslationText(text);
     for (const entry of tagManager?.tagEntries || []) {
         const pattern = new RegExp(entry.prePattern.source, 'gi');
         if (entry.type === TAG_TYPE.WITH_CUSTOM_PARAMETER && !entry.maskValue) {
@@ -53,7 +55,7 @@ function normalizeBaseLanguage(lang) {
         .split(/[-_]/)[0];
 }
 
-function getForeignScriptPattern(sourceLang, targetLang) {
+export function getForeignScriptPattern(sourceLang, targetLang) {
     const sourceBase = normalizeBaseLanguage(sourceLang);
     const targetBase = normalizeBaseLanguage(targetLang);
     if (!sourceBase || !targetBase || sourceBase === targetBase || !CJK_LANGUAGES.has(sourceBase)) {

@@ -156,6 +156,12 @@ function readInitialBoxingSettings(runtime) {
     };
 }
 
+const BOX_SIZE_LIMITS = {
+    descriptionMaxLineWidth: [20, 200],
+    descriptionMaxRows: [1, 20],
+    removeNewlinesBeforeWrappingMaxCount: [0, 20],
+};
+
 class BoxingService {
     constructor() {
         this.state = makeObservable({
@@ -170,6 +176,11 @@ class BoxingService {
             descriptionMaxLineWidth: 59,
             descriptionMaxRows: 2,
             removeNewlinesBeforeWrappingMaxCount: 0,
+            committedBoxSize: {
+                descriptionMaxLineWidth: 59,
+                descriptionMaxRows: 2,
+                removeNewlinesBeforeWrappingMaxCount: 0,
+            },
         });
     }
 
@@ -264,6 +275,7 @@ class BoxingService {
 
         if (!this.state.hasInitializedFromSettings) {
             const initialSettings = readInitialBoxingSettings(runtime);
+            this.state.committedBoxSize = { ...initialSettings };
             this.state.descriptionMaxLineWidth = initialSettings.descriptionMaxLineWidth;
             this.state.descriptionMaxRows = initialSettings.descriptionMaxRows;
             this.state.removeNewlinesBeforeWrappingMaxCount =
@@ -403,6 +415,20 @@ class BoxingService {
         }
     }
 
+    commitBoxSize() {
+        const values = {};
+        for (const [field, [min, max]] of Object.entries(BOX_SIZE_LIMITS)) {
+            const input = this.state[field];
+            const number = input === null || String(input).trim() === '' ? NaN : Number(input);
+            values[field] = Number.isFinite(number)
+                ? Math.min(max, Math.max(min, Math.floor(number)))
+                : this.state.committedBoxSize[field];
+            this.state[field] = values[field];
+        }
+        this.state.committedBoxSize = { ...values };
+        return values;
+    }
+
     async startBoxing() {
         let runtime;
         try {
@@ -427,18 +453,7 @@ class BoxingService {
             return;
         }
 
-        const boxingSettings = {
-            descriptionMaxLineWidth: normalizePositiveInteger(
-                this.state.descriptionMaxLineWidth,
-                59,
-                20
-            ),
-            descriptionMaxRows: normalizePositiveInteger(this.state.descriptionMaxRows, 2, 1),
-            removeNewlinesBeforeWrappingMaxCount: normalizeNonNegativeInteger(
-                this.state.removeNewlinesBeforeWrappingMaxCount,
-                0
-            ),
-        };
+        const boxingSettings = this.commitBoxSize();
 
         this.state.descriptionMaxLineWidth = boxingSettings.descriptionMaxLineWidth;
         this.state.descriptionMaxRows = boxingSettings.descriptionMaxRows;
@@ -539,6 +554,7 @@ const component = {
         <div class="d-flex align-center" style="gap: 8px;">
           <v-text-field
             v-model.number="descriptionMaxLineWidth"
+            @blur="commitBoxSize"
             label="Width (chars)" variant="outlined" density="compact"
             type="number"
             min="20"
@@ -551,6 +567,7 @@ const component = {
           </v-text-field>
           <v-text-field
             v-model.number="descriptionMaxRows"
+            @blur="commitBoxSize"
             label="Max rows" variant="outlined" density="compact"
             type="number"
             min="1"
@@ -565,6 +582,7 @@ const component = {
                 <div class="d-flex align-center mt-2" style="gap: 8px;">
                     <v-text-field
                         v-model.number="removeNewlinesBeforeWrappingMaxCount"
+                        @blur="commitBoxSize"
                         label="Remove existing newlines before wrapping if there are" variant="outlined" density="compact"
                         type="number"
                         min="0"
@@ -638,7 +656,7 @@ const component = {
                 return BOXING_SERVICE.state.descriptionMaxLineWidth;
             },
             set(v) {
-                BOXING_SERVICE.state.descriptionMaxLineWidth = normalizePositiveInteger(v, 59, 20);
+                BOXING_SERVICE.state.descriptionMaxLineWidth = v;
             },
         },
         descriptionMaxRows: {
@@ -646,7 +664,7 @@ const component = {
                 return BOXING_SERVICE.state.descriptionMaxRows;
             },
             set(v) {
-                BOXING_SERVICE.state.descriptionMaxRows = normalizePositiveInteger(v, 2, 1);
+                BOXING_SERVICE.state.descriptionMaxRows = v;
             },
         },
         removeNewlinesBeforeWrappingMaxCount: {
@@ -654,8 +672,7 @@ const component = {
                 return BOXING_SERVICE.state.removeNewlinesBeforeWrappingMaxCount;
             },
             set(v) {
-                BOXING_SERVICE.state.removeNewlinesBeforeWrappingMaxCount =
-                    normalizeNonNegativeInteger(v, 0);
+                BOXING_SERVICE.state.removeNewlinesBeforeWrappingMaxCount = v;
             },
         },
         hasSelection() {
@@ -666,6 +683,11 @@ const component = {
     },
 
     methods: {
+        commitBoxSize() {
+            // Keep transient edits (empty input, the first digit of 40) intact.
+            // Validate when editing ends; startBoxing also validates before use.
+            BOXING_SERVICE.commitBoxSize();
+        },
         setTypeSelected(type, selected) {
             BOXING_SERVICE.setTypeSelected(type, selected);
         },

@@ -500,12 +500,35 @@ export class TagManager {
         throw new Error(`Unsupported tag type: ${config.description}`);
     }
 
+    /** Translation-only ruby expansion; source/cache identity remains with the caller. */
+    prepareTranslationText(text) {
+        let result = text;
+        for (const entry of this.tagEntries) {
+            if (
+                entry.translationMode !== 'rubyBase' ||
+                entry.type !== TAG_TYPE.WITH_CUSTOM_PARAMETER ||
+                entry.style === TAG_STYLE.XML ||
+                entry.bracket !== '['
+            )
+                continue;
+            for (let depth = 0; depth < 16; depth++) {
+                const next = this.replaceEscapeStyleCustomTags(result, entry, (value, token) => {
+                    const comma = value.lastIndexOf(',');
+                    return comma < 0 ? token : value.slice(0, comma);
+                }).text;
+                if (next === result) break;
+                result = next;
+            }
+        }
+        return result;
+    }
+
     preprocessTags(text) {
         if (typeof text !== 'string') {
             return { preprocessedText: text, tagCounts: {}, caseMap: {} };
         }
 
-        let result = text;
+        let result = this.prepareTranslationText(text);
         const tagCounts = {};
         const caseMap = {
             tagFormat: this.syntax.format,
@@ -681,7 +704,7 @@ export class TagManager {
                 actualCounts: {},
             };
         }
-        let result = text;
+        let result = this.prepareTranslationText(text);
         const actualCounts = {};
         const usedMaskedIdsByTagKey = {};
         const maskedByTagKey = caseMap?.maskedByTagKey || {};
@@ -1197,7 +1220,10 @@ export class TagManager {
             }
 
             output += source.slice(cursor, tokenStart);
-            output += replacementFactory(balanced.value);
+            output += replacementFactory(
+                balanced.value,
+                source.slice(tokenStart, balanced.closeIndex + 1)
+            );
             cursor = balanced.closeIndex + 1;
             count += 1;
             pattern.lastIndex = cursor;

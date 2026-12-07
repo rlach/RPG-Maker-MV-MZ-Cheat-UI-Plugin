@@ -15,12 +15,12 @@ export default {
         <div class="mb-3">
             <div class="d-flex align-center flex-wrap ga-2" role="status">
                 <v-progress-circular v-if="status === 'checking'" indeterminate size="16" width="2" />
-                <v-icon v-else :color="status === 'connected' ? 'success' : 'error'">
-                    {{ status === 'connected' ? 'mdi-check-circle' : 'mdi-close-circle' }}
+                <v-icon v-else :color="status === 'connected' ? 'success' : status">
+                    {{ status === 'connected' ? 'mdi-check-circle' : status === 'warning' ? 'mdi-alert' : 'mdi-close-circle' }}
                 </v-icon>
                 <span>{{ status === 'checking' ? 'Checking translation server…' :
                     status === 'connected' ? 'Translation server connected' : error }}</span>
-                <v-btn v-if="alwaysConfigure || status === 'error'" size="small" variant="text"
+                <v-btn v-if="alwaysConfigure || status === 'error' || status === 'warning'" size="small" variant="text"
                     color="primary" @click="open">Configure connection</v-btn>
             </div>
             <v-dialog :model-value="dialog" max-width="560" @update:model-value="onDialogChange">
@@ -110,7 +110,7 @@ export default {
             } catch (error) {
                 if (id !== this._checkId) return;
                 this.error = 'Translation server: ' + (error.message || String(error));
-                this.status = 'error';
+                this.status = error.code === 'AI_MODEL_UNAVAILABLE' ? 'warning' : 'error';
             }
         },
         refreshFields() {

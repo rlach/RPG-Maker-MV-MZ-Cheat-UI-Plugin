@@ -15,6 +15,7 @@ import QuickTranslationPanel from './panels/QuickTranslationPanel.js';
 import TranslateOnTheFlyPanel from './panels/TranslateOnTheFlyPanel.js';
 import TranslateNamesPanel from './panels/TranslateNamesPanel.js';
 import TranslateCacheManagerPanel from './panels/TranslateCacheManagerPanel.js';
+import ScreenDumpsPanel from './panels/ScreenDumpsPanel.js';
 import TranslateImagesPanel from './panels/TranslateImagesPanel.js';
 import TranslateKnowledgePanel from './panels/TranslateKnowledgePanel.js';
 import TranslateTagManagerPanel from './panels/TranslateTagManagerPanel.js';
@@ -43,6 +44,7 @@ export default {
         TranslateNamesPanel,
         TranslateCacheManagerPanel,
         TranslateImagesPanel,
+        ScreenDumpsPanel,
         TranslateKnowledgePanel,
         TranslateTagManagerPanel,
         TranslatePluginsPanel,
@@ -226,6 +228,11 @@ export default {
                             name: 'Exporter',
                             icon: 'mdi-export',
                             component: 'translate-images-panel',
+                        },
+                        {
+                            name: 'Dumps',
+                            icon: 'mdi-file-document-multiple-outline',
+                            component: 'screen-dumps-panel',
                         },
                     ],
                 },

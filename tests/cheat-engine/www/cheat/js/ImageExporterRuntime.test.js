@@ -73,3 +73,44 @@ it('skips existing targets and exports only new selected files', async () => {
         expect(runtime.loadBitmapByUrl).toHaveBeenCalledTimes(1);
     } finally { vi.unstubAllGlobals(); }
 });
+
+it('sends one image to the language-specific cache without overwriting an existing copy', async () => {
+    vi.stubGlobal('window', {});
+    const files = new Map();
+    const fs = {
+        existsSync: (file) => files.has(file),
+        mkdirSync: vi.fn(),
+        writeFileSync: vi.fn((file, png) => files.set(file, png)),
+    };
+    const path = {
+        join: (...parts) => parts.join('/'),
+        dirname: (value) => value.slice(0, value.lastIndexOf('/')),
+    };
+    try {
+        const runtime = ensureImageExporterRuntime();
+        runtime.getNodeRequire = () => (name) => (name === 'fs' ? fs : path);
+        runtime.loadBitmapByUrl = vi.fn(async () => ({ destroy: vi.fn() }));
+        runtime.bitmapToPngBuffer = () => 'png';
+        const cache = runtime.getCacheRoot('/translation-cache', 'pl');
+        const image = 'pictures/room #1';
+        expect(runtime.hasCachedImage(cache, image)).toBe(false);
+
+        await runtime.sendImageToCache(cache, image);
+        await runtime.sendImageToCache(cache, image);
+
+        expect(runtime.hasCachedImage(cache, image)).toBe(true);
+        expect(runtime.loadBitmapByUrl).toHaveBeenCalledExactlyOnceWith(
+            'img/pictures/room%20%231.png'
+        );
+        expect(fs.writeFileSync).toHaveBeenCalledExactlyOnceWith(
+            '/translation-cache/img/pl/pictures/room #1.png',
+            'png',
+            { flag: 'wx' }
+        );
+        await expect(runtime.sendImageToCache(cache, '../outside')).rejects.toThrow(
+            'Invalid image cache path'
+        );
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});

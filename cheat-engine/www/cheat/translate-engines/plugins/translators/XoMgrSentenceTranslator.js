@@ -100,6 +100,10 @@ export class XoMgrSentenceTranslator extends SourceTextCatalogTranslator {
         return super.cacheMessageTranslation(this.sourceText(text), message, runtime);
     }
 
+    isCatalogMessageSource(text) {
+        return super.isCatalogMessageSource(this.sourceText(text));
+    }
+
     enablePluginTranslation() {
         if (typeof window.Window_Base?.prototype.convertEscapeCharacters !== 'function')
             return false;

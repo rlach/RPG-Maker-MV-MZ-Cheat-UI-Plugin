@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { pathToFileURL } from 'url';
 import {
     coalesceDrawnTextEntries,
     collectCurrentScreenSnapshot,
     formatDumpTimestamp,
-    formatScreenDumpText,
     normalizeImageResourceUrl,
     pruneClearedTextEntries,
 } from '../cheat-engine/www/cheat/js/ScreenDumpCollector.js';
@@ -68,8 +68,26 @@ describe('ScreenDumpCollector', () => {
             { text: 'に', x: 56, y: 0, width: 28, fontSize: 28, order: 3 },
             { text: 'ち', x: 84, y: 0, width: 28, fontSize: 28, order: 4 },
             { text: 'は', x: 112, y: 0, width: 28, fontSize: 28, order: 5 },
-            { text: 'HP', x: 0, y: 40, width: 32, maxWidth: 100, align: 'left', fontSize: 24, order: 6 },
-            { text: '120/120', x: 120, y: 40, width: 80, maxWidth: 120, align: 'right', fontSize: 24, order: 7 },
+            {
+                text: 'HP',
+                x: 0,
+                y: 40,
+                width: 32,
+                maxWidth: 100,
+                align: 'left',
+                fontSize: 24,
+                order: 6,
+            },
+            {
+                text: '120/120',
+                x: 120,
+                y: 40,
+                width: 80,
+                maxWidth: 120,
+                align: 'right',
+                fontSize: 24,
+                order: 7,
+            },
         ];
 
         expect(coalesceDrawnTextEntries(entries)).toEqual(['こんにちは', 'HP', '120/120']);
@@ -215,15 +233,6 @@ describe('ScreenDumpCollector', () => {
             { container: 'Window_Message', lines: ['Hello world!'] },
             { container: 'Text', lines: ['Score: 999'] },
         ]);
-
-        const dumpText = formatScreenDumpText(snapshot);
-        expect(dumpText).toContain('Engine: RPG Maker MZ');
-        expect(dumpText).toContain('Map: #5 (Town)');
-        expect(dumpText).toContain('=== RENDERED IMAGES (5) ===');
-        expect(dumpText).toContain('img/pictures/Heroine.png  [Sprite_Picture#3]');
-        expect(dumpText).toContain('=== RENDERED TEXTS (2) ===');
-        expect(dumpText).toContain('Hello world!');
-        expect(dumpText).toContain('Score: 999');
     });
 
     it('does not invoke throwing PIXI.Container width/height getters during traversal', () => {
@@ -484,8 +493,14 @@ describe('ScreenDumpRuntime tracking hooks', () => {
         try {
             fs.mkdirSync(path.join(imgRoot, 'spines', 'callcom'), { recursive: true });
             fs.mkdirSync(path.join(imgRoot, 'pictures'), { recursive: true });
-            fs.writeFileSync(path.join(imgRoot, 'spines', 'callcom', 'callcom.png'), Buffer.from('RAW_PNG'));
-            fs.writeFileSync(path.join(imgRoot, 'pictures', 'heya02.rpgmvp'), Buffer.from('ENC_BYTES'));
+            fs.writeFileSync(
+                path.join(imgRoot, 'spines', 'callcom', 'callcom.png'),
+                Buffer.from('RAW_PNG')
+            );
+            fs.writeFileSync(
+                path.join(imgRoot, 'pictures', 'heya02.rpgmvp'),
+                Buffer.from('ENC_BYTES')
+            );
 
             vi.stubGlobal('window', {});
             vi.stubGlobal('require', (mod) => (mod === 'fs' ? fs : mod === 'path' ? path : null));
@@ -547,4 +562,122 @@ describe('ScreenDumpRuntime tracking hooks', () => {
             fs.rmSync(tmpRoot, { recursive: true, force: true });
         }
     });
+});
+
+describe('Saved screen dumps', () => {
+    it('reads JSON dumps, resolves previews, and supports individual and bulk deletion', async () => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-screen-dumps-'));
+        const textOnlyId = '2026-12-03_09-05-07-042';
+        const jsonId = '2026-12-03_09-05-08-042';
+        const textOnly = {
+            timestamp: textOnlyId,
+            sceneName: 'Scene_Map',
+            mapId: 41,
+            mapName: "Knight's House-Bedroom-",
+            images: [
+                {
+                    displayPath: 'img/pictures/部屋 #1.png_',
+                    logicalRelativePath: 'pictures/部屋 #1',
+                    sources: ['Sprite'],
+                },
+            ],
+            textSections: [{ container: 'Window_Message', lines: ['Two\nlines'] }],
+        };
+        try {
+            vi.stubGlobal('window', {});
+            vi.stubGlobal('require', (name) => ({ fs, path, url: { pathToFileURL } })[name]);
+            const runtime = ensureScreenDumpRuntime();
+            vi.spyOn(runtime, 'getDumpsDirectory').mockReturnValue(directory);
+
+            fs.writeFileSync(path.join(directory, textOnlyId + '.json'), JSON.stringify(textOnly));
+            const json = { ...textOnly, timestamp: jsonId };
+            fs.writeFileSync(path.join(directory, jsonId + '.json'), JSON.stringify(json));
+            const preview = path.join(directory, jsonId, 'pictures', '部屋 #1.png');
+            fs.mkdirSync(path.dirname(preview), { recursive: true });
+            fs.writeFileSync(preview, 'PNG');
+
+            expect(runtime.listDumps()).toEqual([jsonId, textOnlyId]);
+            expect(runtime.readDump(textOnlyId)).toMatchObject({
+                sceneName: textOnly.sceneName,
+                mapId: 41,
+                mapName: textOnly.mapName,
+                textSections: textOnly.textSections,
+                images: [
+                    {
+                        displayPath: textOnly.images[0].displayPath,
+                        folder: 'pictures',
+                        previewUrl: '',
+                    },
+                ],
+            });
+            expect(runtime.readDump(jsonId).images[0].previewUrl).toBe(pathToFileURL(preview).href);
+            await runtime.deleteDumps([jsonId]);
+            expect(runtime.listDumps()).toEqual([textOnlyId]);
+            expect(fs.existsSync(preview)).toBe(false);
+            fs.writeFileSync(path.join(directory, jsonId + '.json'), JSON.stringify(json));
+            fs.writeFileSync(path.join(directory, 'notes.txt'), 'Keep this file');
+            await runtime.deleteDumps(runtime.listDumps());
+            expect(runtime.listDumps()).toEqual([]);
+            expect(fs.readdirSync(directory)).toEqual(['notes.txt']);
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
+    });
+});
+describe('Screen dump serialization', () => {
+    it.each([false, true])(
+        'saves a scene with circular PixiJS objects (exportImages: %s)',
+        async (exportImages) => {
+            const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'screen-dump-serialization-'));
+            const imageRoot = path.join(directory, 'img');
+            const imageName = 'pictures/Example.png';
+            const imagePath = path.join(imageRoot, imageName);
+            const renderer = {};
+            renderer.batch = { renderer };
+            const legacyUrl = vi.fn();
+            const baseTexture = {
+                resource: { url: 'img/' + imageName, source: { renderer } },
+                get imageUrl() {
+                    return legacyUrl();
+                },
+            };
+
+            try {
+                fs.mkdirSync(path.dirname(imagePath), { recursive: true });
+                fs.writeFileSync(imagePath, 'PNG');
+                vi.stubGlobal('alert', vi.fn());
+                vi.stubGlobal('require', (name) => ({ fs, path, url: { pathToFileURL } })[name]);
+                vi.stubGlobal('window', {
+                    SceneManager: {
+                        _scene: {
+                            children: [
+                                {
+                                    bitmap: { _url: 'img/' + imageName, renderer },
+                                    texture: { baseTexture },
+                                },
+                            ],
+                        },
+                    },
+                });
+                const runtime = ensureScreenDumpRuntime();
+                vi.spyOn(runtime, 'getDumpsDirectory').mockReturnValue(directory);
+                vi.spyOn(ensureImageExporterRuntime(), 'getImageRootAbsolutePath').mockReturnValue(
+                    imageRoot
+                );
+
+                const result = await runtime.dumpCurrentScreen({ exportImages });
+                expect(result).not.toBeNull();
+                expect(legacyUrl).not.toHaveBeenCalled();
+                const [id] = runtime.listDumps();
+                const [image] = runtime.readDump(id).images;
+                expect(image.displayPath).toBe('img/' + imageName);
+                expect(image.previewUrl).toBe(
+                    exportImages ? pathToFileURL(path.join(result.exportDir, imageName)).href : ''
+                );
+                if (exportImages) expect(result.exportResult.exportedCount).toBe(1);
+            } finally {
+                fs.rmSync(directory, { recursive: true, force: true });
+            }
+        }
+    );
 });

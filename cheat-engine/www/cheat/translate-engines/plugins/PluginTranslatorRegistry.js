@@ -1,3 +1,6 @@
+import { NightmareUiTranslator } from './translators/NightmareUiTranslator.js';
+import { RubyTextTranslator } from './translators/RubyTextTranslator.js';
+import { ManoEnemyHelpWindowTranslator } from './translators/ManoEnemyHelpWindowTranslator.js';
 import { KaniUiTranslator } from './translators/KaniUiTranslator.js';
 import { CherryMenuStatusTranslator } from './translators/CherryMenuStatusTranslator.js';
 import { AddPartyLoserTranslator } from './translators/AddPartyLoserTranslator.js';
@@ -450,6 +453,9 @@ class PluginTranslatorRegistry {
             VisuQteTriggerTranslator,
             YepItemCoreTranslator,
             YepBattleAniSpeedOptTranslator,
+            NightmareUiTranslator,
+            RubyTextTranslator,
+            ManoEnemyHelpWindowTranslator,
             KaniUiTranslator,
             CherryMenuStatusTranslator,
             TsumioMenuSystemTranslator,

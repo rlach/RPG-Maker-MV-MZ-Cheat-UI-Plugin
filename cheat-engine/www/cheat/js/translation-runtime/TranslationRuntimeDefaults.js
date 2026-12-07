@@ -141,6 +141,7 @@ export const TRANSLATION_RUNTIME_STATE_KEYS = Object.freeze([
     'cacheEmptyStringsRepeatUntilSuccess',
     'nonOtfTranslationProcess',
     'askLlmToAddToKnowledge',
+    'banForeignCharactersInKnowledge',
 ]);
 
 export const PERSISTED_TRANSLATION_SETTINGS_KEYS = Object.freeze([
@@ -182,6 +183,7 @@ export const PERSISTED_TRANSLATION_SETTINGS_KEYS = Object.freeze([
     'dryRunExecutedAtLeastOnce',
     'cacheEmptyStringsRepeatUntilSuccess',
     'askLlmToAddToKnowledge',
+    'banForeignCharactersInKnowledge',
 ]);
 
 export const UI_SYNC_STATE_KEYS = Object.freeze([
@@ -246,6 +248,7 @@ export const UI_SYNC_STATE_KEYS = Object.freeze([
     'enabledPluginTranslators',
     'pluginTranslatorSettings',
     'askLlmToAddToKnowledge',
+    'banForeignCharactersInKnowledge',
 ]);
 
 export const UI_SYNC_TO_ONLY_STATE_KEYS = Object.freeze([
@@ -360,6 +363,7 @@ export function createTranslationRuntimeStateDefaults(engineOptions = []) {
         cacheEmptyStringsRepeatUntilSuccess: false,
         quickStartUseAiNamePatternSelection: false,
         askLlmToAddToKnowledge: true,
+        banForeignCharactersInKnowledge: true,
         nonOtfTranslationProcess: {
             active: false,
             label: '',
@@ -427,6 +431,9 @@ export function normalizePersistedTranslationSettings(rawData = {}) {
         typeof normalized.officialNameEnforcementIncludeAllText === 'boolean'
             ? normalized.officialNameEnforcementIncludeAllText
             : defaults.officialNameEnforcementIncludeAllText;
+
+    normalized.banForeignCharactersInKnowledge =
+        normalized.banForeignCharactersInKnowledge !== false;
 
     const parsedTextWrapMultiplier = Number(
         typeof normalized.textWrapFontScaleMultiplier === 'string'

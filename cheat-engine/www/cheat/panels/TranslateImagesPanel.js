@@ -1,6 +1,10 @@
 import { Alert } from '../js/AlertHelper.js';
 import { ensureTranslationRuntime } from '../js/translation-runtime/TranslationRuntime.js';
-import { ensureImageExporterRuntime, toLogicalRelativePath } from '../js/ImageExporterRuntime.js';
+import {
+    ensureImageExporterRuntime,
+    onImageExporterRuntimeUpdated,
+    toLogicalRelativePath,
+} from '../js/ImageExporterRuntime.js';
 
 function toPosixPath(value) {
     return String(value || '').replace(/\\/g, '/');
@@ -199,6 +203,9 @@ export default {
             });
         }
 
+        this.unsubscribeExporter = onImageExporterRuntimeUpdated(({ reason }) => {
+            if (['image-sent', 'completed', 'failed'].includes(reason)) this.refreshExportedFiles();
+        });
         this.refreshFolderTree();
         this.refreshExportStatus();
         this._progressPollIntervalId = setInterval(() => {
@@ -207,6 +214,7 @@ export default {
     },
 
     beforeUnmount() {
+        this.unsubscribeExporter();
         clearTimeout(this._filterTimeout);
         if (this._progressPollIntervalId) {
             clearInterval(this._progressPollIntervalId);
@@ -245,11 +253,8 @@ export default {
             this.refreshExportedFiles();
         },
         getCacheRoot() {
-            const nodeRequire = this.getNodeRequire();
-            if (!nodeRequire || !this._runtime) return '';
-            return nodeRequire('path').join(
+            return this._imageExporterRuntime.getCacheRoot(
                 this._runtime.getSplitCacheDirectoryPath(),
-                'img',
                 this.selectedTargetLang
             );
         },
@@ -330,20 +335,8 @@ export default {
                 return;
             }
 
-            const path = nodeRequire('path');
             const sourceRoot = this._imageExporterRuntime.getImageRootAbsolutePath();
-
-            const runtime = this._runtime || ensureTranslationRuntime();
-            if (!runtime || typeof runtime.getSplitCacheDirectoryPath !== 'function') {
-                Alert.error('Translation runtime is unavailable');
-                return;
-            }
-
-            const cacheRoot = path.join(
-                runtime.getSplitCacheDirectoryPath(),
-                'img',
-                this.selectedTargetLang
-            );
+            const cacheRoot = this.getCacheRoot();
 
             try {
                 const exportPromise = this._imageExporterRuntime.startExport({

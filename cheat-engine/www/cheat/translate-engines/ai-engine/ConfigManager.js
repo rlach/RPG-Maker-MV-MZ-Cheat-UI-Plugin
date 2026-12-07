@@ -46,7 +46,8 @@ export class ConfigManager {
               ? payload.models
               : Array.isArray(payload)
                 ? payload
-                : [];
+                : null;
+        if (!candidates) throw new Error('Invalid model list from the translation server.');
 
         const normalized = [];
         for (const item of candidates) {
@@ -297,9 +298,12 @@ export class ConfigManager {
             fetchAiModels: () => this._fetchAiModels(),
             checkAiConnection: async () => {
                 const models = await this._requestModels();
-                if (!this.aiEngine.selectedModel) throw new Error('Select a translation model.');
-                if (!models.includes(this.aiEngine.selectedModel)) {
-                    throw new Error('The selected model is unavailable.');
+                const { selectedModel } = this.aiEngine;
+                if (!models.includes(selectedModel)) {
+                    const message = selectedModel
+                        ? 'The selected model is unavailable.'
+                        : 'Select a translation model.';
+                    throw Object.assign(new Error(message), { code: 'AI_MODEL_UNAVAILABLE' });
                 }
             },
             onChangeAiProvider: this._createPersistedHandler((v) => this._onChangeAiProvider(v)),

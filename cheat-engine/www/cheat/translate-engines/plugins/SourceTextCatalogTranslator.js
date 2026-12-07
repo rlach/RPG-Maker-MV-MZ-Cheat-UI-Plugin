@@ -9,6 +9,7 @@ import { preserveNativeBitmapText } from './BitmapTextCompatibility.js';
 import { BasePluginTranslator } from './BasePluginTranslator.js';
 import { parseJsonSafely, walkNestedJsonLike } from './translators/TranslatorHelpers.js';
 import { TAG_TYPE, TAG_STYLE, TAG_BRACKET } from '../ai-engine/constants.js';
+import { detectTranslationSuspicions } from '../ai-engine/TranslationSuspicions.js';
 
 const DYNAMIC_VALUE_TAG = {
     description: 'Dynamic source text value',
@@ -291,11 +292,39 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
         this.tagEngine = runtime.engine;
     }
 
+    isCatalogMessageSource(text) {
+        return (
+            this.entries.has(text) ||
+            this.templates.some(
+                (entry) =>
+                    ['message', 'message_portrait'].includes(entry.cacheType) &&
+                    entry.pattern.test(text)
+            )
+        );
+    }
+
     cacheMessageTranslation(text, message, runtime = this.getRuntime()) {
+        // A display template is not evidence that an arbitrary dialogue belongs
+        // to this plugin. Never manufacture message cache values from fragments.
+        if (!this.isCatalogMessageSource(text)) return;
+        const key = runtime.getMessageCacheKey(text, { hasPortrait: !!message.faceName() });
+        if (runtime.hasUsableCacheValue(key)) return;
         const translated = this.resolveText(text, runtime, 0, false);
         if (translated !== text) {
-            const key = runtime.getMessageCacheKey(text, { hasPortrait: !!message.faceName() });
-            runtime.setCacheValue(key, translated, { persist: false, notify: false });
+            const suspicions = detectTranslationSuspicions(
+                text,
+                translated,
+                runtime.engine?.tagManager,
+                {
+                    sourceLang: runtime.sourceLang,
+                    targetLang: runtime.targetLang,
+                }
+            );
+            runtime.setCacheValue(key, translated, {
+                persist: false,
+                notify: false,
+                ...(suspicions.length ? { suspicions } : {}),
+            });
         }
     }
 
@@ -341,7 +370,9 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
             const message = window.$gameMessage;
             const sourceTexts = message._texts;
             const source = sourceTexts.join('\n');
-            const translated = translator.resolveText(source, translator.getRuntime(), 0, false);
+            const translated = translator.isCatalogMessageSource(source)
+                ? translator.resolveText(source, translator.getRuntime(), 0, false)
+                : source;
             if (translated !== source) message._texts = translated.split('\n');
             try {
                 return start.apply(this, args);
