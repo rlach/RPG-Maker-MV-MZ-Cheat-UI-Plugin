@@ -204,7 +204,8 @@ export default {
         }
 
         this.unsubscribeExporter = onImageExporterRuntimeUpdated(({ reason }) => {
-            if (['image-sent', 'completed', 'failed'].includes(reason)) this.refreshExportedFiles();
+            if (['image-sent', 'image-removed', 'completed', 'failed'].includes(reason))
+                this.refreshExportedFiles();
         });
         this.refreshFolderTree();
         this.refreshExportStatus();

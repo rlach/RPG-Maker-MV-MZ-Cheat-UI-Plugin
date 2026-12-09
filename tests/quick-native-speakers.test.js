@@ -501,3 +501,15 @@ it.each([
  expect(getQuickTranslationState().patternSelection).toBe(null);
  expect(run).toHaveBeenCalledTimes(2);
 });
+
+it.each([true, false])('uses the taskbar setting when Quick Start needs a pattern (%s)', async (enabled) => {
+    const { runtime } = setup('MZ', 0, 4);
+    runtime.quickStartUseAiNamePatternSelection = false;
+    runtime.flashTaskbarOnTranslationComplete = enabled;
+    const requestAttention = vi.fn();
+    window.nw = { Window: { get: () => ({ requestAttention }) } };
+    window.document = { hasFocus: () => false };
+    await quickTranslate(runtime);
+    expect(getQuickTranslationState().patternSelection).toBeTruthy();
+    expect(requestAttention.mock.calls).toEqual(enabled ? [[true]] : []);
+});

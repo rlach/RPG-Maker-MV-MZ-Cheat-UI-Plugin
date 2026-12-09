@@ -203,10 +203,6 @@ export class TranslationBatchManager {
             targetSet.add('variable_value');
             return;
         }
-
-        if (kind === 'koharu') {
-            targetSet.add('koharu');
-        }
     }
 
     addCacheTypesFromRequestItems(targetSet, kind, request = {}) {

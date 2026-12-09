@@ -150,3 +150,87 @@ describe('request output budget', () => {
         ).toBe('');
     });
 });
+
+describe('multimodal requests', () => {
+    it('sends the configured reasoning effort without changing the image bytes', async () => {
+        const engine = new AIEngine({ sourceLang: 'ja', targetLang: 'en' });
+        engine.reasoningEffort = 'none';
+        const content = [
+            { type: 'text', text: 'Read this image.' },
+            { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAAAAAAAAAA' } },
+        ];
+        const requestFetch = vi.fn(
+            async () =>
+                new Response(
+                    JSON.stringify({
+                        choices: [
+                            {
+                                message: {
+                                    content: '{"regions":[]}',
+                                    reasoning_content: 'discard this',
+                                },
+                            },
+                        ],
+                    })
+                )
+        );
+        vi.stubGlobal('window', { chromiumFetch: requestFetch });
+        const response = await engine.requestChatCompletion({
+            stream: false,
+            messages: [{ role: 'user', content }],
+        });
+        expect(JSON.parse(requestFetch.mock.calls[0][1].body)).toMatchObject({
+            reasoning_effort: 'none',
+            messages: [{ role: 'user', content }],
+        });
+        expect(response.text).toBe('{"regions":[]}');
+    });
+
+    it('skips a pre-aborted queued request', async () => {
+        const engine = new AIEngine({});
+        const requestFetch = vi.fn();
+        vi.stubGlobal('window', { chromiumFetch: requestFetch });
+        const controller = new AbortController();
+        controller.abort();
+        await engine.requestChatCompletion({ messages: [] }, { signal: controller.signal });
+        expect(requestFetch).not.toHaveBeenCalled();
+    });
+});
+
+it('reserves completion requests for the image translation job while it holds the exclusive lock', async () => {
+    const engine = new AIEngine({ nonOtfTranslationProcess: { active: true, exclusive: true } });
+    const requestFetch = vi.fn(
+        async () =>
+            new Response(
+                JSON.stringify({
+                    choices: [{ message: { content: '{"regions":[]}' } }],
+                })
+            )
+    );
+    vi.stubGlobal('window', { chromiumFetch: requestFetch });
+    const request = { stream: false, messages: [{ role: 'user', content: 'Translate' }] };
+    await expect(engine.requestChatCompletion(request)).rejects.toThrow(
+        'Image translation is in progress'
+    );
+    expect(requestFetch).not.toHaveBeenCalled();
+    await expect(
+        engine.requestChatCompletion(request, { exclusiveOwner: true })
+    ).resolves.toMatchObject({ text: '{"regions":[]}' });
+});
+
+
+it.each([false, true])('flashes only for a stopping HTTP 502 (recoverable: %s)', async (recoverable) => {
+    const notify = vi.fn();
+    const requestAttention = vi.fn();
+    const engine = new AIEngine({ notify, flashTaskbarOnTranslationComplete: true });
+    vi.stubGlobal('window', {
+        chromiumFetch: vi.fn().mockResolvedValue(new Response(null, { status: 502 })),
+        document: { hasFocus: () => false },
+        nw: { Window: { get: () => ({ requestAttention }) } },
+    });
+    const request = { stream: false, messages: [{ role: 'user', content: 'Translate' }] };
+    await expect(engine.requestChatCompletion(request, { recoverableConnectionError: recoverable }))
+        .rejects.toMatchObject({ detail: 'HTTP 502' });
+    expect(notify).toHaveBeenCalledTimes(recoverable ? 0 : 1);
+    expect(requestAttention.mock.calls).toEqual(recoverable ? [] : [[true]]);
+});

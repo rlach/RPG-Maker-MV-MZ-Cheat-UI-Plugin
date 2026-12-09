@@ -6,6 +6,7 @@ export class LlmConnectionError extends Error {
     constructor(detail) {
         super(`${LLM_CONNECTION_MESSAGE} (${detail})`);
         this.name = 'LlmConnectionError';
+        this.detail = detail;
         this.code = LLM_CONNECTION_ERROR;
     }
 }

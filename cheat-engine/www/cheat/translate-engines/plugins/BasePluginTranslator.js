@@ -482,21 +482,26 @@ export class BasePluginTranslator extends BasePhase {
             }
 
             const cacheKey = runtime.getCacheKey(text, currentCacheType);
-            if (options.trackUsage !== false)
-                runtime.trackCacheKeyUsage(cacheKey, {
-                    harvestMissing: options.harvestMissing ?? true,
-                });
-
             if (!runtime.hasUsableCacheValue(cacheKey)) {
                 continue;
             }
 
             const cached = runtime.translationCache.get(cacheKey);
             if (this.isUsableText(cached)) {
+                if (options.trackUsage !== false)
+                    runtime.trackCacheKeyUsage(cacheKey, {
+                        harvestMissing: options.harvestMissing ?? true,
+                    });
                 return cached;
             }
         }
 
+        // Fallback namespaces are lookup candidates, not additional source owners.
+        const ownerType = cacheTypes.find((type) => this.isUsableText(type));
+        if (ownerType && options.trackUsage !== false)
+            runtime.trackCacheKeyUsage(runtime.getCacheKey(text, ownerType), {
+                harvestMissing: options.harvestMissing ?? true,
+            });
         return missValue;
     }
 

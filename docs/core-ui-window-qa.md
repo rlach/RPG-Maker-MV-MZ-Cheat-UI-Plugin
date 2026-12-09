@@ -18,7 +18,7 @@ inventory records retain raw identity when referenced by reactive forms.
 
 Tag Manager displays the source newline as `\n`, with separate transport symbol
 and LLM encoding columns. Notifications queue with independent timeouts.
-Koharu remains hidden while its integration service is unavailable.
+Use Images → Translation for image text and Translations → Cache Manager for its cache keys.
 
 ## Automated validation
 

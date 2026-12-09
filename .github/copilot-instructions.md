@@ -61,7 +61,7 @@ When adding a new runtime/store:
 - Game-specific translators are allowed only for author-written custom plugins or hardcoded game-specific behavior that cannot be covered by a reusable plugin translator.
 - Follow `.github/prompts/plugin-translation.prompt.md` for translator implementation.
 - Inspect game `data` JSON files and `js/plugins` sources; both directories may be inside `www`. Never modify the source game.
-- Translate text only. If requested labels are baked into images, report the exact image paths and leave replacement to the image translation workflow. Do not add text overlays.
+- If labels are baked into images, report the exact asset paths and direct the user to **Images → Image Translation**. Keep overlays and rendering in the shared image translation system. Do not write asset-specific overlays in plugin or game translators.
 - Increment the root `package.json` patch version by exactly one per requested change, including tasks touching several translators.
 - Write all repository documentation and code comments in English.
 

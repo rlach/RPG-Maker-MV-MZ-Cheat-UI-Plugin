@@ -1,31 +1,26 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ensureTranslationRuntime } from '../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslationRuntime.js';
+import TranslateNamesPanel from '../../../../../cheat-engine/www/cheat/panels/TranslateNamesPanel.js';
+
+const stubWindow = vi.hoisted(() => {
+    const setup = () => vi.stubGlobal('window', {
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+    });
+    setup();
+    return setup;
+});
+
+beforeEach(stubWindow);
 
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
 
-async function loadModules() {
-    vi.stubGlobal('window', {
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-    });
-    const [{ translateOnTheFlyCoreMethods }, { ensureTranslationRuntime }, panelModule] =
-        await Promise.all([
-            import('../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslateOnTheFlyCoreMethods.js'),
-            import('../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslationRuntime.js'),
-            import('../../../../../cheat-engine/www/cheat/panels/TranslateNamesPanel.js'),
-        ]);
-    return {
-        ensureTranslationRuntime,
-        TranslateNamesPanel: panelModule.default,
-    };
-}
-
 describe('TranslateNamesPanel', () => {
-    it('shows a generated regex immediately even when validation rejects its syntax', async () => {
-        const { ensureTranslationRuntime, TranslateNamesPanel } = await loadModules();
+    it('shows a generated regex immediately even when validation rejects its syntax', () => {
         const runtime = ensureTranslationRuntime();
         const vm = { ...TranslateNamesPanel.data(), refresh: vi.fn() };
         TranslateNamesPanel.created.call(vm);
@@ -40,8 +35,7 @@ describe('TranslateNamesPanel', () => {
             vm.unsubscribeNames();
         }
     });
-    it('persists empty translation when user clears the field and stays empty after refresh', async () => {
-        const { ensureTranslationRuntime, TranslateNamesPanel } = await loadModules();
+    it('persists empty translation when user clears the field and stays empty after refresh', () => {
         const runtime = ensureTranslationRuntime();
         runtime.sourceLang = 'ja';
         runtime.targetLang = 'en';

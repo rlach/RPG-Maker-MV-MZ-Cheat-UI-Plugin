@@ -1,6 +1,20 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { TranslationRuntime } from '../../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslationRuntime.js';
+
+const stubWindow = vi.hoisted(() => {
+    const setup = () => vi.stubGlobal('window', {
+        ...globalThis,
+        __CHEAT_EXTERNAL_WINDOW__: false,
+    });
+    setup();
+    return setup;
+});
+
+beforeEach(stubWindow);
+afterEach(() => vi.unstubAllGlobals());
+
 
 const RUNTIME_DIR = join(
     __dirname,
@@ -9,8 +23,7 @@ const RUNTIME_DIR = join(
 
 describe('TranslationRuntime contract', () => {
     describe('notify system', () => {
-        it('dispatches notifications to subscribed listeners', async () => {
-            const { TranslationRuntime } = await importRuntime();
+        it('dispatches notifications to subscribed listeners', () => {
             const runtime = new TranslationRuntime();
             const calls = [];
 
@@ -24,8 +37,7 @@ describe('TranslationRuntime contract', () => {
             ]);
         });
 
-        it('onNotify returns unsubscribe function', async () => {
-            const { TranslationRuntime } = await importRuntime();
+        it('onNotify returns unsubscribe function', () => {
             const runtime = new TranslationRuntime();
             const calls = [];
 
@@ -37,8 +49,7 @@ describe('TranslationRuntime contract', () => {
             expect(calls).toEqual(['before']);
         });
 
-        it('offNotify removes listener', async () => {
-            const { TranslationRuntime } = await importRuntime();
+        it('offNotify removes listener', () => {
             const runtime = new TranslationRuntime();
             const calls = [];
 
@@ -51,8 +62,7 @@ describe('TranslationRuntime contract', () => {
             expect(calls).toEqual(['first']);
         });
 
-        it('supports multiple listeners', async () => {
-            const { TranslationRuntime } = await importRuntime();
+        it('supports multiple listeners', () => {
             const runtime = new TranslationRuntime();
             const a = [];
             const b = [];
@@ -67,15 +77,13 @@ describe('TranslationRuntime contract', () => {
     });
 
     describe('message skip provider', () => {
-        it('defaults to false', async () => {
-            const { TranslationRuntime } = await importRuntime();
+        it('defaults to false', () => {
             const runtime = new TranslationRuntime();
 
             expect(runtime._isMessageSkipActive()).toBe(false);
         });
 
-        it('uses injected provider', async () => {
-            const { TranslationRuntime } = await importRuntime();
+        it('uses injected provider', () => {
             const runtime = new TranslationRuntime();
 
             runtime.setMessageSkipProvider(() => true);
@@ -87,8 +95,7 @@ describe('TranslationRuntime contract', () => {
     });
 
     describe('queue ETA', () => {
-        it('uses queue char progress rather than cache completion', async () => {
-            const { TranslationRuntime } = await importRuntime();
+        it('uses queue char progress rather than cache completion', () => {
             const runtime = new TranslationRuntime();
 
             runtime.dryRunExecutedAtLeastOnce = true;
@@ -137,17 +144,4 @@ function assertNoImportInRuntimeFiles(pattern) {
             }
         }
     }
-}
-
-async function importRuntime() {
-    // Dynamic import to allow test-level mocking of dependencies
-    vi.stubGlobal('window', {
-        ...globalThis,
-        __CHEAT_EXTERNAL_WINDOW__: false,
-    });
-
-    const mod = await import(
-        '../../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslationRuntime.js'
-    );
-    return mod;
 }

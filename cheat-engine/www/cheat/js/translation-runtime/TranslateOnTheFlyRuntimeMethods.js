@@ -1,3 +1,8 @@
+import {
+    ensureImageExporterRuntime,
+    onImageExporterRuntimeUpdated,
+} from '../ImageExporterRuntime.js';
+import { ensureImageTranslationRuntime } from '../ImageTranslationRuntime.js';
 import { normalizeVariableEscapeText, resolveReferenceName } from './VariableEscapeText.js';
 import { installSaveMapNameDisplay } from './SaveMapNameDisplay.js';
 import { createTranslationBatchManager } from '../../translate-engines/batch-manager/TranslationBatchManagerFactory.js';
@@ -353,7 +358,7 @@ export const translateOnTheFlyRuntimeMethods = {
             );
         };
 
-        const findImagePath = createTranslatedImagePathResolver();
+        let findImagePath = createTranslatedImagePathResolver();
         const resolveTranslatedImagePath = (folder, filename) => {
             if (!shouldUseImageCacheTranslation()) {
                 return null;
@@ -394,7 +399,14 @@ export const translateOnTheFlyRuntimeMethods = {
                 return null;
             }
 
-            const translatedImageDirectory = `${splitCacheDirectory}/img/${self.targetLang}/${relativeImageFolder}`;
+            const cacheRoot = ensureImageExporterRuntime().getCacheRoot(
+                splitCacheDirectory,
+                self.targetLang
+            );
+            const translatedImageDirectory = nodeRequire('path').join(
+                cacheRoot,
+                relativeImageFolder
+            );
             return findImagePath(translatedImageDirectory, baseFileName);
         };
 
@@ -417,18 +429,31 @@ export const translateOnTheFlyRuntimeMethods = {
             }
 
             ImageManager.loadBitmap = function (folder, filename, hue, smooth) {
-                const translatedImagePath = resolveTranslatedImagePath(folder, filename);
-                if (!translatedImagePath) {
-                    const originalBitmap = ImageManager._translateOriginalLoadBitmap.call(
+                const loadOriginal = () =>
+                    ImageManager._translateOriginalLoadBitmap.call(
                         this,
                         folder,
                         filename,
                         hue,
                         smooth
                     );
-
-                    return originalBitmap;
+                if (shouldUseImageCacheTranslation()) {
+                    try {
+                        const worker = ensureImageTranslationRuntime();
+                        const replacement = worker.findReplacement(self, folder, filename);
+                        if (replacement)
+                            return worker.translatedBitmap(
+                                replacement,
+                                hue,
+                                smooth,
+                                loadOriginal()
+                            );
+                    } catch (error) {
+                        console.warn('[ImageTranslation] Cannot load image variant', error);
+                    }
                 }
+                const translatedImagePath = resolveTranslatedImagePath(folder, filename);
+                if (!translatedImagePath) return loadOriginal();
 
                 try {
                     const nodeRequire = globalThis?.require;
@@ -516,6 +541,11 @@ export const translateOnTheFlyRuntimeMethods = {
                 }
             };
 
+            onImageExporterRuntimeUpdated(({ reason }) => {
+                if (reason === 'image-removed' || reason === 'image-sent') {
+                    findImagePath = createTranslatedImagePathResolver();
+                }
+            });
             ImageManager._translateImageCacheHookInstalled = true;
             console.log('[TranslateOnTheFly] ImageManager image-cache hook installed');
             return true;

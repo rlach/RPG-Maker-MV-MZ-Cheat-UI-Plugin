@@ -13,6 +13,19 @@ const MPP_CHOICE_EX_OP1_ADD_CHOICE_COMMANDS = new Set(['addcustomchoice', 'é¸æŠ
 
 const runtimeGlobal = /** @type {any} */ (globalThis);
 
+/** MPP_ChoiceEX's native if/en suffixes are executable conditions, not prose.
+ * Mask the complete expression and require its placeholder to survive unchanged. */
+export const MPP_CHOICE_CONDITION_TAGS = ['if', 'en'].map((tagSymbol) => ({
+    description: 'MPP ChoiceEX choice condition (immutable game logic)',
+    type: 'withCustomParameter',
+    style: 'plain',
+    tagSymbol,
+    bracket: '(',
+    maskValue: true,
+    requiredConsistency: true,
+    consistencyMode: 'full',
+}));
+
 function normalizeChoiceDisplayText(choiceText) {
     const original = String(choiceText || '');
     return original.replace(/\s?if\((.+?)\)/i, '').replace(/\s?en\((.+?)\)/i, '');
@@ -84,6 +97,7 @@ export class MppChoiceExTranslator extends BasePluginTranslator {
     }
 
     enablePluginTranslation() {
+        this.registerPluginCustomTags(MPP_CHOICE_CONDITION_TAGS);
         if (runtimeGlobal[RUNTIME_HOOK_GUARD]) {
             return true;
         }

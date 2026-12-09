@@ -4,9 +4,9 @@ Always read and follow `.github/copilot-instructions.md` and `.github/prompts/pl
 
 ## Core Workflow & Constraints
 
-1. **Images / Graphics Are Out of Scope**:
+1. **Use the shared Image Translation workflow**:
    - Before writing a translator for untranslated UI elements, verify whether the text is rendered dynamically or baked into an image (`img/pictures/`, `img/system/`, `img/titles1/`, etc.).
-   - If it is an image, do **not** translate it or create text overlays. Inform the user that it is a graphic for the graphic designer and list the exact image file paths.
+   - If text is baked into an image, list the exact asset paths and direct the user to **Images → Image Translation**. Keep image overlays and rendering in the shared image translation system. Do not write asset-specific overlays in plugin or game translators.
 
 2. **Generic vs. Game-Specific Plugin Translators**:
    - **Generic Plugin**: Create or update a dedicated translator per plugin (`cheat-engine/www/cheat/translate-engines/plugins/translators/`) so any future game using that plugin works automatically.

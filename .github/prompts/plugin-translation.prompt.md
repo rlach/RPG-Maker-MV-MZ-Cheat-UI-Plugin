@@ -149,7 +149,7 @@ Output requirements in final response:
 
 9. Image handling
 
-If user complains some of the text is not translated and code analysis shows the text is part of an image/texture do not make random solutions like overlaying text over the image. Inform user about the situation and ask for clarification on how they want to proceed. Remind user there's image extractor tools available in cheat engine that can be used to extract the text from the image, which can then be translated and re-inserted as a new image. Do not automate this process beyond existing tools.
+If text is baked into an image or texture, report the exact asset paths and direct the user to **Images → Image Translation**. Keep overlays and rendering in the shared image translation system. Do not write asset-specific overlays in plugin or game translators.
 
 ## Preserve translation source identity
 

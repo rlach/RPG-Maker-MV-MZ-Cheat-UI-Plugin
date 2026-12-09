@@ -1,3 +1,9 @@
+import {
+    DEFAULT_IMAGE_OUTLINE_WIDTH,
+    DEFAULT_IMAGE_REPLACEMENT_STYLE,
+    normalizeImageOutlineWidth,
+} from '../js/ImageTranslationGeometry.js';
+import { ensureImageTranslationRuntime } from '../js/ImageTranslationRuntime.js';
 import { DEFAULT_SYSTEM_PROMPT } from '../translate-engines/ai-engine/constants.js';
 import { onTranslateCacheRuntimeChanged } from '../js/TranslateCacheRuntime.js';
 import TranslationConnection from '../components/TranslationConnection.js';
@@ -54,6 +60,19 @@ export default {
             @click.self.stop
             @update:model-value="onChangeEnableImageReplacement">
         </v-switch>
+        <v-select
+            v-if="enableImageReplacement"
+            v-model="imageReplacementStyle"
+            :items="[{ title: 'Translucent background', value: 'shade' }, { title: 'Erase region', value: 'erase' }, { title: 'Translucent text outline', value: 'outline' }]"
+            label="Image translation replacement style" density="compact"
+            @keydown.stop>
+        </v-select>
+        <v-text-field
+            v-if="enableImageReplacement && imageReplacementStyle === 'outline'"
+            :model-value="imageOutlineWidth" type="number" min="0.5" max="12" step="0.5"
+            label="Text outline width (px)" density="compact"
+            @keydown.stop @change="setImageOutlineWidth($event.target.value)">
+        </v-text-field>
 
         <v-switch
             v-model="enableRealtime"
@@ -122,7 +141,7 @@ export default {
     <v-card-subtitle class="pb-0 mt-2 font-weight-bold">Taskbar notifications</v-card-subtitle>
     <v-card-text class="py-0">
         <v-switch v-model="flashTaskbarOnTranslationComplete"
-            label="Flash taskbar icon when translation finishes"
+            label="Flash taskbar for translation completion and prompts"
             hint="After success or failure, flash the game window's icon until it receives focus. Requires NW.js."
             persistent-hint density="compact" @update:model-value="callRuntime('saveSettings')">
         </v-switch>
@@ -493,6 +512,33 @@ export default {
     computed: {
         ...runtimeStateProxyComputed,
 
+        imageReplacementStyle: {
+            get() {
+                void this.stateVersion;
+                void this.targetLang;
+                if (!this._runtime?.getSplitCacheDirectoryPath())
+                    return DEFAULT_IMAGE_REPLACEMENT_STYLE;
+                return (
+                    ensureImageTranslationRuntime().store(this._runtime).settings.mode ||
+                    DEFAULT_IMAGE_REPLACEMENT_STYLE
+                );
+            },
+            set(mode) {
+                const worker = ensureImageTranslationRuntime();
+                const store = worker.store(this._runtime);
+                worker.saveSettings(store, { ...store.settings, mode });
+                this.stateVersion++;
+            },
+        },
+
+        imageOutlineWidth() {
+            void this.stateVersion;
+            void this.targetLang;
+            if (!this._runtime?.getSplitCacheDirectoryPath()) return DEFAULT_IMAGE_OUTLINE_WIDTH;
+            const store = ensureImageTranslationRuntime().store(this._runtime);
+            return normalizeImageOutlineWidth(store.settings.outlineWidth);
+        },
+
         aiSystemPromptIsModified() {
             return this.aiSystemPrompt !== DEFAULT_SYSTEM_PROMPT;
         },
@@ -574,6 +620,16 @@ export default {
     },
 
     methods: {
+        setImageOutlineWidth(value) {
+            const worker = ensureImageTranslationRuntime();
+            const store = worker.store(this._runtime);
+            worker.saveSettings(store, {
+                ...store.settings,
+                outlineWidth: normalizeImageOutlineWidth(value),
+            });
+            this.stateVersion++;
+        },
+
         syncRuntimeRefs() {
             if (!this._runtime) {
                 return;

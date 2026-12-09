@@ -1,3 +1,4 @@
+import { HitozumaClickerTranslator } from './translators/HitozumaClickerTranslator.js';
 import { NightmareUiTranslator } from './translators/NightmareUiTranslator.js';
 import { RubyTextTranslator } from './translators/RubyTextTranslator.js';
 import { ManoEnemyHelpWindowTranslator } from './translators/ManoEnemyHelpWindowTranslator.js';
@@ -453,6 +454,7 @@ class PluginTranslatorRegistry {
             VisuQteTriggerTranslator,
             YepItemCoreTranslator,
             YepBattleAniSpeedOptTranslator,
+            HitozumaClickerTranslator,
             NightmareUiTranslator,
             RubyTextTranslator,
             ManoEnemyHelpWindowTranslator,

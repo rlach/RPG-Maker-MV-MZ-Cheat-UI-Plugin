@@ -24,6 +24,18 @@ export function findTranslatedImagePath(fs, path, directory, basename) {
     return null;
 }
 
+export function decodedCacheImageUrl(bytes, runtime = globalThis) {
+    const source = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const decrypter = runtime.Decrypter;
+    const utils = runtime.Utils;
+    const decoder = typeof decrypter?.decryptArrayBuffer === 'function' ? decrypter : utils;
+    if (typeof decoder?.decryptArrayBuffer !== 'function') {
+        throw new Error('Image decryption API is unavailable');
+    }
+    const decoded = decoder.decryptArrayBuffer(source);
+    return `data:image/png;base64,${runtime.require('buffer').Buffer.from(decoded).toString('base64')}`;
+}
+
 // Retain decoded URLs so ImageManager can reuse its normal bitmap/hue cache.
 export function createEncryptedImageLoader() {
     const urls = new Map();
@@ -31,18 +43,7 @@ export function createEncryptedImageLoader() {
         let url = urls.get(filename);
         if (!url) {
             const bytes = globalThis.require('fs').readFileSync(filename);
-            const source = bytes.buffer.slice(
-                bytes.byteOffset,
-                bytes.byteOffset + bytes.byteLength
-            );
-            const decrypter = globalThis.Decrypter;
-            const utils = globalThis.Utils;
-            const decoder = typeof decrypter?.decryptArrayBuffer === 'function' ? decrypter : utils;
-            if (typeof decoder?.decryptArrayBuffer !== 'function') {
-                throw new Error('Image decryption API is unavailable');
-            }
-            const decoded = decoder.decryptArrayBuffer(source);
-            url = `data:image/png;base64,${globalThis.require('buffer').Buffer.from(decoded).toString('base64')}`;
+            url = decodedCacheImageUrl(bytes);
             urls.set(filename, url);
         }
         const bitmap =

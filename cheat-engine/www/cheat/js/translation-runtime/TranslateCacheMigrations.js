@@ -19,11 +19,12 @@
  *         causing spurious duplicate keys.
  *   v2 – Migrate legacy text.{langPair}.cache.json buckets into
  *         message.{langPair}.cache.json and remove text buckets.
+ *   v3 – Merge legacy Koharu text into the images cache.
  */
 
 const SETTINGS_FILE_NAME = 'cache-settings.json';
 
-export const CURRENT_CACHE_VERSION = 2;
+export const CURRENT_CACHE_VERSION = 3;
 
 // ---------------------------------------------------------------------------
 // Public helpers used by the main runtime
@@ -123,6 +124,7 @@ export function runCacheMigrationsIfNeeded(runtime) {
         _persistAllBucketsSync(runtime);
     }
 
+    if (storedVersion < 3) _migrateImageBuckets(runtime);
     writeCacheSettings(runtime, { version: CURRENT_CACHE_VERSION });
 
     console.log(
@@ -389,7 +391,7 @@ function _persistAllBucketsSync(runtime) {
 
         const textKey = compositeKey.slice(prefix.length);
         if (!buckets.has(bucketId)) {
-            buckets.set(bucketId, {});
+            buckets.set(bucketId, Object.create(null));
         }
         buckets.get(bucketId)[textKey] = value;
     }
@@ -399,5 +401,31 @@ function _persistAllBucketsSync(runtime) {
         if (filePath) {
             runtime.writeJsonFileAtomicSync(filePath, payload);
         }
+    }
+}
+
+function _migrateImageBuckets(runtime) {
+    const cache = runtime.translationCache;
+    const legacyBuckets = new Set();
+    for (const [key, value] of [...cache]) {
+        if (!key.startsWith('koharu:')) continue;
+        const parsed = runtime.parseCompositeCacheKey(key);
+        if (!parsed) continue;
+        const replacement = 'images:' + key.slice('koharu:'.length);
+        if (!_hasUsableTextTranslation(cache.get(replacement))) cache.set(replacement, value);
+        cache.delete(key);
+        const seen = runtime.lastSeenByCacheKey;
+        if (seen?.has(key)) {
+            seen.set(replacement, Math.max(seen.get(key), seen.get(replacement) || 0));
+            seen.delete(key);
+        }
+        legacyBuckets.add(runtime.getCacheBucketId('koharu', parsed.langPair));
+    }
+    if (!legacyBuckets.size) return;
+    _persistAllBucketsSync(runtime);
+    const fs = runtime.getCacheFileSystem();
+    for (const bucketId of legacyBuckets) {
+        const path = runtime.getSplitCacheFilePathFromBucketId(bucketId);
+        if (path && fs.existsSync(path)) fs.unlinkSync(path);
     }
 }

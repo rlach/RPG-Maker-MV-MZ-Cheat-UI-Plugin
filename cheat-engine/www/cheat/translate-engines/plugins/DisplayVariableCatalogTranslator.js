@@ -1,5 +1,6 @@
 import { createDisplayReferenceCatalogEntry } from './translators/TranslatorHelpers.js';
 import { SourceTextCatalogTranslator } from './SourceTextCatalogTranslator.js';
+import { completeDisplayCatalogEntries } from './DisplaySourceText.js';
 import {
     extractJavaScriptTextCatalog,
     readJavaScriptLiteralData,
@@ -95,7 +96,7 @@ export class DisplayVariableCatalogTranslator extends SourceTextCatalogTranslato
             if (type !== 4 || ![...this.displayVariables].some((id) => id >= start && id <= end))
                 continue;
             const catalog = extractJavaScriptTextCatalog(`const display = ${value}`);
-            for (const entry of catalog.entries) {
+            for (const entry of completeDisplayCatalogEntries(catalog.entries)) {
                 const formatted = entry.parts
                     ? entry
                     : createDisplayReferenceCatalogEntry(entry.text);

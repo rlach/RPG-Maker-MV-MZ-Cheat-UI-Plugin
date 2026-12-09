@@ -1,9 +1,15 @@
 import { SourceTextCatalogTranslator } from '../SourceTextCatalogTranslator.js';
 import { DTextPictureTranslator } from './DTextPictureTranslator.js';
 import { collectScriptVariableAssignments } from '../ScriptVariableAssignments.js';
+import { readOriginalPluginEventLists } from './TranslatorHelpers.js';
+import {
+    normalizeDisplaySourceText,
+    hasDisplayTextContent,
+    completeDisplayCatalogEntries,
+} from '../DisplaySourceText.js';
 
 // A literal newline is distinct from actor references and YEP name-box tags.
-const normalizeDisplayNewlines = (text) => text.replace(/\\n(?!\[|<|[A-Za-z0-9_])/g, '\n');
+const normalizeDisplayNewlines = normalizeDisplaySourceText;
 
 /**
  * Event-authored UI for TMSimpleWindow v1.2.0, DTextPicture, and
@@ -30,19 +36,27 @@ export class EventUiTextTranslator extends SourceTextCatalogTranslator {
         return 'Event UI text (reports and business)';
     }
     getCacheType() {
-        return 'plugin_event_ui_text';
+        return typeof window !== 'undefined' && this.findPluginEntry('DTextPicture')?.status
+            ? 'plugin_dtext'
+            : 'plugin_event_ui_text';
     }
     getSourcePluginNames() {
         return [];
     }
 
+    shouldScanEventData() {
+        return false;
+    }
+
+    async buildCatalog() {
+        // Event commands in the live database can already contain display values.
+        for (const list of await readOriginalPluginEventLists()) this.collectCommandTexts(list);
+        return super.buildCatalog();
+    }
+
     isUsableText(value) {
         if (!super.isUsableText(value)) return false;
-        // Counts, amounts and measurements are game data, including individual
-        // glyphs emitted by DTextPicture's renderer. Ignore stale numeric caches.
-        // eslint-disable-next-line no-control-regex -- RPG Maker ESC-prefixed controls.
-        const visible = value.replace(/(?:\\|\x1b)[A-Za-z]+\[[^\]]*\]/g, '').trim();
-        return !!visible && !/^[\d\s.,+\-/:％%]+(?:ml|l|kg|g|cm|m)?$/i.test(visible);
+        return hasDisplayTextContent(value);
     }
 
     collectMapTexts() {
@@ -110,15 +124,12 @@ export class EventUiTextTranslator extends SourceTextCatalogTranslator {
                 if (operand !== 4 || typeof value !== 'string') continue;
                 this.collectVariableReferences(value);
                 const catalog = this.extractCatalog(value);
-                for (const entry of catalog.entries) {
+                for (const entry of completeDisplayCatalogEntries(catalog.entries)) {
                     entry.text = normalizeDisplayNewlines(entry.text);
                     if (entry.parts)
                         entry.parts = entry.parts.map((part) => normalizeDisplayNewlines(part));
                     this.entries.set(entry.text, entry);
                     this.collectVariableReferences(entry.text);
-                    if (!entry.parts)
-                        for (const line of entry.text.split('\n'))
-                            if (this.isUsableText(line)) this.entries.set(line, { text: line });
                 }
             }
         } while (found);

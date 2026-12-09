@@ -187,7 +187,7 @@ export class TagManager {
             const sym = String(entry.tagSymbol || '');
             if (!sym) continue;
 
-            if (entry.style === TAG_STYLE.XML) {
+            if (entry.style === TAG_STYLE.XML || entry.style === TAG_STYLE.PLAIN) {
                 // XML tags are not detected by ESC_TAG_RE, skip
                 continue;
             }
@@ -437,7 +437,9 @@ export class TagManager {
             };
         }
 
-        // ---- Escape-style tags (default / legacy): \Symbol, \Symbol[N], \Symbol<v> ----
+        // Plain plugin controls share masking/validation but have no backslash.
+        const sourcePrefix = config.style === TAG_STYLE.PLAIN ? '' : ESCAPE_PREFIX_PATTERN;
+        const sourceFlags = config.style === TAG_STYLE.PLAIN ? 'g' : 'gi';
 
         if (config.type === TAG_TYPE.WITH_NUMERIC_PARAMETER) {
             return {
@@ -445,8 +447,8 @@ export class TagManager {
                 key,
                 tagId,
                 prePattern: new RegExp(
-                    String.raw`${ESCAPE_PREFIX_PATTERN}${escapedSymbol}\[(\d+)\]`,
-                    'gi'
+                    String.raw`${sourcePrefix}${escapedSymbol}\[(\d+)\]`,
+                    sourceFlags
                 ),
                 postPattern: this.syntax.pattern(String.raw`${tagId}(\d+)`),
             };
@@ -457,10 +459,7 @@ export class TagManager {
                 ...config,
                 key,
                 tagId,
-                prePattern: new RegExp(
-                    `${ESCAPE_PREFIX_PATTERN}${escapedSymbol}(?![A-Za-z])`,
-                    'gi'
-                ),
+                prePattern: new RegExp(`${sourcePrefix}${escapedSymbol}(?![A-Za-z])`, sourceFlags),
                 postPattern: this.syntax.pattern(tagId),
             };
         }
@@ -477,8 +476,8 @@ export class TagManager {
                 tagId,
                 bracketClose: close,
                 prePattern: new RegExp(
-                    `${ESCAPE_PREFIX_PATTERN}${escapedSymbol}${escapedOpen}${valueCapture}${escapedClose}`,
-                    'gi'
+                    `${sourcePrefix}${escapedSymbol}${escapedOpen}${valueCapture}${escapedClose}`,
+                    sourceFlags
                 ),
                 postPattern: this.syntax.pattern(
                     `${tagId}${escapedOpen}${valueCapture}${escapedClose}`
@@ -520,6 +519,25 @@ export class TagManager {
                 result = next;
             }
         }
+        return result;
+    }
+
+    withProtectedPlainControls(text, transform) {
+        if (typeof text !== 'string') return transform(text);
+        let marker = '\uE000PLUGIN_CONTROL';
+        while (text.includes(marker)) marker += '_';
+        const controls = [];
+        let prepared = text;
+        for (const entry of this.customParameterEntries) {
+            if (entry.style !== TAG_STYLE.PLAIN || !entry.maskValue) continue;
+            prepared = this.replaceEscapeStyleCustomTags(prepared, entry, (_value, token) => {
+                const id = controls.push(token) - 1;
+                return `${marker}${id}\uE001`;
+            }).text;
+        }
+        let result = transform(prepared);
+        for (let id = 0; id < controls.length; id++)
+            result = result.split(`${marker}${id}\uE001`).join(controls[id]);
         return result;
     }
 
@@ -706,6 +724,34 @@ export class TagManager {
         }
         let result = this.prepareTranslationText(text);
         const actualCounts = {};
+        // Plain controls are executable plugin syntax. Only encoded placeholders
+        // may restore them; never accept code invented in the model's prose.
+        const plainEntries = this.customParameterEntries.filter(
+            (entry) => entry.style === TAG_STYLE.PLAIN && entry.maskValue
+        );
+        let ordinaryText = result;
+        const encodedRanges = this.mergeOverlappingRanges(
+            (plainEntries.length ? this.syntax.tokens(result) : []).map((token) => ({
+                start: token.index,
+                end: token.end,
+            }))
+        );
+        for (const range of encodedRanges.reverse())
+            ordinaryText = ordinaryText.slice(0, range.start) + ordinaryText.slice(range.end);
+        for (const entry of plainEntries) {
+            if (
+                entry.style === TAG_STYLE.PLAIN &&
+                this.replaceEscapeStyleCustomTags(ordinaryText, entry, () => '').count
+            ) {
+                return {
+                    text: result,
+                    valid: false,
+                    errorReason: 'Unmasked plugin control code in output',
+                    expectedCounts: tagCounts,
+                    actualCounts,
+                };
+            }
+        }
         const usedMaskedIdsByTagKey = {};
         const maskedByTagKey = caseMap?.maskedByTagKey || {};
         const allowLooseXmlCustomTagClosing = options?.allowLooseXmlCustomTagClosing === true;
@@ -748,7 +794,7 @@ export class TagManager {
                             }
 
                             return this.appendSpaceAfterLetterEndedEscapeTag(
-                                `\\${entry.tagSymbol}[${param}]`,
+                                `${entry.style === TAG_STYLE.PLAIN ? '' : '\\'}${entry.tagSymbol}[${param}]`,
                                 sourceText[offset + match.length] || ''
                             );
                         }
@@ -763,7 +809,7 @@ export class TagManager {
                         if (entry.style === TAG_STYLE.XML) {
                             return `<${entry.tagSymbol}>`;
                         }
-                        const replacement = `\\${entry.tagSymbol}`;
+                        const replacement = `${entry.style === TAG_STYLE.PLAIN ? '' : '\\'}${entry.tagSymbol}`;
                         if (entry.addSpace) {
                             return `${replacement} `;
                         }
@@ -812,7 +858,7 @@ export class TagManager {
                             }
 
                             return this.appendSpaceAfterLetterEndedEscapeTag(
-                                `\\${entry.tagSymbol}${entry.bracket}${resolvedValue}${entry.bracketClose}`,
+                                `${entry.style === TAG_STYLE.PLAIN ? '' : '\\'}${entry.tagSymbol}${entry.bracket}${resolvedValue}${entry.bracketClose}`,
                                 context.nextChar || ''
                             );
                         },
@@ -949,6 +995,25 @@ export class TagManager {
                 expectedCounts: tagCounts,
                 actualCounts,
             };
+        }
+        for (const entry of plainEntries) {
+            const restored = [];
+            this.replaceEscapeStyleCustomTags(result, entry, (value) => {
+                restored.push(value);
+                return '';
+            });
+            const expected = maskedByTagKey[entry.key] || [];
+            if (
+                restored.length !== expected.length ||
+                restored.some((value, index) => value !== expected[index])
+            )
+                return {
+                    text: result,
+                    valid: false,
+                    errorReason: 'Plugin control code was changed',
+                    expectedCounts: tagCounts,
+                    actualCounts,
+                };
         }
         let valid = this.areAllTagsWithRequiredConsistencyValid(tagCounts, actualCounts);
 
@@ -1202,7 +1267,10 @@ export class TagManager {
         const close = entry.bracketClose;
         const escapedSymbol = escapeRegExp(entry.tagSymbol);
         const escapedOpen = escapeRegExp(open);
-        const pattern = new RegExp(`${ESCAPE_PREFIX_PATTERN}${escapedSymbol}${escapedOpen}`, 'gi');
+        const pattern = new RegExp(
+            `${entry.style === TAG_STYLE.PLAIN ? '' : ESCAPE_PREFIX_PATTERN}${escapedSymbol}${escapedOpen}`,
+            entry.style === TAG_STYLE.PLAIN ? 'g' : 'gi'
+        );
         const source = text;
         let cursor = 0;
         let count = 0;

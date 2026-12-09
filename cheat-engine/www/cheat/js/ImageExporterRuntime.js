@@ -423,28 +423,54 @@ class ImageExporterRuntime {
         return !!file && this.getNodeRequire()('fs').existsSync(file);
     }
 
-    async sendImageToCache(cacheRoot, logicalPath) {
+    async sendImageToCache(cacheRoot, logicalPath, png) {
         if (this.hasCachedImage(cacheRoot, logicalPath)) return;
         try {
-            await this.writeCacheImage(cacheRoot, logicalPath, true);
+            if (png) this.writeCachePng(cacheRoot, logicalPath, png, true);
+            else await this.writeCacheImage(cacheRoot, logicalPath, true);
         } catch (error) {
             if (error.code !== 'EEXIST') throw error;
         }
         notifyRootWindowEvent(RUNTIME_EVENT_NAME, { reason: 'image-sent' });
     }
 
-    async writeCacheImage(cacheRoot, logicalPath, skipExisting) {
+    deleteCachedImage(cacheRoots, logicalPath) {
+        const fs = this.getNodeRequire()('fs');
+        for (const root of new Set(cacheRoots)) {
+            const path = this.getCacheImagePath(root, logicalPath);
+            if (!path) throw new Error('Invalid image cache path');
+            for (const extension of ['.png', '.rpgmvp', '.png_']) {
+                try {
+                    fs.unlinkSync(path.slice(0, -4) + extension);
+                } catch (error) {
+                    if (error.code !== 'ENOENT') throw error;
+                }
+            }
+        }
+        notifyRootWindowEvent(RUNTIME_EVENT_NAME, { reason: 'image-removed' });
+    }
+
+    writeCachePng(cacheRoot, logicalPath, png, skipExisting) {
         const target = this.getCacheImagePath(cacheRoot, logicalPath);
         if (!target) throw new Error('Invalid image cache path');
         const nodeRequire = this.getNodeRequire();
         const fs = nodeRequire('fs');
-        const path = nodeRequire('path');
-        const logicalUrl = `img/${this.encodeRelativeLogicalPath(logicalPath)}.png`;
+        fs.mkdirSync(nodeRequire('path').dirname(target), { recursive: true });
+        fs.writeFileSync(target, png, skipExisting ? { flag: 'wx' } : undefined);
+    }
+
+    async writeCacheImage(cacheRoot, logicalPath, skipExisting) {
+        if (!this.getCacheImagePath(cacheRoot, logicalPath))
+            throw new Error('Invalid image cache path');
+        const logicalUrl = 'img/' + this.encodeRelativeLogicalPath(logicalPath) + '.png';
         const bitmap = await this.loadBitmapByUrl(logicalUrl);
         try {
-            const png = this.bitmapToPngBuffer(bitmap);
-            fs.mkdirSync(path.dirname(target), { recursive: true });
-            fs.writeFileSync(target, png, skipExisting ? { flag: 'wx' } : undefined);
+            this.writeCachePng(
+                cacheRoot,
+                logicalPath,
+                this.bitmapToPngBuffer(bitmap),
+                skipExisting
+            );
         } finally {
             if (bitmap && typeof bitmap.destroy === 'function') bitmap.destroy();
         }

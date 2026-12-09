@@ -1,6 +1,7 @@
 import { collectScriptVariableAssignments } from './ScriptVariableAssignments.js';
 import { DisplayVariableCatalogTranslator } from './DisplayVariableCatalogTranslator.js';
 import { readOriginalPluginEventLists } from './translators/TranslatorHelpers.js';
+import { normalizeDisplaySourceText, hasDisplayTextContent } from './DisplaySourceText.js';
 
 /** Original variable expressions, resolved only inside a plugin's text renderer. */
 export class PluginDisplayVariables extends DisplayVariableCatalogTranslator {
@@ -28,6 +29,9 @@ export class PluginDisplayVariables extends DisplayVariableCatalogTranslator {
     getSourcePluginNames() {
         return [];
     }
+    isUsableText(value) {
+        return super.isUsableText(value) && hasDisplayTextContent(value);
+    }
     shouldScanEventData() {
         return false;
     }
@@ -40,32 +44,23 @@ export class PluginDisplayVariables extends DisplayVariableCatalogTranslator {
         }
         await this.collectVariableTexts();
         for (const entry of [...this.entries.values()]) {
-            const text = entry.text.replaceAll(String.fromCharCode(27), '\\');
+            const text = normalizeDisplaySourceText(entry.text).replace(/\n$/, '');
             this.entries.delete(entry.text);
+            if (!this.isUsableText(text)) continue;
             this.entries.set(text, {
                 ...entry,
                 text,
                 ...(entry.parts
                     ? {
-                          parts: entry.parts.map((part) =>
-                              part.replaceAll(String.fromCharCode(27), '\\')
-                          ),
+                          parts: entry.parts.map((part) => normalizeDisplaySourceText(part)),
                       }
                     : {}),
             });
-        }
-        // A variable may concatenate several independently authored display rows.
-        for (const entry of [...this.entries.values()]) {
-            if (
-                !entry.parts ||
-                !entry.text.endsWith('\n') ||
-                entry.text.slice(0, -1).includes('\n')
-            )
-                continue;
-            const text = entry.text.slice(0, -1),
-                parts = [...entry.parts];
-            parts[parts.length - 1] = parts.at(-1).slice(0, -1);
-            this.entries.set(text, { ...entry, text, parts });
+            if (entry.parts && entry.text.endsWith('\n'))
+                this.entries.get(text).parts[this.entries.get(text).parts.length - 1] = this.entries
+                    .get(text)
+                    .parts.at(-1)
+                    .replace(/\n$/, '');
         }
         // DynamicDatabase's native getter decodes doubled escape prefixes once.
         for (const entry of [...this.entries.values()]) {

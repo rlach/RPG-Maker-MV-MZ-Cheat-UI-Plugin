@@ -66,7 +66,8 @@ export class TranslationTaskbar {
     }
 
     flash() {
-        if (this.host?.document?.hasFocus?.()) return;
+        if (!this.runtime.flashTaskbarOnTranslationComplete || this.host?.document?.hasFocus?.())
+            return;
         clearInterval(this.attentionTimer);
         const value = true;
         this.invoke('requestAttention', value);
@@ -95,12 +96,7 @@ export class TranslationTaskbar {
             finished = true;
             this.operations.delete(token);
             this.sync();
-            if (
-                !this.operations.size &&
-                this.runtime.flashTaskbarOnTranslationComplete &&
-                !this.host?.document?.hasFocus?.()
-            )
-                this.flash();
+            if (!this.operations.size) this.flash();
         };
     }
 
@@ -116,14 +112,14 @@ export class TranslationTaskbar {
         this.sync();
     }
 
-    sync() {
+    sync(force = false) {
         if (!this.runtime.flashTaskbarOnTranslationComplete && this.attentionRequested)
             this.invoke('requestAttention', false);
         const tokens = [...this.operations.values()];
         const active = tokens.find((token) => token.channel === 'main') || tokens[0];
         const progress =
             this.runtime.showTranslationTaskbarProgress && active ? active.progress : -1;
-        if (progress === this.lastProgress) return;
+        if (!force && progress === this.lastProgress) return;
         this.lastProgress = progress;
         this.invoke('setProgressBar', progress);
     }

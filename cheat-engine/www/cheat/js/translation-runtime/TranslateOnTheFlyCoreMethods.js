@@ -8,6 +8,7 @@ import {
 } from '../MessageCacheKeyHelper.js';
 import { createTranslationBatchManager } from '../../translate-engines/batch-manager/TranslationBatchManagerFactory.js';
 import { DATA_CONTAINER_TRANSLATION_DEFINITIONS } from '../../translate-engines/translation-phases/DataContainerDefinitions.js';
+import { ensureImageTranslationRuntime } from '../ImageTranslationRuntime.js';
 import { runCacheMigrationsIfNeeded } from './TranslateCacheMigrations.js';
 
 const normalizeCommandDisplayText = (text) =>
@@ -62,6 +63,10 @@ export const translateOnTheFlyCoreMethods = {
     },
 
     requestBatchQueueAbort() {
+        if (this.nonOtfTranslationProcess?.abort) {
+            this.nonOtfTranslationProcess.abort();
+            return true;
+        }
         const hasNonOtfProcess = this.isNonOtfTranslationProcessActive();
         const hasForegroundOtfWork = this.isForegroundDialogBatchActive();
         const hasPendingOtfWork =
@@ -121,18 +126,19 @@ export const translateOnTheFlyCoreMethods = {
         return this.nonOtfTranslationProcess.label || 'translation';
     },
 
-    beginNonOtfTranslationProcess(label = 'translation') {
+    beginNonOtfTranslationProcess(label = 'translation', { exclusive = false, abort } = {}) {
         if (this.isNonOtfTranslationProcessActive()) {
             const activeLabel = this.getActiveNonOtfTranslationProcessLabel();
             this.notify(
                 'warn',
-                `Another translation is already in progress (${activeLabel}). Only On-The-Fly translation can run in parallel.`
+                `Another translation is already in progress (${activeLabel}). Wait for it to finish before starting another job.`
             );
             return false;
         }
 
         this.nonOtfTranslationProcess = {
             active: true,
+            ...(exclusive ? { exclusive, abort } : {}),
             label,
             startedAt: Date.now(),
         };
@@ -873,6 +879,7 @@ export const translateOnTheFlyCoreMethods = {
             this.translationSuspicionStore = null;
             this.getTranslationSuspicionStore();
             runCacheMigrationsIfNeeded(this);
+            ensureImageTranslationRuntime().indexCache(this);
             this.loadVariableTranslationSettingsFromDisk();
 
             this.notifyCacheRuntime('cache-loaded');

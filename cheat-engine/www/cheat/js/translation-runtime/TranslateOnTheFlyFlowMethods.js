@@ -539,6 +539,7 @@ export const translateOnTheFlyFlowMethods = {
         maxDepth,
         sourceTrigger = 'unknown',
     }) {
+        if (this.nonOtfTranslationProcess?.exclusive) return Promise.resolve(null);
         if (!this._foregroundDialogBatchState) {
             this._foregroundDialogBatchState = {
                 active: false,

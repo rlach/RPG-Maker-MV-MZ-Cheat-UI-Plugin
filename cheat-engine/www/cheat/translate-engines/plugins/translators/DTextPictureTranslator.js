@@ -1,7 +1,7 @@
 import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
+import { normalizeDisplaySourceText, hasDisplayTextContent } from '../DisplaySourceText.js';
 import { readOriginalPluginEventLists } from './TranslatorHelpers.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
 import { TAG_BRACKET, TAG_STYLE, TAG_TYPE } from '../../ai-engine/constants.js';
 import { withVariableDisplayContext } from '../../../js/translation-runtime/VariableDisplayContext.js';
 
@@ -119,6 +119,23 @@ export class DTextPictureTranslator extends BasePluginTranslator {
         return 'plugin_dtext';
     }
 
+    isUsableText(value) {
+        return super.isUsableText(value) && hasDisplayTextContent(value);
+    }
+
+    resolveDTextSource(value, runtime = this.getRuntime()) {
+        if (typeof value !== 'string' || !this.isRuntimeTranslationActive(runtime)) return value;
+        const source = normalizeDisplaySourceText(value);
+        if (!this.isUsableText(source)) return value;
+        const known =
+            this.displayTexts.entries.has(source) ||
+            this.displayTexts.templates.some((entry) => entry.pattern.test(source));
+        const translated = known
+            ? this.displayTexts.resolveText(source, runtime)
+            : this.resolveRuntimeTranslation(source, runtime, this.getCacheType());
+        return translated === source ? value : translated;
+    }
+
     enablePluginTranslation() {
         this.registerPluginCustomTags(PLUGIN_TAGS);
 
@@ -219,17 +236,7 @@ export class DTextPictureTranslator extends BasePluginTranslator {
             if (!info || typeof info.value !== 'string') return original.apply(this, args);
             const storedValue = info.value;
             const source = info.__cheatDTextSource ?? storedValue;
-            info.value =
-                (info.__cheatDTextPrefix || '') +
-                translator.resolveRuntimeTranslation(
-                    source,
-                    translator.getRuntime(),
-                    translator.getCacheType(),
-                    {
-                        requireRuntimeTranslationActive: true,
-                        missValue: source,
-                    }
-                );
+            info.value = (info.__cheatDTextPrefix || '') + translator.resolveDTextSource(source);
             try {
                 return withVariableDisplayContext(() => original.apply(this, args));
             } finally {
@@ -252,9 +259,6 @@ export class DTextPictureTranslator extends BasePluginTranslator {
         const translator = this;
         const getRuntime = this.getRuntime.bind(this);
         const isRuntimeTranslationActive = this.isRuntimeTranslationActive.bind(this);
-        const isUsableText = this.isUsableText.bind(this);
-        const resolveRuntimeTranslation = this.resolveRuntimeTranslation.bind(this);
-        const getCacheType = this.getCacheType.bind(this);
 
         Game_Picture.prototype.updateDTextVariable = function () {
             const info = this.dTextInfo;
@@ -263,22 +267,11 @@ export class DTextPictureTranslator extends BasePluginTranslator {
             if (info && typeof info.originalValue === 'string' && info.originalValue) {
                 const runtime = getRuntime();
                 if (runtime && isRuntimeTranslationActive(runtime)) {
-                    const lines = info.originalValue.split('\n');
-                    let changed = false;
-                    const translatedLines = lines.map((line) => {
-                        if (!isUsableText(line)) return line;
-                        const translated = resolveRuntimeTranslation(
-                            line,
-                            runtime,
-                            getCacheType(),
-                            { requireRuntimeTranslationActive: true, missValue: line }
-                        );
-                        if (translated !== line) changed = true;
-                        return translated;
-                    });
-                    if (changed) {
-                        info.originalValue = translatedLines.join('\n');
-                    }
+                    // MV appends one newline to the complete authored block.
+                    const source = info.originalValue.replace(/\n$/, '');
+                    const translated = translator.resolveDTextSource(source, runtime);
+                    if (translated !== source)
+                        info.originalValue = translated + (sourceValue.endsWith('\n') ? '\n' : '');
                 }
             }
 
@@ -356,8 +349,6 @@ export class DTextPictureTranslator extends BasePluginTranslator {
         const original = Game_Screen.prototype.setDTextPicture;
         const getRuntime = this.getRuntime.bind(this);
         const isRuntimeTranslationActive = this.isRuntimeTranslationActive.bind(this);
-        const resolveRuntimeTranslation = this.resolveRuntimeTranslation.bind(this);
-        const getCacheType = this.getCacheType.bind(this);
         const translator = this;
 
         Game_Screen.prototype.setDTextPicture = function (value, size) {
@@ -371,10 +362,7 @@ export class DTextPictureTranslator extends BasePluginTranslator {
                 runtime &&
                 isRuntimeTranslationActive(runtime)
             ) {
-                arguments[0] = resolveRuntimeTranslation(value, runtime, getCacheType(), {
-                    missValue: value,
-                    requireRuntimeTranslationActive: true,
-                });
+                arguments[0] = translator.resolveDTextSource(value, runtime);
             }
 
             const sourceOriginal = this.dTextOriginal || '';
@@ -438,15 +426,7 @@ export class DTextPictureTranslator extends BasePluginTranslator {
             return null;
         }
 
-        const translatedText = this.resolveRuntimeTranslation(
-            sourceText,
-            runtime,
-            this.getCacheType(),
-            {
-                missValue: sourceText,
-                requireRuntimeTranslationActive: true,
-            }
-        );
+        const translatedText = this.resolveDTextSource(sourceText, runtime);
 
         if (translatedText === sourceText) {
             return null;
@@ -517,6 +497,8 @@ export class DTextPictureTranslator extends BasePluginTranslator {
     }
 
     async collectMapEntries(output) {
+        const { loadMapDataById } =
+            await import('../../../js/translation-runtime/ObjectTranslationModalMethods.js');
         const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
         for (const mapInfo of mapInfos) {
             const mapId = Number(mapInfo?.id);
@@ -579,12 +561,13 @@ export class DTextPictureTranslator extends BasePluginTranslator {
             }
 
             const entry = this.extractDTextEntry(cmd);
+            if (entry) this.displayTexts.collectDisplayReferences(entry.text);
             if (!entry || !this.isUsableText(entry.text)) {
                 continue;
             }
 
             output.push({
-                text: entry.text,
+                text: normalizeDisplaySourceText(entry.text),
                 commandName: entry.commandName,
                 engine: entry.engine,
                 source: {

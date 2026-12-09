@@ -7,6 +7,7 @@ import {
     isCutOffTranslation,
 } from './TranslationSuspicions.js';
 import { TagSyntax } from './TagSyntax.js';
+import { translationTaskbarFor } from '../../js/TranslationTaskbar.js';
 import { LlmConnectionError, LLM_CONNECTION_ERROR } from './LlmConnectionError.js';
 import { buildOfficialNameMap } from '../../js/NamePatternCacheRepair.js';
 /**
@@ -346,7 +347,7 @@ class AIEngine extends BaseTranslationEngine {
             tagSymbol: String(config.tagSymbol || '').trim(),
             requiredConsistency: !!config.requiredConsistency,
             consistencyMode: getTagConsistencyMode(config),
-            style: config.style === 'xml' ? 'xml' : 'escape',
+            style: ['xml', 'plain'].includes(config.style) ? config.style : 'escape',
         };
 
         const parsedReservedWidth = Number(config.reservedWidth);
@@ -442,7 +443,7 @@ class AIEngine extends BaseTranslationEngine {
         const safeSource = String(source || 'default')
             .trim()
             .toLowerCase();
-        const safeStyle = tagConfig.style === 'xml' ? 'xml' : 'escape';
+        const safeStyle = ['xml', 'plain'].includes(tagConfig.style) ? tagConfig.style : 'escape';
         const safeType = String(tagConfig.type || '').trim();
         const safeSymbol = String(tagConfig.tagSymbol || '').trim();
         const safeBracket =
@@ -992,6 +993,12 @@ class AIEngine extends BaseTranslationEngine {
      * Main translation orchestrator
      * Coordinates: preprocessing → request → stream monitoring → validation → postprocessing
      */
+    cleanTranslatedText(text) {
+        return this.tagManager.withProtectedPlainControls(text, (value) =>
+            super.cleanTranslatedText(value)
+        );
+    }
+
     async batchTranslate(items, options = {}) {
         if (!Array.isArray(items) || !items.length) {
             return { successes: [], failures: [] };
@@ -1656,17 +1663,24 @@ class AIEngine extends BaseTranslationEngine {
      * Request chat completion with streaming and guardrails
      */
     async requestChatCompletion(payload, options = {}) {
+        if (this.runtime?.nonOtfTranslationProcess?.exclusive && !options.exclusiveOwner)
+            throw new Error('Image translation is in progress');
         return this.enqueueRequest(async () => {
             const expectedKeys = options.expectedKeys || [];
             const expectedValueLengthsByKey = options.expectedValueLengthsByKey || {};
             const isBackgroundJob = !!options.isBackgroundJob;
 
             const controller = new AbortController();
+            const externalSignal = options.signal;
+            const abortRequest = () => controller.abort();
+            if (externalSignal?.aborted) controller.abort();
+            else externalSignal?.addEventListener('abort', abortRequest, { once: true });
             let guardrailCancelReason = null;
             this._activeAbortController = controller;
             this._activeRequestMeta = { isBackgroundJob, startedAt: Date.now() };
 
             try {
+                if (controller.signal.aborted) return { text: '' };
                 // Preprocess payload
                 const processedPayload = preprocessPayloadForLlm(payload);
                 // Every request, including recovery requests, needs a finite
@@ -1842,7 +1856,11 @@ class AIEngine extends BaseTranslationEngine {
                 };
             } catch (error) {
                 if (error.code === LLM_CONNECTION_ERROR) {
-                    this.runtime?.notify?.('error', error.message);
+                    if (!options.recoverableConnectionError) {
+                        this.runtime?.notify?.('error', error.message);
+                        if (this.runtime && error.detail === 'HTTP 502')
+                            translationTaskbarFor(this.runtime).flash();
+                    }
                     throw error;
                 }
                 if (error.name === 'AbortError') {
@@ -1865,6 +1883,7 @@ class AIEngine extends BaseTranslationEngine {
                 }
                 throw error;
             } finally {
+                externalSignal?.removeEventListener('abort', abortRequest);
                 this._activeAbortController = null;
                 this._activeRequestMeta = null;
             }

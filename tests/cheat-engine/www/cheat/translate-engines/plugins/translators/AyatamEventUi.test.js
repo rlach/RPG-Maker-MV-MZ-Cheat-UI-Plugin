@@ -144,6 +144,11 @@ async function prepareUi() {
         { code: 122, parameters: [999, 999, 0, 4, "'無関係なファイル'"] },
     ];
     vi.stubGlobal('$dataCommonEvents', [{ list }]);
+    const sourceEvents = JSON.stringify([{ list }]);
+    vi.stubGlobal('fetch', async (url) => ({
+        ok: true,
+        text: async () => (url === 'data/CommonEvents.json' ? sourceEvents : '[]'),
+    }));
     const translator = instance(EventUiTextTranslator);
     await translator.precomputeCounts();
     return translator;
@@ -221,6 +226,11 @@ it('harvests negotiation variables and expands translations in messages and choi
         { code: 122, parameters: [999, 999, 0, 4, '"Unrelated logic token"'] },
     ];
     vi.stubGlobal('$dataCommonEvents', [{ list }]);
+    const sourceEvents = JSON.stringify([{ list }]);
+    vi.stubGlobal('fetch', async (url) => ({
+        ok: true,
+        text: async () => (url === 'data/CommonEvents.json' ? sourceEvents : '[]'),
+    }));
     const translator = instance(EventUiTextTranslator);
     expect(translator.detectPlugin()).toBe(true);
     await translator.precomputeCounts();

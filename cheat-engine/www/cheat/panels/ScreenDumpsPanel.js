@@ -24,6 +24,7 @@ const DUMP_SHORTCUTS = ['dumpCurrentScreen', 'dumpCurrentScreenWithImages'];
 
 export default {
     name: 'ScreenDumpsPanel',
+    emits: ['open-cached-image'],
     components: { KeyInputField },
 
     template: `
@@ -34,6 +35,8 @@ export default {
             <v-btn icon="mdi-delete-outline" variant="text" size="small"
                 aria-label="Delete all dumps" title="Delete all dumps"
                 :disabled="deleting.length > 0" @click="confirmDeleteAll" />
+            <v-checkbox v-model="hideCachedImages" label="Hide pictures in cache"
+                density="compact" hide-details />
             <v-menu :close-on-content-click="false" location="bottom end">
                 <template #activator="{ props }">
                     <v-btn v-bind="props" icon="mdi-cog" variant="text" size="small"
@@ -96,9 +99,10 @@ export default {
                         <v-btn icon="mdi-content-copy" size="x-small" variant="text"
                             class="ms-1" style="vertical-align: middle;" aria-label="Copy image path" title="Copy image path"
                             @click="copy(image.displayPath)" />
-                        <v-icon v-if="cachedImages.has(image.logicalRelativePath)" icon="mdi-check"
-                            color="success" size="small" title="In translation cache"
-                            role="img" aria-label="In translation cache" />
+                        <v-btn v-if="cachedImages.has(image.logicalRelativePath)" icon="mdi-check"
+                            color="success" size="x-small" variant="text" style="vertical-align: middle;"
+                            title="Open in Image Cache" aria-label="Open in Image Cache"
+                            @click="$emit('open-cached-image', image.logicalRelativePath)" />
                         <v-btn v-else-if="image.logicalRelativePath" icon="mdi-send" size="x-small" variant="text"
                             style="vertical-align: middle;" title="Send to translation cache"
                             aria-label="Send to translation cache" :loading="sendingImages.has(image.logicalRelativePath)"
@@ -108,7 +112,7 @@ export default {
                         loading="lazy" style="display: block; max-width: 100%; height: auto;" />
                 </div>
                 <div v-if="hiddenImageCount" class="text-caption">
-                    {{ visibleImages.length ? '' : 'No rendered images in selected folders. ' }}{{ hiddenImageCount }} {{ hiddenImageCount === 1 ? 'image' : 'images' }} hidden.
+                    {{ visibleImages.length ? '' : 'No rendered images match the filters. ' }}{{ hiddenImageCount }} {{ hiddenImageCount === 1 ? 'image' : 'images' }} hidden.
                 </div>
             </template>
         </section>
@@ -123,6 +127,7 @@ export default {
             deleting: [],
             snapshot: null,
             cachedImages: new Set(),
+            hideCachedImages: false,
             sendingImages: new Set(),
             folders: [],
             visibleFolders: ['pictures'],
@@ -148,8 +153,11 @@ export default {
         },
         visibleImages() {
             return (
-                this.snapshot?.images.filter((image) =>
-                    this.visibleFolders.includes(image.folder)
+                this.snapshot?.images.filter(
+                    (image) =>
+                        this.visibleFolders.includes(image.folder) &&
+                        (!this.hideCachedImages ||
+                            !this.cachedImages.has(image.logicalRelativePath))
                 ) || []
             );
         },
@@ -163,7 +171,8 @@ export default {
             if (reason === 'settings-language') this.refreshCachedImages();
         });
         this.unsubscribeExporter = onImageExporterRuntimeUpdated(({ reason }) => {
-            if (['image-sent', 'completed', 'failed'].includes(reason)) this.refreshCachedImages();
+            if (['image-sent', 'image-removed', 'completed', 'failed'].includes(reason))
+                this.refreshCachedImages();
         });
         this.shortcutApi = getRootWindow().GLOBAL_SHORTCUT || GLOBAL_SHORTCUT;
         this.unsubscribeDumps = subscribeRootWindowEvent(SCREEN_DUMPS_CHANGED, () =>
@@ -229,12 +238,10 @@ export default {
             }
         },
         getCacheRoot() {
-            return this.runtime
-                .getNodeRequire()('path')
-                .join(
-                    this.translationRuntime.getSplitCacheDirectoryPath(),
-                    this.translationRuntime.targetLang || 'en'
-                );
+            return this.imageExporter.getCacheRoot(
+                this.translationRuntime.getSplitCacheDirectoryPath(),
+                this.translationRuntime.targetLang || 'en'
+            );
         },
         refreshCachedImages() {
             if (!this.snapshot) {

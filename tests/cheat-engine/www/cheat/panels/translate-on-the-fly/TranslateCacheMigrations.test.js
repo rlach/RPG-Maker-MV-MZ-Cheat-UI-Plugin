@@ -187,3 +187,37 @@ describe('TranslateCacheMigrations', () => {
         expect(fs.existsSync(messageBucketPath)).toBe(true);
     });
 });
+
+it('merges legacy image text into the images bucket without replacing newer translations', () => {
+    const fs = new MemoryFs({
+        directories: ['/cache'],
+        files: {
+            '/cache/koharu.ja-en.cache.json': '{"old":"Imported","both":"Legacy"}',
+            '/cache/images.ja-en.cache.json': '{"both":"Current"}',
+        },
+    });
+    const runtime = createPanel({
+        fs,
+        diskBuckets: ['koharu:ja-en', 'images:ja-en'],
+        cacheEntries: [
+            ['koharu:ja-en-old', 'Imported'],
+            ['koharu:ja-en-both', 'Legacy'],
+            ['images:ja-en-both', 'Current'],
+        ],
+    });
+    fs.writeFileSync(getCacheSettingsFilePath(runtime), '{"version":2}');
+    runtime.lastSeenByCacheKey = new Map([['koharu:ja-en-old', 123]]);
+
+    runCacheMigrationsIfNeeded(runtime);
+
+    expect([...runtime.translationCache]).toEqual([
+        ['images:ja-en-both', 'Current'],
+        ['images:ja-en-old', 'Imported'],
+    ]);
+    expect(runtime.lastSeenByCacheKey.get('images:ja-en-old')).toBe(123);
+    expect(JSON.parse(fs.readFileSync('/cache/images.ja-en.cache.json'))).toEqual({
+        both: 'Current',
+        old: 'Imported',
+    });
+    expect(fs.existsSync('/cache/koharu.ja-en.cache.json')).toBe(false);
+});

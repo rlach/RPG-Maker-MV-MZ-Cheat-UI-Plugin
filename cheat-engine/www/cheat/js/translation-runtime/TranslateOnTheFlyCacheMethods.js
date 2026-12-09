@@ -11,7 +11,7 @@ function ensureSeenNotifyTimestamps(runtime) {
 }
 
 function markCacheKeySeenInternal(runtime, cacheKey) {
-    if (!runtime.shouldTrackRealtimeCacheUsage() || !runtime.lastSeenByCacheKey) {
+    if (!runtime.lastSeenByCacheKey) {
         return;
     }
 
@@ -114,14 +114,12 @@ export const translateOnTheFlyCacheMethods = {
     },
 
     trackCacheKeyUsage(cacheKey, options = {}) {
-        if (!this.shouldTrackRealtimeCacheUsage()) {
-            return;
-        }
-
-        if (typeof cacheKey !== 'string' || cacheKey.length === 0) {
-            return;
-        }
-
+        if (typeof cacheKey !== 'string' || cacheKey.length === 0) return;
+        const imageReplacement =
+            options.imageReplacement &&
+            this.enableImageReplacement &&
+            cacheKey.startsWith('images:');
+        if (!imageReplacement && !this.shouldTrackRealtimeCacheUsage()) return;
         if (!this.parseCompositeCacheKey(cacheKey)?.textKey.trim()) return;
 
         const shouldHarvestMissing =

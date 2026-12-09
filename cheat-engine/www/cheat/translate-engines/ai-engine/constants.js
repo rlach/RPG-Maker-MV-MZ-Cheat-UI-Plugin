@@ -14,15 +14,18 @@ export const TAG_TYPE = Object.freeze({
  * Tag rendering style.
  * ESCAPE: classic RPG Maker escape codes, e.g. \C[5] or \N<name>
  * XML:    angle-bracket tags,              e.g. <SGOrder:5> or <br>
+ * PLAIN:  plugin control syntax without a prefix, e.g. en(condition).
  */
 export const TAG_STYLE = Object.freeze({
     ESCAPE: 'escape',
     XML: 'xml',
+    PLAIN: 'plain',
 });
 
 export const TAG_STYLE_OPTIONS = Object.freeze([
     { text: 'Escape style (\\Symbol)', value: TAG_STYLE.ESCAPE },
     { text: 'XML style (<Symbol>)', value: TAG_STYLE.XML },
+    { text: 'Plain style (Symbol)', value: TAG_STYLE.PLAIN },
 ]);
 
 export const TAG_BRACKET = Object.freeze({

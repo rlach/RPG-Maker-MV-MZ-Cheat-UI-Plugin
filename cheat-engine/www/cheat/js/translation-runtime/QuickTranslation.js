@@ -1,3 +1,4 @@
+import { translationTaskbarFor } from '../TranslationTaskbar.js';
 import { createNamePatternSample } from './NamePatternSamples.js';
 import { createQuickNamePatternSelection } from './QuickNamePatternSelection.js';
 import {
@@ -429,6 +430,7 @@ export async function quickTranslate(runtime) {
             update(
                 'Choose a speaker-name pattern to continue Quick Start. Previews do not change the names cache.'
             );
+            translationTaskbarFor(runtime).flash();
             return;
         }
         if (warnings.length) {

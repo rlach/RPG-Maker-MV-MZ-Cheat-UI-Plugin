@@ -5,7 +5,7 @@ import {
 import { ensureTranslationRuntime } from '../js/translation-runtime/TranslationRuntime.js';
 import { notifyRootWindowEvent, subscribeRootWindowEvent } from '../js/RootWindowState.js';
 
-const CONNECTION_CHANGED = 'translation-connection-changed';
+export const CONNECTION_CHANGED = 'translation-connection-changed';
 const SAMPLING_CHANGED = 'translation-sampling-changed';
 
 export default {

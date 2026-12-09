@@ -16,6 +16,7 @@ import TranslateOnTheFlyPanel from './panels/TranslateOnTheFlyPanel.js';
 import TranslateNamesPanel from './panels/TranslateNamesPanel.js';
 import TranslateCacheManagerPanel from './panels/TranslateCacheManagerPanel.js';
 import ScreenDumpsPanel from './panels/ScreenDumpsPanel.js';
+import { ImageTranslationPanel, ImageCachePanel } from './panels/ImageTranslationPanel.js';
 import TranslateImagesPanel from './panels/TranslateImagesPanel.js';
 import TranslateKnowledgePanel from './panels/TranslateKnowledgePanel.js';
 import TranslateTagManagerPanel from './panels/TranslateTagManagerPanel.js';
@@ -44,6 +45,8 @@ export default {
         TranslateNamesPanel,
         TranslateCacheManagerPanel,
         TranslateImagesPanel,
+        ImageTranslationPanel,
+        ImageCachePanel,
         ScreenDumpsPanel,
         TranslateKnowledgePanel,
         TranslateTagManagerPanel,
@@ -89,7 +92,9 @@ export default {
             :style="'width: calc(100% - ' + navWidth + 'px - 1px);'"
             class="cheat-panel-content fill-height pa-2 overflow-y-auto hide-scrollbar">
             <keep-alive>
-                <component :is="currentComponentName"></component>
+                <component :is="currentComponentName"
+                    v-bind="currentComponentName === 'image-cache-panel' ? { imageRequest } : {}"
+                    @open-cached-image="openCachedImage"></component>
             </keep-alive>
         </div>
     </v-row>
@@ -111,6 +116,7 @@ export default {
             navWidth: 200,
 
             navTreeModel: undefined,
+            imageRequest: null,
 
             navTreeItems: [
                 {
@@ -225,20 +231,30 @@ export default {
                     icon: 'mdi-folder-image',
                     children: [
                         {
-                            name: 'Exporter',
-                            icon: 'mdi-export',
-                            component: 'translate-images-panel',
+                            name: 'Translation',
+                            icon: 'mdi-image-text',
+                            component: 'image-translation-panel',
+                        },
+                        {
+                            name: 'Cache',
+                            icon: 'mdi-folder-image',
+                            component: 'image-cache-panel',
                         },
                         {
                             name: 'Dumps',
                             icon: 'mdi-file-document-multiple-outline',
                             component: 'screen-dumps-panel',
                         },
+                        {
+                            name: 'Exporter',
+                            icon: 'mdi-export',
+                            component: 'translate-images-panel',
+                        },
                     ],
                 },
                 {
                     name: 'Hacks',
-                    icon: 'mdi-wrench-cog',
+                    icon: 'mdi-wrench',
                     component: 'hacks-panel',
                 },
             ],
@@ -277,6 +293,13 @@ export default {
     },
 
     methods: {
+        openCachedImage(key) {
+            const item = this.componentNameToNavItem['image-cache-panel'];
+            this.imageRequest = { key };
+            this.navTreeModel = [item];
+            this.$emit('update:currentComponentName', item.component);
+        },
+
         onNavTreeUpdate(data) {
             if (data && data.length === 1) {
                 this.$emit('update:currentComponentName', data[0].component);
