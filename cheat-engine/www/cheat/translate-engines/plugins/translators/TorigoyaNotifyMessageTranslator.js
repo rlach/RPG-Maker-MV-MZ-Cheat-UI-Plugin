@@ -1,4 +1,4 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
 import { TAG_TYPE } from '../../ai-engine/constants.js';
 import { DisplayVariableCatalogTranslator } from '../DisplayVariableCatalogTranslator.js';
@@ -13,12 +13,9 @@ import {
 const CACHE_TYPE = 'plugin_torigoya_notify_message';
 const RUNTIME_HOOK_GUARD = '__CHEAT_TORIGOYA_NOTIFY_MESSAGE_TRANSLATOR_HOOKED__';
 
-export class TorigoyaNotifyMessageTranslator extends BasePluginTranslator {
+export class TorigoyaNotifyMessageTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this.dynamicTexts = new DisplayVariableCatalogTranslator();
         this.dynamicTexts.getPluginName = () => this.getPluginName();
         this.dynamicTexts.getSourcePluginNames = () => [];
@@ -183,34 +180,6 @@ export class TorigoyaNotifyMessageTranslator extends BasePluginTranslator {
 
         window[RUNTIME_HOOK_GUARD] = true;
         return true;
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[TorigoyaNotifyMessageTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     async buildScanEntries() {
@@ -404,54 +373,6 @@ export class TorigoyaNotifyMessageTranslator extends BasePluginTranslator {
 
     buildUniquePendingItems(runtime) {
         if (this.dynamicTexts.entries.size) this.dynamicTexts.prepareDynamicValueTag(runtime);
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!text?.trim()) {
-                continue;
-            }
-
-            const cacheType = entry.cacheType || this.getCacheType();
-            const cacheKey = runtime.getCacheKey(text, cacheType);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: cacheType,
-                    id: `plugin_torigoya_notify_message_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
+        return super.buildUniquePendingItems(runtime);
     }
 }

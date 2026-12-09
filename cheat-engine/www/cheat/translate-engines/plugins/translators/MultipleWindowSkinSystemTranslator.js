@@ -1,4 +1,4 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 function getSafeCurrentMessageText() {
     if (!window.$gameMessage) {
@@ -177,14 +177,7 @@ function patchActorNameWindowStart(actorNameWindow, translator) {
     actorNameWindow._cheatMultipleWindowNameHooked = true;
 }
 
-export class MultipleWindowSkinSystemTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class MultipleWindowSkinSystemTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'MultipleWindowSkinSystem';
     }
@@ -236,34 +229,6 @@ export class MultipleWindowSkinSystemTranslator extends BasePluginTranslator {
         };
 
         return true;
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[MultipleWindowSkinSystemTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     async buildScanEntries() {
@@ -331,56 +296,5 @@ export class MultipleWindowSkinSystemTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!text.trim()) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, 'actor_name');
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: 'actor_name',
-                    id: `plugin_mwss_actor_name_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

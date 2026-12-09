@@ -253,18 +253,27 @@ class BoxingService {
         this.state.selection = { ...this.state.selection, [type]: !!selected };
     }
 
-    openModal() {
+    _resolveAvailableRuntime() {
         let runtime;
         try {
             runtime = ensureTranslationRuntime();
         } catch {
             console.error('[BoxingService] Translation runtime not initialized');
-            return;
+            return null;
         }
 
         if (runtime.isNonOtfTranslationProcessActive()) {
             const label = runtime.getActiveNonOtfTranslationProcessLabel();
             runtime.notify('warn', `Another translation is already in progress (${label}).`);
+            return null;
+        }
+
+        return runtime;
+    }
+
+    openModal() {
+        const runtime = this._resolveAvailableRuntime();
+        if (!runtime) {
             return;
         }
 
@@ -430,17 +439,8 @@ class BoxingService {
     }
 
     async startBoxing() {
-        let runtime;
-        try {
-            runtime = ensureTranslationRuntime();
-        } catch {
-            console.error('[BoxingService] Translation runtime not initialized');
-            return;
-        }
-
-        if (runtime.isNonOtfTranslationProcessActive()) {
-            const label = runtime.getActiveNonOtfTranslationProcessLabel();
-            runtime.notify('warn', `Another translation is already in progress (${label}).`);
+        const runtime = this._resolveAvailableRuntime();
+        if (!runtime) {
             return;
         }
 

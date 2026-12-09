@@ -144,6 +144,8 @@ export const TRANSLATION_RUNTIME_STATE_KEYS = Object.freeze([
     'banForeignCharactersInKnowledge',
 ]);
 
+/* jscpd:ignore-start */
+// Declarative key-set schemas intentionally list overlapping state keys explicitly.
 export const PERSISTED_TRANSLATION_SETTINGS_KEYS = Object.freeze([
     'enabled',
     'sourceLang',
@@ -250,6 +252,7 @@ export const UI_SYNC_STATE_KEYS = Object.freeze([
     'askLlmToAddToKnowledge',
     'banForeignCharactersInKnowledge',
 ]);
+/* jscpd:ignore-end */
 
 export const UI_SYNC_TO_ONLY_STATE_KEYS = Object.freeze([
     'translationEngineOptions',

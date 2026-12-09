@@ -1,6 +1,6 @@
+import { visitRuntimeEventLists } from './TranslatorHelpers.js';
 import { TAG_BRACKET, TAG_TYPE } from '../../ai-engine/constants.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 /**
  * LunatlazurActorNameWindowTranslator — runtime translation for Lunatlazur_ActorNameWindow.
@@ -35,14 +35,7 @@ const LUNATLAZUR_ACTOR_NAME_WINDOW_PLUGIN_TAGS = [
     },
 ];
 
-export class LunatlazurActorNameWindowTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class LunatlazurActorNameWindowTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'Lunatlazur_ActorNameWindow';
     }
@@ -198,103 +191,11 @@ export class LunatlazurActorNameWindowTranslator extends BasePluginTranslator {
 
     async buildScanEntries() {
         const entries = [];
-        this.collectCommonEventEntries(entries);
-        await this.collectMapEntries(entries);
+        await visitRuntimeEventLists(
+            (list, meta) => this.collectNamesFromCommandList(list, meta, entries),
+            { logPrefix: 'LunatlazurActorNameWindowTranslator' }
+        );
         return entries;
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[LunatlazurActorNameWindowTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
-    collectCommonEventEntries(output) {
-        if (!Array.isArray(window.$dataCommonEvents)) {
-            return;
-        }
-
-        for (let commonEventId = 0; commonEventId < $dataCommonEvents.length; commonEventId++) {
-            const commonEvent = $dataCommonEvents[commonEventId];
-            if (!commonEvent || !Array.isArray(commonEvent.list)) {
-                continue;
-            }
-
-            this.collectNamesFromCommandList(
-                commonEvent.list,
-                { scope: 'commonEvent', commonEventId },
-                output
-            );
-        }
-    }
-
-    async collectMapEntries(output) {
-        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
-
-        for (const mapInfo of mapInfos) {
-            const mapId = Number(mapInfo?.id);
-            if (!mapId) {
-                continue;
-            }
-
-            try {
-                const mapData = await loadMapDataById(mapId);
-                if (!mapData || !Array.isArray(mapData.events)) {
-                    continue;
-                }
-
-                this.collectMapEventEntries(mapData.events, mapId, output);
-            } catch (error) {
-                console.warn(
-                    `[LunatlazurActorNameWindowTranslator] Failed to scan map ${mapId}`,
-                    error
-                );
-            }
-        }
-    }
-
-    collectMapEventEntries(events, mapId, output) {
-        for (let eventIdx = 0; eventIdx < events.length; eventIdx++) {
-            const event = events[eventIdx];
-            if (!event || !Array.isArray(event.pages)) {
-                continue;
-            }
-
-            for (let pageIdx = 0; pageIdx < event.pages.length; pageIdx++) {
-                const page = event.pages[pageIdx];
-                if (!page || !Array.isArray(page.list)) {
-                    continue;
-                }
-
-                this.collectNamesFromCommandList(
-                    page.list,
-                    { scope: 'mapEvent', mapId, eventIdx, pageIdx },
-                    output
-                );
-            }
-        }
     }
 
     collectNamesFromCommandList(list, baseMeta, output) {
@@ -328,56 +229,5 @@ export class LunatlazurActorNameWindowTranslator extends BasePluginTranslator {
 
             NAME_TAG_REGEX.lastIndex = 0;
         }
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!text.trim()) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, ACTOR_NAME_CACHE_TYPE);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: ACTOR_NAME_CACHE_TYPE,
-                    id: `plugin_lunatlazur_actor_name_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

@@ -194,68 +194,19 @@ export class StreamJsonParser {
     }
 
     /**
-     * Get JSON parser closure state from text
-     * @param {string} text - Text to analyze
+     * Scan JSON characters while tracking string/escape/brace depth state.
+     * @param {string} text
+     * @param {(ch: string, index: number, state: JsonParserState) => void} [onOutsideChar]
      * @returns {JsonParserState}
      */
-    static getJsonClosureState(text) {
-        if (typeof text !== 'string') {
-            return new JsonParserState();
-        }
-
+    static scanJsonCharacters(text, onOutsideChar = null) {
         const state = new JsonParserState();
-
-        for (let i = 0; i < text.length; i++) {
-            const ch = text[i];
-            if (state.isInsideString()) {
-                if (state.escape) {
-                    state.consumeEscape();
-                    continue;
-                }
-                if (ch === '\\') {
-                    state.prepareEscape();
-                    continue;
-                }
-                if (ch === '"') {
-                    state.exitString();
-                }
-                continue;
-            }
-
-            if (ch === '"') {
-                state.enterString(i);
-                continue;
-            }
-
-            if (ch === '{') {
-                state.increaseDepth();
-                continue;
-            }
-
-            if (ch === '}' && state.depth > 0) {
-                state.decreaseDepth();
-            }
-        }
-
-        return state;
-    }
-
-    /**
-     * Find last top-level comma in text
-     * @param {string} text - Text to search
-     * @returns {number} Index of last comma, or -1
-     */
-    static findLastTopLevelComma(text) {
         if (typeof text !== 'string' || !text) {
-            return -1;
+            return state;
         }
-
-        const state = new JsonParserState();
-        let lastCommaIndex = -1;
 
         for (let i = 0; i < text.length; i++) {
             const ch = text[i];
-
             if (state.isInsideString()) {
                 if (state.escape) {
                     state.consumeEscape();
@@ -288,11 +239,39 @@ export class StreamJsonParser {
                 continue;
             }
 
-            if (ch === ',' && state.depth === 1) {
-                lastCommaIndex = i;
+            if (onOutsideChar) {
+                onOutsideChar(ch, i, state);
             }
         }
 
+        return state;
+    }
+
+    /**
+     * Get JSON parser closure state from text
+     * @param {string} text - Text to analyze
+     * @returns {JsonParserState}
+     */
+    static getJsonClosureState(text) {
+        return this.scanJsonCharacters(text);
+    }
+
+    /**
+     * Find last top-level comma in text
+     * @param {string} text - Text to search
+     * @returns {number} Index of last comma, or -1
+     */
+    static findLastTopLevelComma(text) {
+        if (typeof text !== 'string' || !text) {
+            return -1;
+        }
+
+        let lastCommaIndex = -1;
+        this.scanJsonCharacters(text, (ch, index, state) => {
+            if (ch === ',' && state.depth === 1) {
+                lastCommaIndex = index;
+            }
+        });
         return lastCommaIndex;
     }
 

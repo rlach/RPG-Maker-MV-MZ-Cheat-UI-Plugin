@@ -26,6 +26,137 @@ export function normalizeText(value) {
     return String(value || '').trim();
 }
 
+/**
+ * Mark a prototype or object with a non-enumerable hook guard flag.
+ * @param {object} target
+ * @param {string} flagName
+ */
+export function defineHookFlag(target, flagName) {
+    if (!target || !flagName) {
+        return;
+    }
+
+    Object.defineProperty(target, flagName, {
+        value: true,
+        configurable: true,
+        enumerable: false,
+        writable: false,
+    });
+}
+
+/**
+ * Visit runtime event command lists across common events, optional troop pages, and maps.
+ * @param {(list: object[], meta: object) => void} visitor
+ * @param {object} [options]
+ * @param {boolean} [options.includeCommonEvents=true]
+ * @param {boolean} [options.includeTroops=false]
+ * @param {boolean} [options.includeMapEvents=true]
+ * @param {string} [options.logPrefix='PluginTranslator']
+ */
+export async function visitRuntimeEventLists(visitor, options = {}) {
+    if (typeof visitor !== 'function') {
+        return;
+    }
+
+    const {
+        includeCommonEvents = true,
+        includeTroops = false,
+        includeMapEvents = true,
+        onMapEvent = null,
+        logPrefix = 'PluginTranslator',
+    } = options;
+
+    if (includeCommonEvents && Array.isArray(window.$dataCommonEvents)) {
+        for (
+            let commonEventId = 0;
+            commonEventId < window.$dataCommonEvents.length;
+            commonEventId++
+        ) {
+            const commonEvent = window.$dataCommonEvents[commonEventId];
+            if (!commonEvent || !Array.isArray(commonEvent.list)) {
+                continue;
+            }
+
+            visitor(commonEvent.list, {
+                scope: 'commonEvent',
+                commonEventId,
+            });
+        }
+    }
+
+    if (includeTroops && Array.isArray(window.$dataTroops)) {
+        for (let troopId = 0; troopId < window.$dataTroops.length; troopId++) {
+            const troop = window.$dataTroops[troopId];
+            if (!troop || !Array.isArray(troop.pages)) {
+                continue;
+            }
+
+            for (let pageIdx = 0; pageIdx < troop.pages.length; pageIdx++) {
+                const page = troop.pages[pageIdx];
+                if (!page || !Array.isArray(page.list)) {
+                    continue;
+                }
+
+                visitor(page.list, {
+                    scope: 'troopEvent',
+                    troopId,
+                    pageIdx,
+                });
+            }
+        }
+    }
+
+    if (includeMapEvents) {
+        const { loadMapDataById } =
+            await import('../../../js/translation-runtime/ObjectTranslationModalMethods.js');
+        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
+        for (const mapInfo of mapInfos) {
+            const mapId = Number(mapInfo?.id);
+            if (!mapId) {
+                continue;
+            }
+
+            try {
+                const mapData = await loadMapDataById(mapId);
+                if (!mapData || !Array.isArray(mapData.events)) {
+                    continue;
+                }
+
+                for (let eventIdx = 0; eventIdx < mapData.events.length; eventIdx++) {
+                    const event = mapData.events[eventIdx];
+                    if (!event) {
+                        continue;
+                    }
+
+                    if (typeof onMapEvent === 'function') {
+                        onMapEvent(event, { mapId, eventIdx });
+                    }
+
+                    if (!Array.isArray(event.pages)) {
+                        continue;
+                    }
+
+                    for (let pageIdx = 0; pageIdx < event.pages.length; pageIdx++) {
+                        const page = event.pages[pageIdx];
+                        if (!page || !Array.isArray(page.list)) {
+                            continue;
+                        }
+
+                        visitor(page.list, {
+                            scope: 'mapEvent',
+                            mapId,
+                            eventIdx,
+                            pageIdx,
+                        });
+                    }
+                }
+            } catch (error) {
+                console.warn(`[${logPrefix}] Failed to load map ${mapId}`, error);
+            }
+        }
+    }
+}
+
 /** Read source JSON rather than mutable, potentially localized runtime objects. */
 export async function readOriginalPluginJson(file) {
     let response;

@@ -2,7 +2,7 @@ import { createDisplayReferenceCatalogEntry, readOriginalPluginJson } from './Tr
 import { escapeCatalogPattern } from './JavaScriptTextCatalog.js';
 import { readOriginalUiPlugins } from './MyGameTextCatalog.js';
 import { readFtkrStatusSources, readFtkrItemLabels } from './FtkrStatusSources.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { parseJsonSafely } from './TranslatorHelpers.js';
 import { TAG_TYPE, TAG_STYLE, TAG_BRACKET } from '../../ai-engine/constants.js';
 
@@ -54,14 +54,7 @@ function isOldFtkrCssParams(parameters) {
     );
 }
 
-export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class FtkrCustomSimpleActorStatusTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'FTKR_CustomSimpleActorStatus';
     }
@@ -403,59 +396,5 @@ export class FtkrCustomSimpleActorStatusTranslator extends BasePluginTranslator 
             for (const text of collectEventScriptDisplaySources(list).profiles)
                 entries.push({ text, cacheType: 'actor_profile' });
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = entry?.text;
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheType = entry.cacheType || this.getCacheType();
-            const cacheKey = runtime.getCacheKey(text, cacheType);
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: cacheType,
-                id: `plugin_ftkr_custom_simple_actor_status_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

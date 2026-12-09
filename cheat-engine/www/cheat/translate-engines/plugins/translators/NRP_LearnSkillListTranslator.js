@@ -1,6 +1,6 @@
 // @ts-nocheck
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseJsonSafely } from './TranslatorHelpers.js';
 
 /**
  * NRP_LearnSkillList translator
@@ -33,14 +33,7 @@ const HELP_WINDOW_HOOK_FLAG = '__CHEAT_NRP_LEARN_SKILL_LIST_HELP_WINDOW_PATCHED_
 
 const TEXT_FIELDS = new Set(['DisplayName', 'HelpPostscript', 'Note']);
 
-export class NrpLearnSkillListTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class NrpLearnSkillListTranslator extends ExternBaseTranslator {
     getPluginName() {
         return PLUGIN_NAME;
     }
@@ -57,30 +50,6 @@ export class NrpLearnSkillListTranslator extends BasePluginTranslator {
         return CACHE_TYPE;
     }
 
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[NRP_LearnSkillListTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     buildScanEntries() {
         const entries = [];
 
@@ -90,34 +59,6 @@ export class NrpLearnSkillListTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 
     enablePluginTranslation() {
@@ -414,12 +355,7 @@ export class NrpLearnSkillListTranslator extends BasePluginTranslator {
         this._patchFallbackWindowTranslation();
         this._patchHelpWindowTranslation();
 
-        Object.defineProperty(menuProto, HOOK_FLAG, {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(menuProto, HOOK_FLAG);
 
         return true;
     }
@@ -489,12 +425,7 @@ export class NrpLearnSkillListTranslator extends BasePluginTranslator {
             };
         }
 
-        Object.defineProperty(baseProto, FALLBACK_HOOK_FLAG, {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(baseProto, FALLBACK_HOOK_FLAG);
     }
 
     _patchHelpWindowTranslation() {
@@ -537,12 +468,7 @@ export class NrpLearnSkillListTranslator extends BasePluginTranslator {
             return originalSetText.call(this, nextText);
         };
 
-        Object.defineProperty(helpProto, HELP_WINDOW_HOOK_FLAG, {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(helpProto, HELP_WINDOW_HOOK_FLAG);
     }
 
     _translateKnownHelpPostscriptText(runtime, sourceText) {
@@ -588,48 +514,7 @@ export class NrpLearnSkillListTranslator extends BasePluginTranslator {
     }
 
     _translateTextFromTemplate(runtime, sourceText, templateText) {
-        if (!this.isUsableText(sourceText) || !this.isUsableText(templateText)) {
-            return sourceText;
-        }
-
-        const template = String(templateText);
-        if (!/%\d+/.test(template)) {
-            return sourceText;
-        }
-
-        const translatedTemplate = this.resolveRuntimeTranslation(
-            template,
-            runtime,
-            this.getCacheType(),
-            {
-                requireRuntimeTranslationActive: true,
-                missValue: template,
-                harvestMissing: false,
-            }
-        );
-        if (!this.isUsableText(translatedTemplate)) {
-            return sourceText;
-        }
-
-        const placeholders = [];
-        const escaped = template.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-        const regexSource = escaped.replace(/%(\d+)/g, (_match, token) => {
-            placeholders.push(token);
-            return String.raw`([\s\S]*?)`;
-        });
-        const match = new RegExp(`^${regexSource}$`).exec(String(sourceText));
-        if (!match) {
-            return sourceText;
-        }
-
-        let rebuilt = String(translatedTemplate);
-        for (let i = 0; i < placeholders.length; i += 1) {
-            const token = placeholders[i];
-            const value = String(match[i + 1] || '');
-            rebuilt = rebuilt.replaceAll(`%${token}`, value);
-        }
-
-        return rebuilt;
+        return this.translatePositionalTemplate(runtime, sourceText, templateText);
     }
 
     _translateRuntimeText(runtime, sourceText) {
@@ -651,26 +536,7 @@ export class NrpLearnSkillListTranslator extends BasePluginTranslator {
     }
 
     _resolveParameterSources() {
-        const sources = [];
-        const aliases = this.getPluginAliases();
-        for (const alias of aliases) {
-            const pluginEntry = this.findPluginEntry(alias);
-            if (pluginEntry?.parameters && typeof pluginEntry.parameters === 'object') {
-                sources.push({ scope: 'pluginEntryParameter', parameters: pluginEntry.parameters });
-            }
-
-            if (typeof window.PluginManager?.parameters === 'function') {
-                const runtimeParameters = window.PluginManager.parameters(alias);
-                if (runtimeParameters && typeof runtimeParameters === 'object') {
-                    sources.push({
-                        scope: 'runtimePluginManagerParameter',
-                        parameters: runtimeParameters,
-                    });
-                }
-            }
-        }
-
-        return sources;
+        return this.collectPluginParameterSources();
     }
 
     _appendIfUsable(output, text, source, field) {
@@ -799,34 +665,5 @@ export class NrpLearnSkillListTranslator extends BasePluginTranslator {
         }
 
         return '';
-    }
-
-    _buildUniquePendingItems(runtime) {
-        if (!this._scanPrepared) {
-            this._scanEntries = this.buildScanEntries();
-            this._scanPrepared = true;
-        }
-
-        const byCacheKey = new Map();
-        for (const entry of this._scanEntries) {
-            const text = typeof entry?.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
-                id: `plugin_nrp_learn_skill_list_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
     }
 }

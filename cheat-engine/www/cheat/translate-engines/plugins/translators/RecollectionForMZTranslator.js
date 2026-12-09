@@ -1,3 +1,4 @@
+import { defineHookFlag } from './TranslatorHelpers.js';
 /**
  * RecollectionForMZTranslator
  *
@@ -14,21 +15,14 @@
  * are translated at render time without altering command symbols.
  */
 
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 const CACHE_TYPE = 'plugin_recollection_for_mz';
 const PARAM_TITLE_ENTRY = 'ＣＧ/回想シーンコマンド名';
 const PARAM_RECOLLECTION = '回想コマンド名';
 const PARAM_CG = 'ＣＧコマンド名';
 
-export class RecollectionForMZTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class RecollectionForMZTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'RecollectionForMZ';
     }
@@ -39,34 +33,6 @@ export class RecollectionForMZTranslator extends BasePluginTranslator {
 
     getCacheType() {
         return CACHE_TYPE;
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[RecollectionForMZTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     buildScanEntries() {
@@ -81,34 +47,6 @@ export class RecollectionForMZTranslator extends BasePluginTranslator {
         this._pushParameterEntry(parameters, PARAM_CG, 'cgCommand', entries);
 
         return entries;
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 
     enablePluginTranslation() {
@@ -154,30 +92,13 @@ export class RecollectionForMZTranslator extends BasePluginTranslator {
             return originalAddCommand.call(this, translatedName, symbol, enabled, ext);
         };
 
-        Object.defineProperty(prototype, '__CHEAT_RECOLLECTION_FOR_MZ_ADD_COMMAND_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(prototype, '__CHEAT_RECOLLECTION_FOR_MZ_ADD_COMMAND_PATCHED__');
 
         return true;
     }
 
     _resolvePluginParameters() {
-        const pluginEntry = this.findPluginEntry();
-        if (pluginEntry?.parameters && typeof pluginEntry.parameters === 'object') {
-            return pluginEntry.parameters;
-        }
-
-        if (typeof window.PluginManager?.parameters === 'function') {
-            const parameters = window.PluginManager.parameters(this.getPluginName());
-            if (parameters && typeof parameters === 'object') {
-                return parameters;
-            }
-        }
-
-        return null;
+        return this.resolvePluginParameters();
     }
 
     _pushParameterEntry(parameters, key, field, output) {
@@ -194,28 +115,5 @@ export class RecollectionForMZTranslator extends BasePluginTranslator {
                 field,
             },
         });
-    }
-
-    _buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry?.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, 'command');
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: 'command',
-                    id: `plugin_recollection_for_mz_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
     }
 }

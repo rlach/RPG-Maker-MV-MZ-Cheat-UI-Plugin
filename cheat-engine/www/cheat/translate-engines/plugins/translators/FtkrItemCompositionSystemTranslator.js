@@ -1,6 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { parseJsonSafely, visitRuntimeEventLists } from './TranslatorHelpers.js';
 
 /**
  * FTKR_ItemCompositionSystem translator
@@ -82,12 +81,9 @@ function escapeRegex(value) {
     return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export class FtkrItemCompositionSystemTranslator extends BasePluginTranslator {
+export class FtkrItemCompositionSystemTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._knownSourceTexts = null;
         this._templateSourceTexts = null;
     }
@@ -102,16 +98,6 @@ export class FtkrItemCompositionSystemTranslator extends BasePluginTranslator {
 
     getCacheType() {
         return CACHE_TYPE;
-    }
-
-    getRuntimeParameters() {
-        const pluginManager = window.PluginManager;
-        if (!pluginManager || typeof pluginManager.parameters !== 'function') {
-            return null;
-        }
-
-        const parameters = pluginManager.parameters(this.getPluginName());
-        return parameters && typeof parameters === 'object' ? parameters : null;
     }
 
     appendTextEntry(text, source, output) {
@@ -264,50 +250,10 @@ export class FtkrItemCompositionSystemTranslator extends BasePluginTranslator {
     }
 
     async collectMapEntries(output) {
-        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
-        for (const mapInfo of mapInfos) {
-            const mapId = Number(mapInfo?.id);
-            if (!mapId) {
-                continue;
-            }
-
-            try {
-                const mapData = await loadMapDataById(mapId);
-                if (!mapData || !Array.isArray(mapData.events)) {
-                    continue;
-                }
-
-                for (let eventIdx = 0; eventIdx < mapData.events.length; eventIdx++) {
-                    const event = mapData.events[eventIdx];
-                    if (!event || !Array.isArray(event.pages)) {
-                        continue;
-                    }
-
-                    for (let pageIdx = 0; pageIdx < event.pages.length; pageIdx++) {
-                        const page = event.pages[pageIdx];
-                        if (!page || !Array.isArray(page.list)) {
-                            continue;
-                        }
-
-                        this.collectPluginCommandEntriesFromList(
-                            page.list,
-                            {
-                                scope: 'mapEvent',
-                                mapId,
-                                eventIdx,
-                                pageIdx,
-                            },
-                            output
-                        );
-                    }
-                }
-            } catch (error) {
-                console.warn(
-                    `[FtkrItemCompositionSystemTranslator] Failed to scan map ${mapId}`,
-                    error
-                );
-            }
-        }
+        await visitRuntimeEventLists(
+            (list, meta) => this.collectPluginCommandEntriesFromList(list, meta, output),
+            { includeCommonEvents: false, logPrefix: 'FtkrItemCompositionSystemTranslator' }
+        );
     }
 
     buildKnownSourceTextSet() {
@@ -543,58 +489,5 @@ export class FtkrItemCompositionSystemTranslator extends BasePluginTranslator {
         await this.collectMapEntries(entries);
 
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = entry?.text;
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
-                id: `plugin_ftkr_item_composition_system_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

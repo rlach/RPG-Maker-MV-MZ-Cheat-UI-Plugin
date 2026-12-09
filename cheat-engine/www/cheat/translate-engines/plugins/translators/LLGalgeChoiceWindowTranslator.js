@@ -1,6 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseJsonSafely, visitRuntimeEventLists } from './TranslatorHelpers.js';
 
 /**
  * LL_GalgeChoiceWindow translator.
@@ -44,14 +43,7 @@ function splitMessageTextLines(rawText) {
     return String(rawText || '').split(/\n|\\n|\|/);
 }
 
-export class LLGalgeChoiceWindowTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class LLGalgeChoiceWindowTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'LL_GalgeChoiceWindow';
     }
@@ -169,12 +161,7 @@ export class LLGalgeChoiceWindowTranslator extends BasePluginTranslator {
             return result;
         };
 
-        Object.defineProperty(commandProto, '__CHEAT_LL_GALGE_WINDOW_COMMAND_INIT_HOOKED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(commandProto, '__CHEAT_LL_GALGE_WINDOW_COMMAND_INIT_HOOKED__');
         return true;
     }
 
@@ -220,12 +207,7 @@ export class LLGalgeChoiceWindowTranslator extends BasePluginTranslator {
             return result;
         };
 
-        Object.defineProperty(SceneManager, '__CHEAT_LL_GALGE_SCENE_PUSH_HOOKED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(SceneManager, '__CHEAT_LL_GALGE_SCENE_PUSH_HOOKED__');
         return true;
     }
 
@@ -269,12 +251,7 @@ export class LLGalgeChoiceWindowTranslator extends BasePluginTranslator {
             };
         }
 
-        Object.defineProperty(sceneProto, '__CHEAT_LL_GALGE_LEGACY_SCENE_HOOKED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(sceneProto, '__CHEAT_LL_GALGE_LEGACY_SCENE_HOOKED__');
     }
 
     installGalgeWindowHooks(galgeChoiceWindow) {
@@ -350,12 +327,7 @@ export class LLGalgeChoiceWindowTranslator extends BasePluginTranslator {
             };
         }
 
-        Object.defineProperty(windowProto, '__CHEAT_LL_GALGE_CHOICE_WINDOW_HOOKED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(windowProto, '__CHEAT_LL_GALGE_CHOICE_WINDOW_HOOKED__');
     }
 
     isGalgeShowChoiceCommand(parameters) {
@@ -551,103 +523,13 @@ export class LLGalgeChoiceWindowTranslator extends BasePluginTranslator {
 
         return JSON.stringify(translatedChoices);
     }
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[LLGalgeChoiceWindowTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = [];
-
-        this.scanCommonEvents(entries);
-        this.scanTroopEvents(entries);
-        await this.scanMapEvents(entries);
-
+        await visitRuntimeEventLists(
+            (list, meta) => this.collectShowChoiceTextsFromList(list, meta, entries),
+            { includeTroops: true, logPrefix: 'LLGalgeChoiceWindowTranslator' }
+        );
         return entries;
-    }
-
-    scanCommonEvents(entries) {
-        const commonEvents = Array.isArray(window.$dataCommonEvents)
-            ? window.$dataCommonEvents
-            : [];
-        for (let commonEventId = 0; commonEventId < commonEvents.length; commonEventId++) {
-            const commonEvent = commonEvents[commonEventId];
-            if (!commonEvent || !Array.isArray(commonEvent.list)) {
-                continue;
-            }
-
-            this.collectShowChoiceTextsFromList(
-                commonEvent.list,
-                {
-                    scope: 'commonEvent',
-                    commonEventId,
-                },
-                entries
-            );
-        }
-    }
-
-    scanTroopEvents(entries) {
-        const troops = Array.isArray(window.$dataTroops) ? window.$dataTroops : [];
-        for (let troopId = 0; troopId < troops.length; troopId++) {
-            const troop = troops[troopId];
-            if (!troop || !Array.isArray(troop.pages)) {
-                continue;
-            }
-
-            for (let pageIdx = 0; pageIdx < troop.pages.length; pageIdx++) {
-                const page = troop.pages[pageIdx];
-                if (!page || !Array.isArray(page.list)) {
-                    continue;
-                }
-
-                this.collectShowChoiceTextsFromList(
-                    page.list,
-                    {
-                        scope: 'troopEvent',
-                        troopId,
-                        pageIdx,
-                    },
-                    entries
-                );
-            }
-        }
-    }
-
-    async scanMapEvents(entries) {
-        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
-        for (const mapInfo of mapInfos) {
-            const mapId = Number(mapInfo?.id);
-            if (!mapId) {
-                continue;
-            }
-
-            try {
-                const mapData = await loadMapDataById(mapId);
-                this.scanMapDataEvents(mapData, mapId, entries);
-            } catch (error) {
-                console.warn(`[LLGalgeChoiceWindowTranslator] Failed to scan map ${mapId}`, error);
-            }
-        }
     }
 
     scanMapDataEvents(mapData, mapId, entries) {
@@ -795,56 +677,5 @@ export class LLGalgeChoiceWindowTranslator extends BasePluginTranslator {
         }
 
         return labels;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_ll_galge_choice_window_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

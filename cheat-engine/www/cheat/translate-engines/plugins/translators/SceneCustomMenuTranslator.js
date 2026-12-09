@@ -4,7 +4,11 @@ import {
     collectScriptDisplayVariableIds,
 } from '../ScriptVariableAssignments.js';
 import { extractJavaScriptTextCatalog } from './JavaScriptTextCatalog.js';
-import { parseJsonSafely, readOriginalPluginParameters } from './TranslatorHelpers.js';
+import {
+    defineHookFlag,
+    parseJsonSafely,
+    readOriginalPluginParameters,
+} from './TranslatorHelpers.js';
 
 function normalizeCacheSourceText(value) {
     return typeof value === 'string' ? value : '';
@@ -341,12 +345,7 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
             };
         }
 
-        Object.defineProperty(sceneProto, '__CHEAT_SCENE_CUSTOM_MENU_SCENE_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(sceneProto, '__CHEAT_SCENE_CUSTOM_MENU_SCENE_PATCHED__');
     }
 
     _hookSceneManagerFactory() {
@@ -374,12 +373,7 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
             return sceneClass;
         };
 
-        Object.defineProperty(sceneManager, '__CHEAT_SCENE_CUSTOM_MENU_FACTORY_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(sceneManager, '__CHEAT_SCENE_CUSTOM_MENU_FACTORY_PATCHED__');
         return true;
     }
 
@@ -522,8 +516,7 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
         }
 
         this.prepareDynamicValueTag(runtime);
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
+        return this.collectUntranslatedFromPending(runtime, this.buildUniquePendingItems(runtime));
     }
 
     getCachedCountsSync({ runtime }) {
@@ -531,17 +524,6 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
             return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
         }
 
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
+        return this.countCachedFromPending(runtime, this.buildUniquePendingItems(runtime));
     }
 }

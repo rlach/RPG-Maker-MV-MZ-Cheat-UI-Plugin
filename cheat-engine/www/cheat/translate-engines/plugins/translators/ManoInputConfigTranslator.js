@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely, walkNestedJsonLike } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseJsonSafely, walkNestedJsonLike } from './TranslatorHelpers.js';
 import { readJavaScriptLiteralData } from './JavaScriptTextCatalog.js';
 
 /** Mano_InputConfig: legacy MV and MZ multilingual parameter layouts.
@@ -103,14 +103,7 @@ function extractKeyconfigCommand(raw) {
     return typeof obj.text === 'string' ? extractMultiLangString(obj.text) : '';
 }
 
-export class ManoInputConfigTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class ManoInputConfigTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'Mano_InputConfig';
     }
@@ -547,12 +540,7 @@ export class ManoInputConfigTranslator extends BasePluginTranslator {
                 return originalDrawText.call(this, translated, ...rest);
             };
 
-            Object.defineProperty(windowInstance, '__CHEAT_MANO_DRAWTEXT_PATCHED__', {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(windowInstance, '__CHEAT_MANO_DRAWTEXT_PATCHED__');
             if (typeof windowInstance.drawTextEx === 'function') {
                 const drawTextEx = windowInstance.drawTextEx;
                 windowInstance.drawTextEx = function (text, ...args) {
@@ -741,12 +729,7 @@ export class ManoInputConfigTranslator extends BasePluginTranslator {
             }
         };
 
-        Object.defineProperty(proto, '__CHEAT_MANO_GP_WIN_DRAW_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(proto, '__CHEAT_MANO_GP_WIN_DRAW_PATCHED__');
     }
 
     /**
@@ -811,12 +794,7 @@ export class ManoInputConfigTranslator extends BasePluginTranslator {
             }
         };
 
-        Object.defineProperty(proto, '__CHEAT_MANO_SYM_LIST_DRAW_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(proto, '__CHEAT_MANO_SYM_LIST_DRAW_PATCHED__');
     }
 
     // ─── Scanning ─────────────────────────────────────────────────────────────
@@ -1086,80 +1064,5 @@ export class ManoInputConfigTranslator extends BasePluginTranslator {
         return entries;
     }
 
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[ManoInputConfigTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     // ─── Cache key deduplication ──────────────────────────────────────────────
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_mano_input_config_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
-    }
 }

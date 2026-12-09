@@ -1,7 +1,7 @@
 import { BasePhase } from '../translation-phases/BasePhase.js';
 import { shouldApplyHook } from '../../js/HookGuardHelper.js';
 import { Alert } from '../../js/AlertHelper.js';
-import { normalizeText } from './translators/TranslatorHelpers.js';
+import { normalizeText, walkNestedJsonLike } from './translators/TranslatorHelpers.js';
 
 export class BasePluginTranslator extends BasePhase {
     // Override this if your plugin can't be enabled too early or has race condition if enabled before certain game code is loaded.
@@ -136,6 +136,173 @@ export class BasePluginTranslator extends BasePhase {
                 normalizeText(plugin?.name?.split('/').pop()?.trim()).toLowerCase() === needle
         );
         return matches.find((plugin) => plugin.status === true) || matches[0] || null;
+    }
+
+    getRuntimeParameters(pluginName = this.getPluginName()) {
+        const pluginManager = window.PluginManager;
+        if (!pluginManager || typeof pluginManager.parameters !== 'function') {
+            return null;
+        }
+
+        const parameters = pluginManager.parameters(pluginName);
+        if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
+            return null;
+        }
+
+        return parameters;
+    }
+
+    resolvePluginParameters(pluginNames = this.getPluginAliases()) {
+        const names = Array.isArray(pluginNames) ? pluginNames : [pluginNames];
+        for (const name of names) {
+            const pluginEntry = this.findPluginEntry(name);
+            if (pluginEntry?.parameters && typeof pluginEntry.parameters === 'object') {
+                return pluginEntry.parameters;
+            }
+        }
+
+        for (const name of names) {
+            const runtimeParameters = this.getRuntimeParameters(name);
+            if (runtimeParameters && Object.keys(runtimeParameters).length > 0) {
+                return runtimeParameters;
+            }
+        }
+
+        for (const name of names) {
+            const runtimeParameters = this.getRuntimeParameters(name);
+            if (runtimeParameters) {
+                return runtimeParameters;
+            }
+        }
+
+        return null;
+    }
+
+    collectPluginParameterSources(pluginNames = this.getPluginAliases()) {
+        const sources = [];
+        const names = Array.isArray(pluginNames) ? pluginNames : [pluginNames];
+        for (const name of names) {
+            const pluginEntry = this.findPluginEntry(name);
+            if (pluginEntry?.parameters && typeof pluginEntry.parameters === 'object') {
+                sources.push({
+                    scope: 'pluginEntryParameter',
+                    parameters: pluginEntry.parameters,
+                });
+            }
+
+            const runtimeParameters = this.getRuntimeParameters(name);
+            if (runtimeParameters) {
+                sources.push({
+                    scope: 'runtimePluginManagerParameter',
+                    parameters: runtimeParameters,
+                });
+            }
+        }
+
+        return sources;
+    }
+
+    appendParameterTextEntries(output, parameters, keys, scope) {
+        if (!Array.isArray(output) || !parameters || typeof parameters !== 'object') {
+            return;
+        }
+
+        for (const key of keys) {
+            const text = parameters[key];
+            if (!this.isUsableText(text)) {
+                continue;
+            }
+
+            output.push({
+                text: String(text),
+                source: {
+                    scope,
+                    field: key,
+                },
+            });
+        }
+    }
+
+    appendNestedParameterEntries(
+        output,
+        parameters,
+        scope,
+        { topLevelKeys = [], nestedParamKeys = [], nestedTextKeys = new Set() } = {}
+    ) {
+        if (!Array.isArray(output) || !parameters || typeof parameters !== 'object') {
+            return;
+        }
+
+        this.appendParameterTextEntries(output, parameters, topLevelKeys, scope);
+
+        for (const key of nestedParamKeys) {
+            walkNestedJsonLike(parameters[key], (current, context) => {
+                if (!current || typeof current !== 'object' || Array.isArray(current)) {
+                    return;
+                }
+
+                for (const [field, value] of Object.entries(current)) {
+                    if (!nestedTextKeys.has(field) || !this.isUsableText(value)) {
+                        continue;
+                    }
+
+                    output.push({
+                        text: String(value),
+                        source: {
+                            scope,
+                            field,
+                            parameter: key,
+                            path: context.path,
+                        },
+                    });
+                }
+            });
+        }
+    }
+
+    translatePositionalTemplate(runtime, sourceText, templateText) {
+        if (!this.isUsableText(sourceText) || !this.isUsableText(templateText)) {
+            return sourceText;
+        }
+
+        const template = String(templateText);
+        if (!/%\d+/.test(template)) {
+            return sourceText;
+        }
+
+        const translatedTemplate = this.resolveRuntimeTranslation(
+            template,
+            runtime,
+            this.getCacheType(),
+            {
+                requireRuntimeTranslationActive: true,
+                missValue: template,
+                harvestMissing: false,
+            }
+        );
+        if (!this.isUsableText(translatedTemplate)) {
+            return sourceText;
+        }
+
+        const placeholders = [];
+        const escaped = template.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+        const regexSource = escaped.replace(/%(\d+)/g, (_match, token) => {
+            placeholders.push(token);
+            return String.raw`([\s\S]*?)`;
+        });
+        const match = new RegExp(`^${regexSource}$`).exec(String(sourceText));
+        if (!match) {
+            return sourceText;
+        }
+
+        let rebuilt = String(translatedTemplate);
+        for (let i = 0; i < placeholders.length; i += 1) {
+            const token = placeholders[i];
+            const value = String(match[i + 1] || '');
+            rebuilt = rebuilt.replaceAll(`%${token}`, value);
+        }
+
+        return rebuilt;
     }
 
     enablePluginTranslation() {
@@ -525,5 +692,126 @@ export class BasePluginTranslator extends BasePhase {
 
         const translationEnabled = !!(runtime.isTranslationEnabled() || runtime.enabled);
         return translationEnabled || !!runtime.enableTranslation;
+    }
+
+    collectUntranslatedFromPending(runtime, items) {
+        if (!runtime || !Array.isArray(items)) {
+            return [];
+        }
+
+        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
+    }
+
+    countCachedFromPending(runtime, items) {
+        if (!runtime || !Array.isArray(items)) {
+            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
+        }
+
+        const totalStrings = items.length;
+        const leftStrings = items.filter(
+            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
+        ).length;
+        return { total: totalStrings, left: leftStrings, totalStrings, leftStrings };
+    }
+
+    hookCachedDrawText(prototype, { flagName, cacheType = this.getCacheType(), errorLabel } = {}) {
+        if (!prototype || typeof prototype.drawText !== 'function' || prototype[flagName]) {
+            return;
+        }
+
+        const original = prototype.drawText;
+        const translator = this;
+        const label = errorLabel || `[${this.constructor.name}] Failed to translate drawText`;
+
+        prototype.drawText = function (text, x, y, maxWidth, align) {
+            let renderedText = text;
+            try {
+                const runtime = translator.getRuntime();
+                if (
+                    !translator.isRuntimeTranslationActive(runtime) ||
+                    !translator.isUsableText(text)
+                ) {
+                    return original.call(this, renderedText, x, y, maxWidth, align);
+                }
+
+                const cacheKey = runtime.getCacheKey(text, cacheType);
+                if (runtime.hasUsableCacheValue(cacheKey)) {
+                    renderedText = translator.resolveRuntimeTranslation(text, runtime, cacheType, {
+                        requireRuntimeTranslationActive: true,
+                        missValue: text,
+                    });
+                }
+            } catch (error) {
+                console.warn(label, error);
+            }
+
+            return original.call(this, renderedText, x, y, maxWidth, align);
+        };
+
+        Object.defineProperty(prototype, flagName, {
+            value: true,
+            configurable: true,
+            enumerable: false,
+            writable: false,
+        });
+    }
+
+    collectUntranslatedFromPending(runtime, items) {
+        if (!runtime || !Array.isArray(items)) {
+            return [];
+        }
+
+        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
+    }
+
+    countCachedFromPending(runtime, items) {
+        if (!runtime || !Array.isArray(items)) {
+            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
+        }
+
+        const totalStrings = items.length;
+        const leftStrings = items.filter(
+            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
+        ).length;
+        return { total: totalStrings, left: leftStrings, totalStrings, leftStrings };
+    }
+
+    hookCachedDrawText(prototype, { flagName, cacheType = this.getCacheType(), errorLabel } = {}) {
+        if (!prototype || typeof prototype.drawText !== 'function' || prototype[flagName]) {
+            return;
+        }
+
+        const original = prototype.drawText;
+        const translator = this;
+        const label = errorLabel || `[${this.constructor.name}] Failed to translate drawText`;
+
+        prototype.drawText = function (text, x, y, maxWidth, align) {
+            let renderedText = text;
+            try {
+                const runtime = translator.getRuntime();
+                if (!translator.isRuntimeTranslationActive(runtime) || !translator.isUsableText(text)) {
+                    return original.call(this, renderedText, x, y, maxWidth, align);
+                }
+
+                const cacheKey = runtime.getCacheKey(text, cacheType);
+                if (runtime.hasUsableCacheValue(cacheKey)) {
+                    renderedText = translator.resolveRuntimeTranslation(text, runtime, cacheType, {
+                        requireRuntimeTranslationActive: true,
+                        missValue: text,
+                    });
+                }
+            } catch (error) {
+                console.warn(label, error);
+            }
+
+            return original.call(this, renderedText, x, y, maxWidth, align);
+        };
+
+        Object.defineProperty(prototype, flagName, {
+            value: true,
+            configurable: true,
+            enumerable: false,
+            writable: false,
+        });
     }
 }

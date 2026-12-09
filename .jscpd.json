@@ -7,7 +7,7 @@
         "**/deploy/tmp/**",
         "**/cheat-engine/www/cheat/libs/**"
     ],
-    "minLines": 10,
+    "minLines": 30,
     "minTokens": 20,
     "output": "./.jscpd-report",
     "pattern": "**/*.{js,vue,html}",

@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
+import { visitRuntimeEventLists } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { TAG_BRACKET, TAG_STYLE, TAG_TYPE } from '../../ai-engine/constants.js';
 
 /*
@@ -179,14 +179,7 @@ function extractScriptTexts(scriptBlock) {
     return result;
 }
 
-export class CommonPopupCoreTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class CommonPopupCoreTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'CommonPopupCore';
     }
@@ -270,141 +263,13 @@ export class CommonPopupCoreTranslator extends BasePluginTranslator {
         return changed ? nextArgParam : argParam;
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[CommonPopupCoreTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = [];
-        this.collectCommonEventEntries(entries);
-        this.collectTroopEntries(entries);
-        await this.collectMapEntries(entries);
+        await visitRuntimeEventLists(
+            (list, meta) => this.collectPopupTextsFromList(list, meta, entries),
+            { includeTroops: true, logPrefix: 'CommonPopupCoreTranslator' }
+        );
         return entries;
-    }
-
-    collectCommonEventEntries(output) {
-        if (!Array.isArray(window.$dataCommonEvents)) {
-            return;
-        }
-
-        for (let commonEventId = 0; commonEventId < $dataCommonEvents.length; commonEventId++) {
-            const commonEvent = $dataCommonEvents[commonEventId];
-            if (!commonEvent || !Array.isArray(commonEvent.list)) {
-                continue;
-            }
-
-            this.collectPopupTextsFromList(
-                commonEvent.list,
-                {
-                    scope: 'commonEvent',
-                    commonEventId,
-                },
-                output
-            );
-        }
-    }
-
-    collectTroopEntries(output) {
-        if (!Array.isArray(window.$dataTroops)) {
-            return;
-        }
-
-        for (let troopId = 0; troopId < $dataTroops.length; troopId++) {
-            const troop = $dataTroops[troopId];
-            if (!troop || !Array.isArray(troop.pages)) {
-                continue;
-            }
-
-            for (let pageIdx = 0; pageIdx < troop.pages.length; pageIdx++) {
-                const page = troop.pages[pageIdx];
-                if (!page || !Array.isArray(page.list)) {
-                    continue;
-                }
-
-                this.collectPopupTextsFromList(
-                    page.list,
-                    {
-                        scope: 'troopEvent',
-                        troopId,
-                        pageIdx,
-                    },
-                    output
-                );
-            }
-        }
-    }
-
-    async collectMapEntries(output) {
-        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
-
-        for (const mapInfo of mapInfos) {
-            const mapId = Number(mapInfo?.id);
-            if (!mapId) {
-                continue;
-            }
-
-            try {
-                const mapData = await loadMapDataById(mapId);
-                if (!mapData || !Array.isArray(mapData.events)) {
-                    continue;
-                }
-
-                this.collectMapEventEntries(mapData.events, mapId, output);
-            } catch (error) {
-                console.warn(`[CommonPopupCoreTranslator] Failed to scan map ${mapId}`, error);
-            }
-        }
-    }
-
-    collectMapEventEntries(events, mapId, output) {
-        for (let eventIdx = 0; eventIdx < events.length; eventIdx++) {
-            const event = events[eventIdx];
-            if (!event || !Array.isArray(event.pages)) {
-                continue;
-            }
-
-            for (let pageIdx = 0; pageIdx < event.pages.length; pageIdx++) {
-                const page = event.pages[pageIdx];
-                if (!page || !Array.isArray(page.list)) {
-                    continue;
-                }
-
-                this.collectPopupTextsFromList(
-                    page.list,
-                    {
-                        scope: 'mapEvent',
-                        mapId,
-                        eventIdx,
-                        pageIdx,
-                    },
-                    output
-                );
-            }
-        }
     }
 
     pushTextEntry(output, text, baseMeta, cmdIdx, kind) {
@@ -478,58 +343,5 @@ export class CommonPopupCoreTranslator extends BasePluginTranslator {
 
             cmdIdx += 1;
         }
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = String(entry?.text || '');
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, CACHE_TYPE);
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: CACHE_TYPE,
-                id: `plugin_common_popup_core_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

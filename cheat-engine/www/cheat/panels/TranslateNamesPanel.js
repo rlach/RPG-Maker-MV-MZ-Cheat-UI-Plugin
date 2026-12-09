@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../js/ClipboardText.js';
 import { onTranslateCacheRuntimeChanged } from '../js/TranslateCacheRuntime.js';
 import { ensureTranslationRuntime } from '../js/translation-runtime/TranslationRuntime.js';
 import { createTranslationBatchManager } from '../translate-engines/batch-manager/TranslationBatchManagerFactory.js';
@@ -894,19 +895,7 @@ export default {
             const text = entry?.originalName ? String(entry.originalName) : '';
             if (!text) return;
             try {
-                if (navigator?.clipboard?.writeText) {
-                    await navigator.clipboard.writeText(text);
-                } else {
-                    const textarea = document.createElement('textarea');
-                    textarea.value = text;
-                    textarea.style.position = 'fixed';
-                    textarea.style.top = '-1000px';
-                    document.body.appendChild(textarea);
-                    textarea.focus();
-                    textarea.select();
-                    document.execCommand('copy');
-                    document.body.removeChild(textarea);
-                }
+                await copyTextToClipboard(text);
             } catch (error) {
                 console.warn('[TranslateNamesPanel] Failed to copy original', error);
             }

@@ -1,3 +1,4 @@
+import { defineHookFlag } from './TranslatorHelpers.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 
 /**
@@ -279,16 +280,7 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
                 return result;
             };
 
-            Object.defineProperty(
-                DataManager,
-                '__CHEAT_FTKR_SKILL_EXPANSION_MAKE_SEP_DATA_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
-            );
+            defineHookFlag(DataManager, '__CHEAT_FTKR_SKILL_EXPANSION_MAKE_SEP_DATA_HOOKED__');
         }
 
         if (!gameActorPrototype.__CHEAT_FTKR_SKILL_EXPANSION_SET_SEP_SKILL_HOOKED__) {
@@ -309,15 +301,9 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
                 return sepSkill;
             };
 
-            Object.defineProperty(
+            defineHookFlag(
                 gameActorPrototype,
-                '__CHEAT_FTKR_SKILL_EXPANSION_SET_SEP_SKILL_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
+                '__CHEAT_FTKR_SKILL_EXPANSION_SET_SEP_SKILL_HOOKED__'
             );
         }
 
@@ -339,16 +325,7 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
                 return skill;
             };
 
-            Object.defineProperty(
-                gameActorPrototype,
-                '__CHEAT_FTKR_SKILL_EXPANSION_SEP_SKILL_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
-            );
+            defineHookFlag(gameActorPrototype, '__CHEAT_FTKR_SKILL_EXPANSION_SEP_SKILL_HOOKED__');
         }
 
         if (!gameActorPrototype.__CHEAT_FTKR_SKILL_EXPANSION_GET_SKILL_HOOKED__) {
@@ -369,16 +346,7 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
                 return skill;
             };
 
-            Object.defineProperty(
-                gameActorPrototype,
-                '__CHEAT_FTKR_SKILL_EXPANSION_GET_SKILL_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
-            );
+            defineHookFlag(gameActorPrototype, '__CHEAT_FTKR_SKILL_EXPANSION_GET_SKILL_HOOKED__');
         }
 
         if (!gameActorPrototype.__CHEAT_FTKR_SKILL_EXPANSION_SKILLS_HOOKED__) {
@@ -399,16 +367,7 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
                 return skills;
             };
 
-            Object.defineProperty(
-                gameActorPrototype,
-                '__CHEAT_FTKR_SKILL_EXPANSION_SKILLS_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
-            );
+            defineHookFlag(gameActorPrototype, '__CHEAT_FTKR_SKILL_EXPANSION_SKILLS_HOOKED__');
         }
 
         if (
@@ -431,15 +390,9 @@ export class FtkrSkillExpansionTranslator extends BasePluginTranslator {
                 return originalSetItem.apply(this, arguments);
             };
 
-            Object.defineProperty(
+            defineHookFlag(
                 Window_Help.prototype,
-                '__CHEAT_FTKR_SKILL_EXPANSION_HELP_SET_ITEM_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
+                '__CHEAT_FTKR_SKILL_EXPANSION_HELP_SET_ITEM_HOOKED__'
             );
         }
 

@@ -2,6 +2,8 @@
 // main.js
 //=============================================================================
 
+/* jscpd:ignore-start */
+// Standalone MV bootstrap entrypoint (cannot share imports with MZ bootstrap).
 function preserveOriginalFetchForCheat() {
     // Some plugins override global fetch breaking LLM translate.
     if (typeof window === 'undefined') {
@@ -60,6 +62,7 @@ Cheat may not work properly. Visit github for the solution.
 
     return true;
 }
+/* jscpd:ignore-end */
 
 // Preserve original fetch before any other cheat startup logic.
 preserveOriginalFetchForCheat();

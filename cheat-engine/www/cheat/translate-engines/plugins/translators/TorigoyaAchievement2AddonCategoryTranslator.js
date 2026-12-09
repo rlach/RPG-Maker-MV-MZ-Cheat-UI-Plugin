@@ -9,22 +9,15 @@
  * - Runtime category command labels in Window_AchievementCategory.
  */
 
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseJsonSafely } from './TranslatorHelpers.js';
 
 const PLUGIN_NAME_ALIASES = [
     'TorigoyaMZ_Achievement2_AddonCategory',
     'Torigoya_Achievement2_AddonCategory',
 ];
 
-export class TorigoyaAchievement2AddonCategoryTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class TorigoyaAchievement2AddonCategoryTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'TorigoyaMZ_Achievement2_AddonCategory';
     }
@@ -145,46 +138,12 @@ export class TorigoyaAchievement2AddonCategoryTranslator extends BasePluginTrans
         };
 
         categoryWindowClass.__CHEAT_TORIGOYA_ACHIEVEMENT2_ADDON_CATEGORY_TRANSLATOR__ = this;
-        Object.defineProperty(
+        defineHookFlag(
             categoryWindowClass.prototype,
-            '__CHEAT_TORIGOYA_ACHIEVEMENT2_ADDON_CATEGORY_PATCHED__',
-            {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            }
+            '__CHEAT_TORIGOYA_ACHIEVEMENT2_ADDON_CATEGORY_PATCHED__'
         );
 
         return true;
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[TorigoyaAchievement2AddonCategoryTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     async buildScanEntries() {
@@ -213,56 +172,5 @@ export class TorigoyaAchievement2AddonCategoryTranslator extends BasePluginTrans
         }
 
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_torigoya_achievement2_addon_category_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

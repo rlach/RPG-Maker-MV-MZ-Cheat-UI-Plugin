@@ -1,3 +1,4 @@
+import { defineHookFlag } from './TranslatorHelpers.js';
 /**
  * SaiScenefileTranslator
  *
@@ -13,20 +14,14 @@
  *   Window_Base.drawTextEx + constructor name check.
  */
 
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 const LOCATION_TEXT_KEY = 'Location TEXT';
 const GOLD_TEXT_KEY = 'Gold TEXT';
 const LOCATION_TEXT_FALLBACK = '記録場所：';
 const GOLD_TEXT_FALLBACK = '所持金　：';
 
-export class SaiScenefileTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-    }
-
+export class SaiScenefileTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'sai_Scenefile';
     }
@@ -60,34 +55,6 @@ export class SaiScenefileTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 
     enablePluginTranslation() {
@@ -130,56 +97,10 @@ export class SaiScenefileTranslator extends BasePluginTranslator {
             return original.call(this, translated, x, y);
         };
 
-        Object.defineProperty(prototype, '__CHEAT_SAI_SCENEFILE_DRAW_TEXT_EX_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(prototype, '__CHEAT_SAI_SCENEFILE_DRAW_TEXT_EX_PATCHED__');
     }
 
     _resolvePluginParameters() {
-        const pluginEntry = this.findPluginEntry(this.getPluginName());
-        if (pluginEntry?.parameters && typeof pluginEntry.parameters === 'object') {
-            return pluginEntry.parameters;
-        }
-
-        if (typeof window.PluginManager?.parameters === 'function') {
-            const parameters = window.PluginManager.parameters(this.getPluginName());
-            if (parameters && typeof parameters === 'object') {
-                return parameters;
-            }
-        }
-
-        return null;
-    }
-
-    _buildUniquePendingItems(runtime) {
-        if (!this._scanPrepared) {
-            this._scanEntries = this.buildScanEntries();
-            this._scanPrepared = true;
-        }
-
-        const byCacheKey = new Map();
-        for (const entry of this._scanEntries) {
-            const text = String(entry?.text || '');
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
-                id: `plugin_sai_scenefile_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
+        return this.resolvePluginParameters();
     }
 }

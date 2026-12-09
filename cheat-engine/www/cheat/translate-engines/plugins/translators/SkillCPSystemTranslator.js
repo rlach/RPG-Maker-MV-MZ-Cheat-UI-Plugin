@@ -1,4 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { defineHookFlag } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 const RUNTIME_HOOK_GUARD = '__CHEAT_SKILL_CP_SYSTEM_TRANSLATOR_HOOKED__';
 const CACHE_TYPE = 'plugin_skill_cp_system';
@@ -7,14 +8,7 @@ const COMMAND_CACHE_TYPE = 'command';
 const MENU_TITLE_FIELD = 'Menu Skill Setting Title';
 const PARAM_FIELDS = ['CP Name', 'Set Name', 'No Equip Slot Name', MENU_TITLE_FIELD];
 
-export class SkillCPSystemTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class SkillCPSystemTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'SkillCPSystem';
     }
@@ -33,16 +27,6 @@ export class SkillCPSystemTranslator extends BasePluginTranslator {
         }
 
         return this.getCacheType();
-    }
-
-    getRuntimeParameters() {
-        const pluginManager = window.PluginManager;
-        if (!pluginManager || typeof pluginManager.parameters !== 'function') {
-            return null;
-        }
-
-        const parameters = pluginManager.parameters(this.getPluginName());
-        return parameters && typeof parameters === 'object' ? parameters : null;
     }
 
     appendEntriesFromParameters(parameters, scope, output) {
@@ -184,12 +168,7 @@ export class SkillCPSystemTranslator extends BasePluginTranslator {
             return originalDrawText.apply(this, arguments);
         };
 
-        Object.defineProperty(windowInstance, guardProp, {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(windowInstance, guardProp);
     }
 
     patchSkillEquipSceneRuntime() {
@@ -261,34 +240,6 @@ export class SkillCPSystemTranslator extends BasePluginTranslator {
         return true;
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[SkillCPSystemTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     buildScanEntries() {
         const entries = [];
 
@@ -311,58 +262,5 @@ export class SkillCPSystemTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const field = String(entry?.source?.field || '');
-            const cacheType = this.getCacheTypeByField(field);
-            const cacheKey = runtime.getCacheKey(text, cacheType);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: cacheType,
-                    id: `skill_cp_system_${cacheType}_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

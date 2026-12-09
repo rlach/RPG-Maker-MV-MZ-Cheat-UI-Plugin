@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseJsonSafely } from './TranslatorHelpers.js';
 
 /**
  * KanjiPartyChange translator
@@ -34,12 +34,9 @@ const ARRAY_TEXT_PARAMETER_KEYS = Object.freeze(['xParamNames', 'sParamNames']);
 
 const TARGET_SCENE_NAME = 'Scene_KanjiPartyChange';
 
-export class KanjiPartyChangeTranslator extends BasePluginTranslator {
+export class KanjiPartyChangeTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._knownSourceTexts = null;
     }
 
@@ -53,16 +50,6 @@ export class KanjiPartyChangeTranslator extends BasePluginTranslator {
 
     getCacheType() {
         return CACHE_TYPE;
-    }
-
-    getRuntimeParameters() {
-        const pluginManager = window.PluginManager;
-        if (!pluginManager || typeof pluginManager.parameters !== 'function') {
-            return null;
-        }
-
-        const parameters = pluginManager.parameters(this.getPluginName());
-        return parameters && typeof parameters === 'object' ? parameters : null;
     }
 
     parseStringArray(rawValue) {
@@ -193,12 +180,7 @@ export class KanjiPartyChangeTranslator extends BasePluginTranslator {
                 return result;
             };
 
-            Object.defineProperty(menuProto, MENU_HOOK_FLAG, {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(menuProto, MENU_HOOK_FLAG);
         }
 
         if (!baseProto[DRAW_TEXT_HOOK_FLAG]) {
@@ -234,12 +216,7 @@ export class KanjiPartyChangeTranslator extends BasePluginTranslator {
                 );
             };
 
-            Object.defineProperty(baseProto, DRAW_TEXT_HOOK_FLAG, {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(baseProto, DRAW_TEXT_HOOK_FLAG);
         }
 
         return true;
@@ -300,58 +277,5 @@ export class KanjiPartyChangeTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry?.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
-                id: `plugin_kanji_party_change_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

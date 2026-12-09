@@ -1,4 +1,4 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 /**
  * Translator for SkillTree.js + SkillTreeConfig.js by unagi ootoro.
@@ -34,12 +34,9 @@ const SKILL_TREE_WINDOW_NAMES = new Set([
     'Window_MenuCommand',
 ]);
 
-export class SkillTreeTranslator extends BasePluginTranslator {
+export class SkillTreeTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._sourceTexts = new Set();
         this._formatTemplates = [];
         this._configScanStarted = false;
@@ -290,35 +287,6 @@ export class SkillTreeTranslator extends BasePluginTranslator {
         this._refreshDerivedSetsFromEntries();
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._refreshDerivedSetsFromEntries();
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[SkillTreeTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = this._buildParameterEntries();
 
@@ -326,29 +294,6 @@ export class SkillTreeTranslator extends BasePluginTranslator {
         this._collectConfigEntries(configData, entries);
 
         return entries;
-    }
-
-    _buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = String(entry?.text || '');
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_skilltree_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
     }
 
     collectUntranslated({ runtime }) {
@@ -361,7 +306,7 @@ export class SkillTreeTranslator extends BasePluginTranslator {
             this._refreshDerivedSetsFromEntries();
         }
 
-        const items = this._buildUniquePendingItems(runtime);
+        const items = this.buildUniquePendingItems(runtime);
         return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
     }
 
@@ -375,7 +320,7 @@ export class SkillTreeTranslator extends BasePluginTranslator {
             this._refreshDerivedSetsFromEntries();
         }
 
-        const items = this._buildUniquePendingItems(runtime);
+        const items = this.buildUniquePendingItems(runtime);
         const totalStrings = items.length;
         const leftStrings = items.filter(
             (item) => !runtime.hasUsableCacheValue(item.cacheKey)

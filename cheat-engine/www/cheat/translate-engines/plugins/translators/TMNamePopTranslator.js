@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { visitRuntimeEventLists } from './TranslatorHelpers.js';
 
 const NAME_POP_COMMAND = 'namepop';
 const TM_NAME_POP_COMMAND = 'tmnamepop';
@@ -38,14 +38,7 @@ function applyNamePopTranslation(namePop, runtime) {
     return typeof cached === 'string' && cached.trim() ? cached : namePop;
 }
 
-export class TMNamePopTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class TMNamePopTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'TMNamePop';
     }
@@ -145,91 +138,17 @@ export class TMNamePopTranslator extends BasePluginTranslator {
         return this.tryHookLegacyUpdateNamePop();
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[TMNamePopTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = [];
-        this.collectCommonEventEntries(entries);
-        await this.collectMapEntries(entries);
+        await visitRuntimeEventLists(
+            (list, meta) => this.collectNamePopFromList(list, meta, entries),
+            {
+                onMapEvent: (event, { mapId, eventIdx }) =>
+                    this.collectEventNoteEntry(event, mapId, eventIdx, entries),
+                logPrefix: 'TMNamePopTranslator',
+            }
+        );
         return entries;
-    }
-
-    collectCommonEventEntries(output) {
-        if (!Array.isArray(window.$dataCommonEvents)) {
-            return;
-        }
-
-        for (let commonEventId = 0; commonEventId < $dataCommonEvents.length; commonEventId++) {
-            const commonEvent = $dataCommonEvents[commonEventId];
-            if (!commonEvent || !Array.isArray(commonEvent.list)) {
-                continue;
-            }
-
-            this.collectNamePopFromList(
-                commonEvent.list,
-                { scope: 'commonEvent', commonEventId },
-                output
-            );
-        }
-    }
-
-    async collectMapEntries(output) {
-        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
-
-        for (const mapInfo of mapInfos) {
-            const mapId = Number(mapInfo?.id);
-            if (!mapId) {
-                continue;
-            }
-
-            try {
-                const mapData = await loadMapDataById(mapId);
-                if (!mapData || !Array.isArray(mapData.events)) {
-                    continue;
-                }
-                this.collectMapEventEntries(mapData.events, mapId, output);
-            } catch (error) {
-                console.warn(`[TMNamePopTranslator] Failed to scan map ${mapId}`, error);
-            }
-        }
-    }
-
-    collectMapEventEntries(events, mapId, output) {
-        for (let eventIdx = 0; eventIdx < events.length; eventIdx++) {
-            const event = events[eventIdx];
-            if (!event) {
-                continue;
-            }
-
-            this.collectEventNoteEntry(event, mapId, eventIdx, output);
-            this.collectEventPageEntries(event, mapId, eventIdx, output);
-        }
     }
 
     collectEventNoteEntry(event, mapId, eventIdx, output) {
@@ -242,25 +161,6 @@ export class TMNamePopTranslator extends BasePluginTranslator {
         const name = match?.[1] ? extractNameFromTagValue(match[1]) : null;
         if (name?.trim()) {
             output.push({ text: name, source: { scope: 'eventNote', mapId, eventIdx } });
-        }
-    }
-
-    collectEventPageEntries(event, mapId, eventIdx, output) {
-        if (!Array.isArray(event.pages)) {
-            return;
-        }
-
-        for (let pageIdx = 0; pageIdx < event.pages.length; pageIdx++) {
-            const page = event.pages[pageIdx];
-            if (!page || !Array.isArray(page.list)) {
-                continue;
-            }
-
-            this.collectNamePopFromList(
-                page.list,
-                { scope: 'mapEvent', mapId, eventIdx, pageIdx },
-                output
-            );
         }
     }
 
@@ -337,56 +237,5 @@ export class TMNamePopTranslator extends BasePluginTranslator {
         }
 
         return null;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!text?.trim()) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_tm_name_pop_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

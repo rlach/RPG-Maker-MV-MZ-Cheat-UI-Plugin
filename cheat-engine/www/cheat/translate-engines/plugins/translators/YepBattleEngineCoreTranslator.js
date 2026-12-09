@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseJsonSafely } from './TranslatorHelpers.js';
 
 /**
  * YEP_BattleEngineCore translator
@@ -48,12 +48,9 @@ const DATABASE_NOTE_SOURCES = [
     ['Items', '$dataItems', 'item_name'],
 ];
 
-export class YepBattleEngineCoreTranslator extends BasePluginTranslator {
+export class YepBattleEngineCoreTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._originalYanflyHelpParams = null;
     }
 
@@ -67,30 +64,6 @@ export class YepBattleEngineCoreTranslator extends BasePluginTranslator {
 
     getCacheType() {
         return CACHE_TYPE;
-    }
-
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[YepBattleEngineCoreTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     async buildScanEntries() {
@@ -182,7 +155,7 @@ export class YepBattleEngineCoreTranslator extends BasePluginTranslator {
             this._collectSyncEntries(this._scanEntries);
         }
 
-        const items = this._buildUniquePendingItems(runtime);
+        const items = this.buildUniquePendingItems(runtime);
         return items.filter((item) => !this._isEntryTranslated(item.value, runtime));
     }
 
@@ -195,7 +168,7 @@ export class YepBattleEngineCoreTranslator extends BasePluginTranslator {
             this._collectSyncEntries(this._scanEntries);
         }
 
-        const items = this._buildUniquePendingItems(runtime);
+        const items = this.buildUniquePendingItems(runtime);
         const totalStrings = items.length;
         const leftStrings = items.filter(
             (item) => !this._isEntryTranslated(item.value, runtime)
@@ -287,12 +260,7 @@ export class YepBattleEngineCoreTranslator extends BasePluginTranslator {
                 }
             };
 
-            Object.defineProperty(helpProto, HOOK_FLAG_HELP, {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(helpProto, HOOK_FLAG_HELP);
         }
 
         if (canHookDisplayText && !battleLogProto[HOOK_FLAG_DISPLAY_TEXT]) {
@@ -343,12 +311,7 @@ export class YepBattleEngineCoreTranslator extends BasePluginTranslator {
                 ]);
             };
 
-            Object.defineProperty(battleLogProto, HOOK_FLAG_DISPLAY_TEXT, {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(battleLogProto, HOOK_FLAG_DISPLAY_TEXT);
         }
 
         return true;
@@ -401,31 +364,5 @@ export class YepBattleEngineCoreTranslator extends BasePluginTranslator {
         }
 
         return true;
-    }
-
-    _buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = entry?.text;
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const sourceText = String(text);
-            const cacheKey = runtime.getCacheKey(sourceText, this.getCacheType());
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
-                id: `plugin_yep_battle_engine_core_${byCacheKey.size}`,
-                value: sourceText,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
     }
 }

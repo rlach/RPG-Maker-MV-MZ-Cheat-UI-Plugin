@@ -2,7 +2,7 @@ import KeyInputField from '../components/KeyInputField.js';
 import { GLOBAL_SHORTCUT } from '../js/GlobalShortcut.js';
 import { Key } from '../js/KeyCodes.js';
 import { Alert } from '../js/AlertHelper.js';
-import { getRowsPerPage, setRowsPerPage } from '../js/TableSettings.js';
+import { createTableStateWatchers, getRowsPerPage } from '../js/TableSettings.js';
 
 export default {
     name: 'ShortcutPanel',
@@ -203,21 +203,11 @@ export default {
         this.initializeVariables();
     },
 
-    watch: {
-        rowsPerPage(val) {
-            const parsed = Number(val);
-            if (!Number.isFinite(parsed) || parsed <= 0) {
-                return;
-            }
-
-            if (parsed !== val) {
-                this.rowsPerPage = parsed;
-                return;
-            }
-
-            setRowsPerPage(parsed);
-        },
-    },
+    watch: createTableStateWatchers({
+        syncNonNumericRowsPerPage: true,
+        includeSort: false,
+        includeSearch: false,
+    }),
 
     computed: {
         filteredHeaders() {

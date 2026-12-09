@@ -257,19 +257,7 @@ export class BBCustomSaveWindowTranslator extends SourceTextCatalogTranslator {
     }
 
     _resolvePluginParameters() {
-        const pluginEntry = this.findPluginEntry(this.getPluginName());
-        if (pluginEntry?.parameters && typeof pluginEntry.parameters === 'object') {
-            return pluginEntry.parameters;
-        }
-
-        if (typeof window.PluginManager?.parameters === 'function') {
-            const parameters = window.PluginManager.parameters(this.getPluginName());
-            if (parameters && typeof parameters === 'object') {
-                return parameters;
-            }
-        }
-
-        return null;
+        return this.resolvePluginParameters();
     }
 
     _collectTitleEntries(parameters, output) {

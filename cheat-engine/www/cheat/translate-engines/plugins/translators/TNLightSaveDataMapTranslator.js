@@ -1,3 +1,4 @@
+import { defineHookFlag } from './TranslatorHelpers.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 
 /**
@@ -53,12 +54,7 @@ export class TNLightSaveDataMapTranslator extends BasePluginTranslator {
             }
         };
 
-        Object.defineProperty(DataManager, SAVE_PATCH_GUARD, {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(DataManager, SAVE_PATCH_GUARD);
 
         return true;
     }

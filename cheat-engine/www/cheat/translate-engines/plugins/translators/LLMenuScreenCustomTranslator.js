@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseJsonSafely } from './TranslatorHelpers.js';
 import { withVariableDisplayContext } from '../../../js/translation-runtime/VariableDisplayContext.js';
 import { extractJavaScriptTextCatalog } from './JavaScriptTextCatalog.js';
 
@@ -39,14 +39,7 @@ const LABEL_PARAM_FIELDS = [
  * - Re-resolves menu help text when command display names are translated.
  * - Hooks Window_MenuHelp instance drawText to translate known static labels.
  */
-export class LLMenuScreenCustomTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class LLMenuScreenCustomTranslator extends ExternBaseTranslator {
     getPluginName() {
         return PLUGIN_NAME_CUSTOM;
     }
@@ -144,30 +137,6 @@ export class LLMenuScreenCustomTranslator extends BasePluginTranslator {
         }
     }
 
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[LLMenuScreenTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     buildScanEntries() {
         const entries = [];
         const plugin = this._findCustomPluginEntry();
@@ -177,57 +146,6 @@ export class LLMenuScreenCustomTranslator extends BasePluginTranslator {
 
         this._appendEntriesFromParameters(plugin.parameters, entries);
         return entries;
-    }
-
-    _buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_ll_menu_screen_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 
     translatedValues = new Set();
@@ -527,12 +445,7 @@ export class LLMenuScreenCustomTranslator extends BasePluginTranslator {
                 return originalWindowBaseDrawText.call(this, resolved, x, y, maxWidth, align);
             };
 
-            Object.defineProperty(windowBasePrototype, '__llMenuScreenWindowBaseLabelHookApplied', {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(windowBasePrototype, '__llMenuScreenWindowBaseLabelHookApplied');
 
             console.debug(`${DEBUG_TAG} Window_Base drawText fallback hook installed`);
         }

@@ -2,7 +2,7 @@ import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
 import { readOriginalPluginJson } from './TranslatorHelpers.js';
 import { SourceTextCatalogTranslator } from '../SourceTextCatalogTranslator.js';
 import { createDisplayReferenceCatalogEntry, parseJsonSafely } from './TranslatorHelpers.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
 
 const RUNTIME_HOOK_GUARD = '__CHEAT_GET_INFORMATION_TRANSLATOR_HOOKED__';
@@ -102,15 +102,12 @@ function splitCommandLine(commandLine) {
  * - Preserves leading whitespace in ShowInfo command payload text.
  * - Only strips the single command separator character after ShowInfo/インフォ表示.
  */
-export class GetInformationTranslator extends BasePluginTranslator {
+export class GetInformationTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
         this.displayTexts = new PluginDisplayVariables(this);
         this.displayTexts.getCacheType = () => COMMAND_CACHE_TYPE;
         this.databaseSources = new Map();
-        this._scanEntries = [];
-        this._scanPromise = null;
         this.commandTexts = new SourceTextCatalogTranslator();
         this.commandTexts.getPluginName = () => this.getPluginName();
         this.commandTexts.getCacheType = () => COMMAND_CACHE_TYPE;
@@ -657,30 +654,6 @@ export class GetInformationTranslator extends BasePluginTranslator {
         return true;
     }
 
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[GetInformationTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = [];
         this.appendParameterEntries(entries);
@@ -735,33 +708,5 @@ export class GetInformationTranslator extends BasePluginTranslator {
         }
 
         return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

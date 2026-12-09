@@ -311,39 +311,35 @@ const component = {
         },
 
         filteredObjectTranslationMapEventDetails() {
-            const items = Array.isArray(this.service.state.mapEventDetails)
-                ? this.service.state.mapEventDetails
-                : [];
-            const search = (this.objectTranslationMapEventsSearch || '').trim().toLowerCase();
-            if (!search) {
-                return items;
-            }
-
-            return items.filter((item) => {
-                const label = String(item.label || '').toLowerCase();
-                const id = String(item.id || '').toLowerCase();
-                return label.includes(search) || id.includes(search);
-            });
+            return this.filterDetailItems(
+                this.service.state.mapEventDetails,
+                this.objectTranslationMapEventsSearch
+            );
         },
 
         filteredObjectTranslationPluginDetails() {
-            const items = Array.isArray(this.service.state.pluginDetails)
-                ? this.service.state.pluginDetails
-                : [];
-            const search = (this.objectTranslationPluginsSearch || '').trim().toLowerCase();
-            if (!search) {
-                return items;
-            }
-
-            return items.filter((item) => {
-                const label = String(item.label || '').toLowerCase();
-                const id = String(item.id || '').toLowerCase();
-                return label.includes(search) || id.includes(search);
-            });
+            return this.filterDetailItems(
+                this.service.state.pluginDetails,
+                this.objectTranslationPluginsSearch
+            );
         },
     },
 
     methods: {
+        filterDetailItems(sourceItems, rawSearch) {
+            const items = Array.isArray(sourceItems) ? sourceItems : [];
+            const search = (rawSearch || '').trim().toLowerCase();
+            if (!search) {
+                return items;
+            }
+
+            return items.filter((item) => {
+                const label = String(item.label || '').toLowerCase();
+                const id = String(item.id || '').toLowerCase();
+                return label.includes(search) || id.includes(search);
+            });
+        },
+
         openMapEventsSelectionModal() {
             this.service.openMapSelection();
         },

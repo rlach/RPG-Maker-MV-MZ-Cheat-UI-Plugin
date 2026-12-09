@@ -1,4 +1,4 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 /**
  * YEP_StatusMenuCore translator
@@ -49,12 +49,9 @@ const TRANSLATABLE_PARAMETER_KEYS = Object.freeze([
     'exr Name',
 ]);
 
-export class YepStatusMenuCoreTranslator extends BasePluginTranslator {
+export class YepStatusMenuCoreTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._knownTexts = null;
     }
 
@@ -70,39 +67,8 @@ export class YepStatusMenuCoreTranslator extends BasePluginTranslator {
         return CACHE_TYPE;
     }
 
-    getRuntimeParameters() {
-        const pluginManager = window.PluginManager;
-        if (!pluginManager || typeof pluginManager.parameters !== 'function') {
-            return null;
-        }
-
-        const parameters = pluginManager.parameters(this.getPluginName());
-        if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
-            return null;
-        }
-
-        return parameters;
-    }
-
     appendParameterEntries(output, parameters, scope) {
-        if (!Array.isArray(output) || !parameters || typeof parameters !== 'object') {
-            return;
-        }
-
-        for (const key of TRANSLATABLE_PARAMETER_KEYS) {
-            const text = parameters[key];
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            output.push({
-                text: String(text),
-                source: {
-                    scope,
-                    field: key,
-                },
-            });
-        }
+        this.appendParameterTextEntries(output, parameters, TRANSLATABLE_PARAMETER_KEYS, scope);
     }
 
     buildScanEntries() {
@@ -119,42 +85,6 @@ export class YepStatusMenuCoreTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    getKnownTexts() {
-        if (this._knownTexts instanceof Set) {
-            return this._knownTexts;
-        }
-
-        const sourceEntries = this._scanPrepared ? this._scanEntries : this.buildScanEntries();
-        const known = new Set();
-
-        for (const entry of sourceEntries) {
-            const text = entry?.text;
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            known.add(String(text));
-        }
-
-        this._knownTexts = known;
-        return known;
-    }
-
-    translateKnownText(text, runtime) {
-        if (!this.isUsableText(text)) {
-            return text;
-        }
-
-        const sourceText = String(text);
-        if (!this.getKnownTexts().has(sourceText)) {
-            return sourceText;
-        }
-
-        return this.resolveRuntimeTranslation(sourceText, runtime, this.getCacheType(), {
-            requireRuntimeTranslationActive: true,
-        });
     }
 
     installCommandWindowHook() {
@@ -312,33 +242,8 @@ export class YepStatusMenuCoreTranslator extends BasePluginTranslator {
         return commandHookInstalled || statusInfoHooksInstalled;
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._knownTexts = null;
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[YepStatusMenuCoreTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
+    onScanEntriesPrepared() {
+        this._knownTexts = null;
     }
 
     buildUniquePendingItems(runtime) {
@@ -365,33 +270,5 @@ export class YepStatusMenuCoreTranslator extends BasePluginTranslator {
         }
 
         return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

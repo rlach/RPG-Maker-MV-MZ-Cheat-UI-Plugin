@@ -1,4 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { defineHookFlag } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 /**
  * MiniInformationWindow.js translator.
@@ -100,14 +101,7 @@ function buildColorCodes(paramColor) {
     };
 }
 
-export class MiniInformationWindowTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class MiniInformationWindowTranslator extends ExternBaseTranslator {
     getPluginName() {
         return PLUGIN_NAME;
     }
@@ -145,16 +139,7 @@ export class MiniInformationWindowTranslator extends BasePluginTranslator {
                 return result;
             };
 
-            Object.defineProperty(
-                sceneBaseProto,
-                '__CHEAT_MINI_INFORMATION_WINDOW_TRANSLATOR_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
-            );
+            defineHookFlag(sceneBaseProto, '__CHEAT_MINI_INFORMATION_WINDOW_TRANSLATOR_HOOKED__');
         }
 
         try {
@@ -205,16 +190,7 @@ export class MiniInformationWindowTranslator extends BasePluginTranslator {
             }
         };
 
-        Object.defineProperty(
-            miniWindowProto,
-            '__CHEAT_MINI_INFORMATION_WINDOW_MAKE_CONTENTS_HOOKED__',
-            {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            }
-        );
+        defineHookFlag(miniWindowProto, '__CHEAT_MINI_INFORMATION_WINDOW_MAKE_CONTENTS_HOOKED__');
     }
 
     translateDataLines(lines, runtime) {
@@ -236,34 +212,6 @@ export class MiniInformationWindowTranslator extends BasePluginTranslator {
             requireRuntimeTranslationActive: true,
             missValue: line,
         });
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[MiniInformationWindowTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     buildScanEntries() {
@@ -302,73 +250,6 @@ export class MiniInformationWindowTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    ensureScanEntriesSync() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        this._scanEntries = this.buildScanEntries();
-        this._scanPrepared = true;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry?.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
-                id: `plugin_mini_information_window_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        this.ensureScanEntriesSync();
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        this.ensureScanEntriesSync();
-
-        const items = this.buildUniquePendingItems(runtime);
-        let left = 0;
-        for (const item of items) {
-            if (!runtime.hasUsableCacheValue(item.cacheKey)) {
-                left += 1;
-            }
-        }
-
-        return {
-            total: items.length,
-            left,
-            totalStrings: items.length,
-            leftStrings: left,
-        };
     }
 
     getPluginSettings() {
@@ -869,5 +750,8 @@ export class MiniInformationWindowTranslator extends BasePluginTranslator {
         }
 
         return `${context.s}${sparam}${ud}${context.sym}${Math.floor(context.value * 100)}%`;
+    }
+    shouldLazyScanSync() {
+        return true;
     }
 }

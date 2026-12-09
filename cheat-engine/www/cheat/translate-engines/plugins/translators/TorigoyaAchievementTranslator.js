@@ -1,4 +1,4 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 const RUNTIME_HOOK_GUARD = '__CHEAT_TORIGOYA_ACHIEVEMENT_TRANSLATOR_HOOKED__';
 
@@ -12,14 +12,7 @@ const PARAMETER_TEXT_FIELDS = [
 
 const ACHIEVEMENT_TEXT_FIELDS = ['title', 'description', 'secretTitle', 'secretDescription'];
 
-export class TorigoyaAchievementTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class TorigoyaAchievementTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'Torigoya_Achievement';
     }
@@ -535,34 +528,6 @@ export class TorigoyaAchievementTranslator extends BasePluginTranslator {
         return true;
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[TorigoyaAchievementTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = [];
 
@@ -584,29 +549,6 @@ export class TorigoyaAchievementTranslator extends BasePluginTranslator {
         this.appendEntriesFromRuntimeManager(entries);
 
         return this.mergeEntriesByText(entries);
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!text.trim()) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_torigoya_achievement_mv_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
     }
 
     collectUntranslated({ runtime }) {

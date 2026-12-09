@@ -2,7 +2,7 @@ import {
     collectEventCommandEntries,
     extractMessageEntryAt,
 } from '../../../js/EventCommandTraversal.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { parseJsonSafely } from './TranslatorHelpers.js';
 
 const SCENARIO_FILE_NAME = 'Scenario.json';
@@ -14,12 +14,9 @@ const SCENARIO_FILE_NAME = 'Scenario.json';
  * configures authoring sources, not the compiled runtime database location.
  * Use standard message/choice/speaker cache types so existing translations work.
  */
-export class SabaSimpleScenarioTranslator extends BasePluginTranslator {
+export class SabaSimpleScenarioTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._scenarioDataPromise = null;
         this._scenarioCommandLists = new WeakSet();
     }
@@ -114,30 +111,6 @@ export class SabaSimpleScenarioTranslator extends BasePluginTranslator {
 
         this.registerScenarioCommandLists(window.$dataScenario);
         return this._scenarioCommandLists.has(commandList);
-    }
-
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[SabaSimpleScenarioTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     async buildScanEntries() {
@@ -326,60 +299,5 @@ export class SabaSimpleScenarioTranslator extends BasePluginTranslator {
             xhr.onerror = () => reject(new Error('Network error'));
             xhr.send();
         });
-    }
-
-    buildUniquePendingItems(panel) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry?.text === 'string' ? entry.text : '';
-            if (!text.trim()) {
-                continue;
-            }
-
-            const cacheType =
-                typeof entry.cacheType === 'string' && entry.cacheType
-                    ? entry.cacheType
-                    : this.getCacheType();
-            const cacheKey = panel.getCacheKey(text, cacheType);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: cacheType,
-                    id: `plugin_saba_simple_scenario_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

@@ -1,8 +1,7 @@
 import { DisplaySourceCatalog } from '../DisplaySourceCatalog.js';
 import { hookCatalogWindowNames } from '../ScopedCatalogDrawing.js';
-import { readOriginalPluginParameters } from './TranslatorHelpers.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { parseJsonSafely, readOriginalPluginParameters } from './TranslatorHelpers.js';
 
 const COMMAND_CACHE_TYPE = 'command';
 const QUEST_ENTRY_KEY_REGEX = /^Quest\s+\d+$/i;
@@ -111,13 +110,10 @@ function buildQuestTitleVariants(value, translator) {
     return variants;
 }
 
-export class YepQuestJournalTranslator extends BasePluginTranslator {
+export class YepQuestJournalTranslator extends ExternBaseTranslator {
     constructor() {
         super();
         this.displayCatalog = new DisplaySourceCatalog(this.getPluginName(), this.getCacheType());
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
     }
 
     getPluginName() {
@@ -130,20 +126,6 @@ export class YepQuestJournalTranslator extends BasePluginTranslator {
 
     getCacheType() {
         return 'plugin_yep_quest_journal';
-    }
-
-    getRuntimeParameters() {
-        const pluginManager = window.PluginManager;
-        if (!pluginManager || typeof pluginManager.parameters !== 'function') {
-            return null;
-        }
-
-        const parameters = pluginManager.parameters(this.getPluginName());
-        if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
-            return null;
-        }
-
-        return parameters;
     }
 
     addEntry(output, text, source, cacheType = this.getCacheType()) {
@@ -684,60 +666,5 @@ export class YepQuestJournalTranslator extends BasePluginTranslator {
         );
         if (this._pluginDetected) this.precomputeCounts().catch(console.error);
         return true;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheType = this.isUsableText(entry.cacheType)
-                ? entry.cacheType
-                : this.getCacheType();
-            const cacheKey = runtime.getCacheKey(text, cacheType);
-
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: cacheType,
-                    id: `plugin_yep_quest_journal_${cacheType}_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

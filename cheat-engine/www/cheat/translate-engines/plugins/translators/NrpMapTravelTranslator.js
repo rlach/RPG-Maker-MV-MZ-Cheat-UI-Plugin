@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseStructArraySafely } from './TranslatorHelpers.js';
 
 const CACHE_TYPE = 'plugin_nrp_map_travel';
 const DEFAULT_MENU_SYMBOL = 'maptravel';
@@ -31,35 +31,12 @@ function previewText(value, max = 80) {
 }
 
 function parseStructArray(rawValue) {
-    const result = [];
-    const parsedArray = parseJsonSafely(rawValue, []);
-    if (!Array.isArray(parsedArray)) {
-        return result;
-    }
-
-    for (const entry of parsedArray) {
-        if (typeof entry === 'string') {
-            const parsedEntry = parseJsonSafely(entry, null);
-            if (parsedEntry && typeof parsedEntry === 'object' && !Array.isArray(parsedEntry)) {
-                result.push(parsedEntry);
-            }
-            continue;
-        }
-
-        if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
-            result.push(entry);
-        }
-    }
-
-    return result;
+    return parseStructArraySafely(rawValue);
 }
 
-export class NrpMapTravelTranslator extends BasePluginTranslator {
+export class NrpMapTravelTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._lastObservedSceneCtorName = '';
     }
 
@@ -388,12 +365,7 @@ export class NrpMapTravelTranslator extends BasePluginTranslator {
             };
         }
 
-        Object.defineProperty(windowInstance, '__CHEAT_NRP_MAP_TRAVEL_WINDOW_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(windowInstance, '__CHEAT_NRP_MAP_TRAVEL_WINDOW_PATCHED__');
 
         debugLog('patchSelectWindowInstance installed', {
             ctorName:
@@ -553,34 +525,6 @@ export class NrpMapTravelTranslator extends BasePluginTranslator {
         return true;
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[NrpMapTravelTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     buildScanEntries() {
         const entries = [];
 
@@ -603,59 +547,5 @@ export class NrpMapTravelTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheType = this.isUsableText(entry.cacheType)
-                ? entry.cacheType
-                : this.getCacheType();
-            const cacheKey = runtime.getCacheKey(text, cacheType);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: cacheType,
-                    id: `plugin_nrp_map_travel_${cacheType}_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

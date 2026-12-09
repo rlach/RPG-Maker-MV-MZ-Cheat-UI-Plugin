@@ -6,6 +6,12 @@ export class BatchProgressTracker {
         this.runtime = runtime;
         this.progressUi = progressUi;
         this.progressChannel = progressChannel;
+        this._resetProgressCounters();
+        this.pauseReason = '';
+        this.prePauseSnapshot = null;
+    }
+
+    _resetProgressCounters() {
         this.currentStepLabel = '';
         this.currentProcessed = 0;
         this.currentTotal = 0;
@@ -16,8 +22,6 @@ export class BatchProgressTracker {
         this.queueTotal = 0;
         this.phaseStartQueueProcessed = 0;
         this.paused = false;
-        this.pauseReason = '';
-        this.prePauseSnapshot = null;
     }
 
     /**
@@ -26,16 +30,7 @@ export class BatchProgressTracker {
      * The queue owner calls endQueue() when all phases are done.
      */
     beginQueue() {
-        this.currentStepLabel = '';
-        this.currentProcessed = 0;
-        this.currentTotal = 0;
-        this.currentStepErrors = 0;
-        this.currentStepProcessed = 0;
-        this.totalErrors = 0;
-        this.queueProcessed = 0;
-        this.queueTotal = 0;
-        this.phaseStartQueueProcessed = 0;
-        this.paused = false;
+        this._resetProgressCounters();
         this.progressUi.showSpinner();
         this._render();
     }

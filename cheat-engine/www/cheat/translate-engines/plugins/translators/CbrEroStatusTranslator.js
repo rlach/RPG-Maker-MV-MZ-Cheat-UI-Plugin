@@ -1,7 +1,6 @@
 import { SourceTextCatalogTranslator } from '../SourceTextCatalogTranslator.js';
 import { extractJavaScriptTextCatalog } from './JavaScriptTextCatalog.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
+import { parseJsonSafely, visitRuntimeEventLists } from './TranslatorHelpers.js';
 import { isRpgMakerMv } from '../../../js/RpgMakerRuntime.js';
 import { prepareCbrVariableText, restoreCbrVariableText } from './CbrVariableText.js';
 
@@ -255,47 +254,10 @@ export class CbrEroStatusTranslator extends SourceTextCatalogTranslator {
             }
         }
 
-        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
-        for (const mapInfo of mapInfos) {
-            const mapId = Number(mapInfo && mapInfo.id);
-            if (!mapId) {
-                continue;
-            }
-
-            try {
-                const mapData = await loadMapDataById(mapId);
-                if (!mapData || !Array.isArray(mapData.events)) {
-                    continue;
-                }
-
-                for (let eventIdx = 0; eventIdx < mapData.events.length; eventIdx++) {
-                    const event = mapData.events[eventIdx];
-                    if (!event || !Array.isArray(event.pages)) {
-                        continue;
-                    }
-
-                    for (let pageIdx = 0; pageIdx < event.pages.length; pageIdx++) {
-                        const page = event.pages[pageIdx];
-                        if (!page || !Array.isArray(page.list)) {
-                            continue;
-                        }
-
-                        this.collectFromCommandList(
-                            page.list,
-                            {
-                                scope: 'mapEvent',
-                                mapId,
-                                eventIdx,
-                                pageIdx,
-                            },
-                            entries
-                        );
-                    }
-                }
-            } catch (error) {
-                console.warn(`[CbrEroStatusTranslator] Failed to scan map ${mapId}`, error);
-            }
-        }
+        await visitRuntimeEventLists(
+            (list, meta) => this.collectFromCommandList(list, meta, entries),
+            { includeCommonEvents: false, logPrefix: 'CbrEroStatusTranslator' }
+        );
 
         return entries;
     }
@@ -373,8 +335,7 @@ export class CbrEroStatusTranslator extends SourceTextCatalogTranslator {
         }
 
         this.prepareDynamicValueTag(runtime);
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
+        return this.collectUntranslatedFromPending(runtime, this.buildUniquePendingItems(runtime));
     }
 
     getCachedCountsSync({ runtime }) {
@@ -382,17 +343,6 @@ export class CbrEroStatusTranslator extends SourceTextCatalogTranslator {
             return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
         }
 
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
+        return this.countCachedFromPending(runtime, this.buildUniquePendingItems(runtime));
     }
 }

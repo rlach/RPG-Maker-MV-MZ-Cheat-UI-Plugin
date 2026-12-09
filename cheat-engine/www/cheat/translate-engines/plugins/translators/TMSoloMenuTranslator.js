@@ -1,9 +1,10 @@
 import { collectEventScriptDisplaySources } from '../EventScriptDisplaySources.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import {
+    defineHookFlag,
     parseJsonSafely,
-    readOriginalPluginJson,
     readOriginalPluginEventLists,
+    readOriginalPluginJson,
 } from './TranslatorHelpers.js';
 import { readOriginalUiPlugins } from './MyGameTextCatalog.js';
 import { parse } from '../../../libs/acorn.js';
@@ -80,12 +81,9 @@ function escapeRegExp(value) {
     return String(value).replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
-export class TMSoloMenuTranslator extends BasePluginTranslator {
+export class TMSoloMenuTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._knownTexts = null;
         this._expTemplateMatchers = null;
     }
@@ -278,25 +276,6 @@ export class TMSoloMenuTranslator extends BasePluginTranslator {
         return this._scanPromise;
     }
 
-    getKnownTexts() {
-        if (this._knownTexts instanceof Set) {
-            return this._knownTexts;
-        }
-
-        const entries = this._scanPrepared ? this._scanEntries : this.buildScanEntries();
-        const known = new Set();
-
-        for (const entry of entries) {
-            const text = entry?.text;
-            if (this.isUsableText(text)) {
-                known.add(String(text));
-            }
-        }
-
-        this._knownTexts = known;
-        return known;
-    }
-
     getExpTemplateMatchers() {
         if (Array.isArray(this._expTemplateMatchers)) {
             return this._expTemplateMatchers;
@@ -358,34 +337,6 @@ export class TMSoloMenuTranslator extends BasePluginTranslator {
         }
 
         return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 
     resolveKnownRuntimeText(text, runtime) {
@@ -569,12 +520,7 @@ export class TMSoloMenuTranslator extends BasePluginTranslator {
             }
         };
 
-        Object.defineProperty(statusWindow, SOLO_STATUS_PATCH_FLAG, {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(statusWindow, SOLO_STATUS_PATCH_FLAG);
         statusWindow.refresh?.();
     }
 
@@ -616,12 +562,7 @@ export class TMSoloMenuTranslator extends BasePluginTranslator {
             patchSoloStatusWindowInstance(window.SceneManager._scene._statusWindow);
         }
 
-        Object.defineProperty(sceneMenuPrototype, SCENE_MENU_PATCH_FLAG, {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(sceneMenuPrototype, SCENE_MENU_PATCH_FLAG);
 
         return true;
     }

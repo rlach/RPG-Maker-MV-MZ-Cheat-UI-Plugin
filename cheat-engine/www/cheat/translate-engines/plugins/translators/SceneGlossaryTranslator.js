@@ -6,7 +6,7 @@ import {
 } from './GlossaryExternalTexts.js';
 import { normalizeVariableEscapeText } from '../../../js/translation-runtime/VariableEscapeText.js';
 import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { mergeKnowledgeEntries } from '../../../js/KnowledgeBaseRuntime.js';
 import { parseJsonSafely, readOriginalPluginParameters } from './TranslatorHelpers.js';
 import { TAG_BRACKET, TAG_STYLE, TAG_TYPE } from '../../ai-engine/constants.js';
@@ -1002,13 +1002,10 @@ function patchGlossaryMenuCommand(translator) {
     };
 }
 
-export class SceneGlossaryTranslator extends BasePluginTranslator {
+export class SceneGlossaryTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
         this.displayTexts = new PluginDisplayVariables(this);
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._customTagSymbols = new Set();
     }
 
@@ -1200,34 +1197,6 @@ export class SceneGlossaryTranslator extends BasePluginTranslator {
         }
 
         return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 
     manageKnowledgeBase(_query, response) {

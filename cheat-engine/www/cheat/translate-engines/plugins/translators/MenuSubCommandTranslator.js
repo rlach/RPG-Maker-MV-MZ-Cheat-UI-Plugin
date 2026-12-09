@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseJsonSafely } from './TranslatorHelpers.js';
 
 const CACHE_TYPE = 'plugin_menu_sub_command';
 const SUB_COMMAND_HOOK_FLAG = '__CHEAT_MENU_SUB_COMMAND_TRANSLATION_PATCHED__';
@@ -21,14 +21,7 @@ const INSTANCE_HOOK_FLAG = '__CHEAT_MENU_SUB_COMMAND_INSTANCE_PATCHED__';
  * - Script payloads and command tokens are not translated to preserve command syntax.
  * - Runtime translation is applied by patching MenuSubCommand runtime instances created by Game_Temp.
  */
-export class MenuSubCommandTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class MenuSubCommandTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'MenuSubCommand';
     }
@@ -136,12 +129,7 @@ export class MenuSubCommandTranslator extends BasePluginTranslator {
             );
         };
 
-        Object.defineProperty(subCommand, INSTANCE_HOOK_FLAG, {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(subCommand, INSTANCE_HOOK_FLAG);
     }
 
     patchExistingSubCommandInstances(gameTemp) {
@@ -180,12 +168,7 @@ export class MenuSubCommandTranslator extends BasePluginTranslator {
                 patchSubCommandInstance(latestSubCommand);
             };
 
-            Object.defineProperty(gameTempPrototype, SUB_COMMAND_HOOK_FLAG, {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(gameTempPrototype, SUB_COMMAND_HOOK_FLAG);
         }
 
         if (window.$gameTemp && typeof window.$gameTemp.iterateMenuParents === 'function') {
@@ -193,34 +176,6 @@ export class MenuSubCommandTranslator extends BasePluginTranslator {
         }
 
         return true;
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[MenuSubCommandTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     buildScanEntries() {
@@ -245,56 +200,5 @@ export class MenuSubCommandTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_menu_sub_command_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

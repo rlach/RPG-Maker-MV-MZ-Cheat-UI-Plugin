@@ -150,6 +150,21 @@ export function isInValueInRange(value, lowerBound, upperBound) {
 }
 
 // immutable
+function createSaveSlotParam(desc) {
+    return {
+        slot: {
+            name: 'Slot',
+            desc,
+            isInvalidValue(value) {
+                return isInValueInRange(value, 1, DataManager.maxSavefiles());
+            },
+            convertValue(value) {
+                return Number(value);
+            },
+        },
+    };
+}
+
 const shortcutConfig = {
     toggleCheatModal: {
         name: 'Toggle cheat window',
@@ -179,18 +194,7 @@ const shortcutConfig = {
     quickSave: {
         name: 'Quick save',
         desc: 'Quick save to certain slot',
-        param: {
-            slot: {
-                name: 'Slot',
-                desc: 'Slot for saved',
-                isInvalidValue(value) {
-                    return isInValueInRange(value, 1, DataManager.maxSavefiles());
-                },
-                convertValue(value) {
-                    return Number(value);
-                },
-            },
-        },
+        param: createSaveSlotParam('Slot for saved'),
         enterAction(param) {
             SceneCheat.quickSave(param.slot);
         },
@@ -199,18 +203,7 @@ const shortcutConfig = {
     quickLoad: {
         name: 'Quick load',
         desc: 'Quick load from certain slot',
-        param: {
-            slot: {
-                name: 'Slot',
-                desc: 'Slot for loaded',
-                isInvalidValue(value) {
-                    return isInValueInRange(value, 1, DataManager.maxSavefiles());
-                },
-                convertValue(value) {
-                    return Number(value);
-                },
-            },
-        },
+        param: createSaveSlotParam('Slot for loaded'),
         enterAction(param) {
             SceneCheat.quickLoad(param.slot);
         },
@@ -692,40 +685,28 @@ class GlobalShortcut {
         }
     }
 
-    runKeyEnterEvent(e, key) {
+    _runKeyAction(e, key, actionMethod) {
         if (!this.shortcutMap) {
             return;
         }
 
-        if (this.shortcutMap.runEnterAction(key)) {
+        if (this.shortcutMap[actionMethod](key)) {
             e.preventDefault();
             e.stopImmediatePropagation();
             e.stopPropagation();
         }
+    }
+
+    runKeyEnterEvent(e, key) {
+        this._runKeyAction(e, key, 'runEnterAction');
     }
 
     runKeyRepeatEvent(e, key) {
-        if (!this.shortcutMap) {
-            return;
-        }
-
-        if (this.shortcutMap.runRepeatAction(key)) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            e.stopPropagation();
-        }
+        this._runKeyAction(e, key, 'runRepeatAction');
     }
 
     runKeyLeaveEvent(e, key) {
-        if (!this.shortcutMap) {
-            return;
-        }
-
-        if (this.shortcutMap.runLeaveAction(key)) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            e.stopPropagation();
-        }
+        this._runKeyAction(e, key, 'runLeaveAction');
     }
 
     /**

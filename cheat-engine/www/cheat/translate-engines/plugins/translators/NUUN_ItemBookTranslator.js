@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { walkNestedJsonLike } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag } from './TranslatorHelpers.js';
 
 /**
  * NUUN_ItemBook translator.
@@ -114,14 +114,7 @@ const DETAIL_TEXTS = [
     '消耗しない',
 ];
 
-export class NuunItemBookTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class NuunItemBookTranslator extends ExternBaseTranslator {
     getPluginName() {
         return PLUGIN_NAME;
     }
@@ -146,37 +139,11 @@ export class NuunItemBookTranslator extends BasePluginTranslator {
     }
 
     _appendParameterEntries(parameters, scope, output) {
-        if (!parameters || typeof parameters !== 'object' || !Array.isArray(output)) {
-            return;
-        }
-
-        for (const key of TOP_LEVEL_TEXT_KEYS) {
-            this._appendEntry(output, parameters[key], {
-                scope,
-                field: key,
-            });
-        }
-
-        for (const key of NESTED_PARAMETER_KEYS) {
-            walkNestedJsonLike(parameters[key], (current, context) => {
-                if (!current || typeof current !== 'object' || Array.isArray(current)) {
-                    return;
-                }
-
-                for (const [field, value] of Object.entries(current)) {
-                    if (!NESTED_TEXT_KEYS.has(field)) {
-                        continue;
-                    }
-
-                    this._appendEntry(output, value, {
-                        scope,
-                        field,
-                        parameter: key,
-                        path: context.path,
-                    });
-                }
-            });
-        }
+        this.appendNestedParameterEntries(output, parameters, scope, {
+            topLevelKeys: TOP_LEVEL_TEXT_KEYS,
+            nestedParamKeys: NESTED_PARAMETER_KEYS,
+            nestedTextKeys: NESTED_TEXT_KEYS,
+        });
     }
 
     buildScanEntries() {
@@ -196,85 +163,6 @@ export class NuunItemBookTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[NUUN_ItemBookTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
-    _buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry?.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_nuun_item_book_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 
     enablePluginTranslation() {
@@ -339,12 +227,7 @@ export class NuunItemBookTranslator extends BasePluginTranslator {
                 }
             };
 
-            Object.defineProperty(menuProto, MENU_HOOK_FLAG, {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(menuProto, MENU_HOOK_FLAG);
         }
 
         if (!commandProto[COMMAND_HOOK_FLAG]) {
@@ -385,12 +268,7 @@ export class NuunItemBookTranslator extends BasePluginTranslator {
                 return originalAddCommand.call(this, nextName, symbol, enabled, ext);
             };
 
-            Object.defineProperty(commandProto, COMMAND_HOOK_FLAG, {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(commandProto, COMMAND_HOOK_FLAG);
         }
 
         if (!baseProto[DRAW_TEXT_HOOK_FLAG]) {
@@ -455,12 +333,7 @@ export class NuunItemBookTranslator extends BasePluginTranslator {
                 return originalDrawText.call(this, nextText, x, y, maxWidth, align);
             };
 
-            Object.defineProperty(baseProto, DRAW_TEXT_HOOK_FLAG, {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(baseProto, DRAW_TEXT_HOOK_FLAG);
         }
 
         return true;

@@ -1,6 +1,10 @@
 import { getTagConsistencyMode } from '../translate-engines/ai-engine/constants.js';
 import { TagSyntax, TAG_FORMAT_OPTIONS } from '../translate-engines/ai-engine/TagSyntax.js';
-import { getRowsPerPage, setRowsPerPage as setTableRowsPerPage } from '../js/TableSettings.js';
+import {
+    createTableStateWatchers,
+    getRowsPerPage,
+    setRowsPerPage as setTableRowsPerPage,
+} from '../js/TableSettings.js';
 import { ensureTranslationRuntime } from '../js/translation-runtime/TranslationRuntime.js';
 import { TAG_CONFIGS } from '../translate-engines/ai-engine/constants.js';
 import UnknownTagsModal from './translate-tag-manager/UnknownTagsModal.js';
@@ -237,28 +241,10 @@ export default {
     },
 
     watch: {
-        rowsPerPage(val) {
-            const parsed = Number(val);
-            if (!Number.isFinite(parsed) || parsed <= 0) return;
-            if (parsed !== val) return;
-            setTableRowsPerPage(parsed);
-            this.saveTableState();
-        },
-        page() {
-            this.saveTableState();
-        },
-        sortBy() {
-            this.saveTableState();
-        },
-        sortDesc() {
-            this.saveTableState();
-        },
-        searchInput(value) {
-            this.scheduleSearchDebounce(value);
-        },
-        search() {
-            this.saveTableState();
-        },
+        ...createTableStateWatchers({
+            setRows: setTableRowsPerPage,
+            includeSearchDebounce: true,
+        }),
         selectedTypeFilter() {
             this.saveTableState();
         },

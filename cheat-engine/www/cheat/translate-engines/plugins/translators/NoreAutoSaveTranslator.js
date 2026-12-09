@@ -1,3 +1,4 @@
+import { defineHookFlag } from './TranslatorHelpers.js';
 /**
  * NoreAutoSaveTranslator
  *
@@ -10,7 +11,7 @@
  * - MV plugin command payloads: Nore_AutoSave autoSave <label>
  */
 
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
 
 const MV_PLUGIN_COMMAND_CODE = 356;
@@ -18,14 +19,7 @@ const AUTOSAVE_PLUGIN_COMMAND = 'Nore_AutoSave';
 const AUTOSAVE_SUB_COMMAND = 'autoSave';
 const PARAM_TEXT_KEYS = ['autosaveJp', 'autosaveEn', 'autosaveCh'];
 
-export class NoreAutoSaveTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class NoreAutoSaveTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'Nore_AutoSave';
     }
@@ -36,34 +30,6 @@ export class NoreAutoSaveTranslator extends BasePluginTranslator {
 
     getCacheType() {
         return 'plugin_nore_auto_save';
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[NoreAutoSaveTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     async buildScanEntries() {
@@ -201,34 +167,6 @@ export class NoreAutoSaveTranslator extends BasePluginTranslator {
         return payload;
     }
 
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
-    }
-
     enablePluginTranslation() {
         const savefileListProto = window.Window_SavefileList?.prototype;
         if (!savefileListProto || typeof savefileListProto.drawText !== 'function') {
@@ -293,57 +231,11 @@ export class NoreAutoSaveTranslator extends BasePluginTranslator {
             return original.call(this, renderedText, x, y, maxWidth, align);
         };
 
-        Object.defineProperty(prototype, '__CHEAT_NORE_AUTO_SAVE_DRAW_TEXT_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(prototype, '__CHEAT_NORE_AUTO_SAVE_DRAW_TEXT_PATCHED__');
     }
 
     _resolvePluginParameters() {
-        const pluginEntry = this.findPluginEntry(this.getPluginName());
-        if (pluginEntry?.parameters && typeof pluginEntry.parameters === 'object') {
-            return pluginEntry.parameters;
-        }
-
-        if (typeof window.PluginManager?.parameters === 'function') {
-            const parameters = window.PluginManager.parameters(this.getPluginName());
-            if (parameters && typeof parameters === 'object') {
-                return parameters;
-            }
-        }
-
-        return null;
-    }
-
-    _buildUniquePendingItems(runtime) {
-        if (!this._scanPrepared) {
-            this._scanEntries = this._buildSyncScanEntries();
-        }
-
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = String(entry?.text || '');
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
-                id: `plugin_nore_auto_save_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
+        return this.resolvePluginParameters();
     }
 
     _buildSyncScanEntries() {

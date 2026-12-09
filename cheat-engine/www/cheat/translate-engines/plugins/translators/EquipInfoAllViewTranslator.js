@@ -1,4 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { defineHookFlag } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 /*
  * EquipInfoAllView.js translator.
@@ -16,12 +17,9 @@ const PLUGIN_NAME = 'EquipInfoAllView';
 const CACHE_TYPE = 'plugin_equip_info_all_view';
 const PARAM_KEYS = ['manual1', 'manual2', 'manual3'];
 
-export class EquipInfoAllViewTranslator extends BasePluginTranslator {
+export class EquipInfoAllViewTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._knownSourceTexts = new Set();
     }
 
@@ -93,34 +91,6 @@ export class EquipInfoAllViewTranslator extends BasePluginTranslator {
         return entries;
     }
 
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
-    }
-
     enablePluginTranslation() {
         const shopStatusProto = window.Window_ShopStatus?.prototype;
         if (!shopStatusProto || typeof shopStatusProto.drawManual !== 'function') {
@@ -167,72 +137,13 @@ export class EquipInfoAllViewTranslator extends BasePluginTranslator {
             }
         };
 
-        Object.defineProperty(shopStatusProto, '__CHEAT_EQUIP_INFO_ALL_VIEW_TRANSLATOR_HOOKED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(shopStatusProto, '__CHEAT_EQUIP_INFO_ALL_VIEW_TRANSLATOR_HOOKED__');
 
         return true;
     }
 
     _resolveParameterSources() {
-        const sources = [];
-        const pluginEntry = this.findPluginEntry(this.getPluginName());
-        if (pluginEntry?.parameters && typeof pluginEntry.parameters === 'object') {
-            sources.push({
-                scope: 'pluginEntryParameter',
-                parameters: pluginEntry.parameters,
-            });
-        }
-
-        if (typeof window.PluginManager?.parameters === 'function') {
-            const runtimeParameters = window.PluginManager.parameters(this.getPluginName());
-            if (runtimeParameters && typeof runtimeParameters === 'object') {
-                sources.push({
-                    scope: 'runtimePluginManagerParameter',
-                    parameters: runtimeParameters,
-                });
-            }
-        }
-
-        return sources;
-    }
-
-    _buildUniquePendingItems(runtime) {
-        if (!this._scanPrepared) {
-            this._scanEntries = this.buildScanEntries();
-            this._scanPrepared = true;
-            this._knownSourceTexts = new Set(
-                this._scanEntries
-                    .map((entry) => (typeof entry?.text === 'string' ? entry.text : ''))
-                    .filter((text) => this.isUsableText(text))
-            );
-        }
-
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry?.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
-                id: `plugin_equip_info_all_view_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
+        return this.collectPluginParameterSources();
     }
 
     _ensureScanEntriesPreparedForRuntime() {

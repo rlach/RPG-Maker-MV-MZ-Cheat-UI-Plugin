@@ -1,3 +1,4 @@
+import { defineHookFlag } from './TranslatorHelpers.js';
 /**
  * RecollectionModeTranslator
  *
@@ -18,7 +19,7 @@
  * - Window_RecList.drawItem: translates recollection entry titles and locked title text.
  */
 
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 const CACHE_TYPE = 'plugin_recollection_mode';
 
@@ -29,14 +30,7 @@ const RECOLLECTION_COMMAND_SYMBOLS = new Set([
     'select_back_title',
 ]);
 
-export class RecollectionModeTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class RecollectionModeTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'RecollectionMode';
     }
@@ -63,34 +57,6 @@ export class RecollectionModeTranslator extends BasePluginTranslator {
         this._installRecListDrawItemHook(recListProto);
 
         return true;
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[RecollectionModeTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     buildScanEntries() {
@@ -152,34 +118,6 @@ export class RecollectionModeTranslator extends BasePluginTranslator {
         return entries;
     }
 
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
-    }
-
     _pushEntry(output, text, cacheType, source) {
         if (!this.isUsableText(text)) {
             return;
@@ -190,33 +128,6 @@ export class RecollectionModeTranslator extends BasePluginTranslator {
             cacheType,
             source,
         });
-    }
-
-    _buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry?.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const entryCacheType = this.isUsableText(entry?.cacheType)
-                ? entry.cacheType
-                : this.getCacheType();
-
-            const cacheKey = runtime.getCacheKey(text, entryCacheType);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: entryCacheType,
-                    id: `plugin_recollection_mode_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
     }
 
     _installTitleCommandHook(prototype) {
@@ -255,12 +166,7 @@ export class RecollectionModeTranslator extends BasePluginTranslator {
             return originalAddCommand.call(this, translatedName, symbol, enabled, ext);
         };
 
-        Object.defineProperty(prototype, '__CHEAT_RECOLLECTION_MODE_TITLE_ADD_COMMAND_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(prototype, '__CHEAT_RECOLLECTION_MODE_TITLE_ADD_COMMAND_PATCHED__');
     }
 
     _installRecollectionCommandHook(prototype) {
@@ -299,16 +205,7 @@ export class RecollectionModeTranslator extends BasePluginTranslator {
             return originalAddCommand.call(this, translatedName, symbol, enabled, ext);
         };
 
-        Object.defineProperty(
-            prototype,
-            '__CHEAT_RECOLLECTION_MODE_RECO_COMMAND_ADD_COMMAND_PATCHED__',
-            {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            }
-        );
+        defineHookFlag(prototype, '__CHEAT_RECOLLECTION_MODE_RECO_COMMAND_ADD_COMMAND_PATCHED__');
     }
 
     _installRecListDrawItemHook(prototype) {
@@ -346,12 +243,7 @@ export class RecollectionModeTranslator extends BasePluginTranslator {
             }
         };
 
-        Object.defineProperty(prototype, '__CHEAT_RECOLLECTION_MODE_DRAW_ITEM_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(prototype, '__CHEAT_RECOLLECTION_MODE_DRAW_ITEM_PATCHED__');
     }
 
     _applyRecListRuntimeTranslations(index, runtime) {

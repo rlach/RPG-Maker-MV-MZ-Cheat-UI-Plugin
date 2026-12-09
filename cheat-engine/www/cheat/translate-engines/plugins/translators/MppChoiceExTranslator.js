@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
+import { visitRuntimeEventLists } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 const RUNTIME_HOOK_GUARD = '__CHEAT_MPP_CHOICE_EX_TRANSLATOR_HOOKED__';
 const DEFAULT_CHOICE_HELP_COMMANDS = [
@@ -63,12 +63,9 @@ function splitHelpTextBlock(text) {
  *     updateHelp(), bypassing the normal canStart translation path. Resolve at
  *     hover time and restore the source help table after presentation.
  */
-export class MppChoiceExTranslator extends BasePluginTranslator {
+export class MppChoiceExTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._choiceHelpCommands = null;
     }
 
@@ -313,85 +310,13 @@ export class MppChoiceExTranslator extends BasePluginTranslator {
         };
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[MppChoiceExTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = [];
-
-        this.scanCommonEvents(entries);
-        await this.scanMapEvents(entries);
-
+        await visitRuntimeEventLists(
+            (list, meta) => this.collectChoiceTextsFromList(list, meta, entries),
+            { logPrefix: 'MppChoiceExTranslator' }
+        );
         return entries;
-    }
-
-    scanCommonEvents(entries) {
-        const commonEvents = Array.isArray(runtimeGlobal.$dataCommonEvents)
-            ? runtimeGlobal.$dataCommonEvents
-            : [];
-        if (commonEvents.length === 0) {
-            return;
-        }
-
-        for (let commonEventId = 0; commonEventId < commonEvents.length; commonEventId++) {
-            const commonEvent = commonEvents[commonEventId];
-            if (!commonEvent || !Array.isArray(commonEvent.list)) {
-                continue;
-            }
-
-            this.collectChoiceTextsFromList(
-                commonEvent.list,
-                {
-                    scope: 'commonEvent',
-                    commonEventId,
-                },
-                entries
-            );
-        }
-    }
-
-    async scanMapEvents(entries) {
-        const mapInfos = Array.isArray(runtimeGlobal.$dataMapInfos)
-            ? runtimeGlobal.$dataMapInfos
-            : [];
-        for (const mapInfo of mapInfos) {
-            const mapId = Number(mapInfo?.id);
-            if (!mapId) {
-                continue;
-            }
-
-            try {
-                const mapData = await loadMapDataById(mapId);
-                this.scanMapDataEvents(mapData, mapId, entries);
-            } catch (error) {
-                console.warn(`[MppChoiceExTranslator] Failed to scan map ${mapId}`, error);
-            }
-        }
     }
 
     scanMapDataEvents(mapData, mapId, entries) {
@@ -586,60 +511,5 @@ export class MppChoiceExTranslator extends BasePluginTranslator {
                 helpLineCount: helpBlock.lineCount,
             },
         });
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const entryType =
-                typeof entry.cacheType === 'string' && entry.cacheType
-                    ? entry.cacheType
-                    : this.getCacheType();
-            const cacheKey = runtime.getCacheKey(text, entryType);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: entryType,
-                    id: `plugin_mpp_choice_ex_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

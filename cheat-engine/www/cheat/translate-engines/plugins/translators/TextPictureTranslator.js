@@ -1,14 +1,7 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
+import { visitRuntimeEventLists } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
-export class TextPictureTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class TextPictureTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'TextPicture';
     }
@@ -77,34 +70,6 @@ export class TextPictureTranslator extends BasePluginTranslator {
         return true;
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[TextPictureTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = [];
 
@@ -152,47 +117,10 @@ export class TextPictureTranslator extends BasePluginTranslator {
             }
         }
 
-        const mapInfos = Array.isArray(window.$dataMapInfos) ? window.$dataMapInfos : [];
-        for (const mapInfo of mapInfos) {
-            const mapId = Number(mapInfo && mapInfo.id);
-            if (!mapId) {
-                continue;
-            }
-
-            try {
-                const mapData = await loadMapDataById(mapId);
-                if (!mapData || !Array.isArray(mapData.events)) {
-                    continue;
-                }
-
-                for (let eventIdx = 0; eventIdx < mapData.events.length; eventIdx++) {
-                    const event = mapData.events[eventIdx];
-                    if (!event || !Array.isArray(event.pages)) {
-                        continue;
-                    }
-
-                    for (let pageIdx = 0; pageIdx < event.pages.length; pageIdx++) {
-                        const page = event.pages[pageIdx];
-                        if (!page || !Array.isArray(page.list)) {
-                            continue;
-                        }
-
-                        this.collectTextPictureCommandsFromList(
-                            page.list,
-                            {
-                                scope: 'mapEvent',
-                                mapId,
-                                eventIdx,
-                                pageIdx,
-                            },
-                            entries
-                        );
-                    }
-                }
-            } catch (error) {
-                console.warn(`[TextPictureTranslator] Failed to scan map ${mapId}`, error);
-            }
-        }
+        await visitRuntimeEventLists(
+            (list, meta) => this.collectTextPictureCommandsFromList(list, meta, entries),
+            { includeCommonEvents: false, logPrefix: 'TextPictureTranslator' }
+        );
 
         return entries;
     }
@@ -315,29 +243,6 @@ export class TextPictureTranslator extends BasePluginTranslator {
 
         this._scanPrepared = false;
         this.precomputeCounts();
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!text || !text.trim()) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_text_picture_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
     }
 
     collectUntranslated({ runtime }) {

@@ -1,7 +1,7 @@
 /* eslint-disable no-control-regex -- RPG Maker MZ uses ESC (\x1b) in control characters expanded from variables. */
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 import { TAG_BRACKET, TAG_STYLE, TAG_TYPE } from '../../ai-engine/constants.js';
-import { parseJsonSafely, parseStructArraySafely } from './TranslatorHelpers.js';
+import { defineHookFlag, parseJsonSafely, parseStructArraySafely } from './TranslatorHelpers.js';
 import { applyTranslationsToCommands } from '../../../js/CommandTranslationManager.js';
 import { loadMapDataById } from '../../../js/translation-runtime/ObjectTranslationModalMethods.js';
 
@@ -719,12 +719,7 @@ export class HsCustomUiTranslator extends BasePluginTranslator {
                     : commandName;
                 return originalGetCanonical.call(this, normalized);
             };
-            Object.defineProperty(runtime, '__cheatHsCanonicalCommandPatched', {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(runtime, '__cheatHsCanonicalCommandPatched');
         }
 
         // 2. Hook DataManager.onLoad and DataManager.createGameObjects so $dataSystem.terms

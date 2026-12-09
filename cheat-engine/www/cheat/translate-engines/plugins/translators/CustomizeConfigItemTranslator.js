@@ -1,5 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { parseJsonSafely, parseStructArraySafely } from './TranslatorHelpers.js';
 
 /**
  * CustomizeConfigItem.js translator
@@ -18,14 +18,7 @@ import { parseJsonSafely } from './TranslatorHelpers.js';
  *   - Option labels via Window_Options.commandName
  *   - Switch/string status values via Window_Options.statusText
  */
-export class CustomizeConfigItemTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class CustomizeConfigItemTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'CustomizeConfigItem';
     }
@@ -38,36 +31,8 @@ export class CustomizeConfigItemTranslator extends BasePluginTranslator {
         return 'plugin_customize_config_item';
     }
 
-    getRuntimeParameters() {
-        if (window.PluginManager && typeof PluginManager.parameters === 'function') {
-            return PluginManager.parameters(this.getPluginName()) || null;
-        }
-
-        return null;
-    }
-
     parseStructArray(rawValue) {
-        const result = [];
-        const parsedArray = parseJsonSafely(rawValue, []);
-        if (!Array.isArray(parsedArray)) {
-            return result;
-        }
-
-        for (const entry of parsedArray) {
-            if (typeof entry === 'string') {
-                const parsedEntry = parseJsonSafely(entry, null);
-                if (parsedEntry && typeof parsedEntry === 'object' && !Array.isArray(parsedEntry)) {
-                    result.push(parsedEntry);
-                }
-                continue;
-            }
-
-            if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
-                result.push(entry);
-            }
-        }
-
-        return result;
+        return parseStructArraySafely(rawValue);
     }
 
     parseStringItems(rawStringItems) {
@@ -324,35 +289,6 @@ export class CustomizeConfigItemTranslator extends BasePluginTranslator {
         return true;
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve()
-            .then(() => this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[CustomizeConfigItemTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     buildScanEntries() {
         const entries = [];
 
@@ -375,59 +311,5 @@ export class CustomizeConfigItemTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheType = this.isUsableText(entry.cacheType)
-                ? entry.cacheType
-                : this.getCacheType();
-            const cacheKey = runtime.getCacheKey(text, cacheType);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: cacheType,
-                    id: `plugin_customize_config_item_${cacheType}_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

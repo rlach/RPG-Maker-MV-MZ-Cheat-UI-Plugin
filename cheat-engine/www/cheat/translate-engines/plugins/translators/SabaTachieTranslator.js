@@ -38,7 +38,7 @@
  *  6. Scans maps and common events for "Tachie showName" plugin commands to collect
  *     speaker names for mass translation (stored in actor_name cache).
  */
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 // MV plugin command prefix and subcommand for speaker names.
 const TACHIE_COMMAND = 'tachie';
@@ -89,14 +89,7 @@ function extractSpeakerNameFromPluginCommand(cmd) {
     return name || null;
 }
 
-export class SabaTachieTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class SabaTachieTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'Saba_Tachie';
     }
@@ -414,56 +407,5 @@ export class SabaTachieTranslator extends BasePluginTranslator {
                 output.push({ text: name, source: { ...baseMeta, cmdIdx } });
             }
         }
-    }
-
-    _buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!text?.trim()) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, NAME_CACHE_TYPE);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: NAME_CACHE_TYPE,
-                    id: `plugin_saba_tachie_name_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

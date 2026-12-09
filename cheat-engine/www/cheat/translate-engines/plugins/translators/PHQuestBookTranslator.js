@@ -1,4 +1,4 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 /**
  * PH_QuestBook plugin translator.
@@ -46,14 +46,7 @@ function getCtorName(instance) {
     return ctor.name;
 }
 
-export class PHQuestBookTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class PHQuestBookTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'PH_QuestBook';
     }
@@ -64,14 +57,6 @@ export class PHQuestBookTranslator extends BasePluginTranslator {
 
     getCacheType() {
         return 'plugin_ph_quest_book';
-    }
-
-    getRuntimeParameters() {
-        if (window.PluginManager && typeof PluginManager.parameters === 'function') {
-            return PluginManager.parameters(this.getPluginName()) || null;
-        }
-
-        return null;
     }
 
     getPluginParameters() {
@@ -162,34 +147,6 @@ export class PHQuestBookTranslator extends BasePluginTranslator {
         };
 
         return true;
-    }
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[PHQuestBookTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     appendTextEntry(output, text, source, cacheType = this.getCacheType()) {
@@ -391,59 +348,5 @@ export class PHQuestBookTranslator extends BasePluginTranslator {
         this.appendParameterEntries(entries);
         this.appendQuestCommonEventEntries(entries);
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheType = this.isUsableText(entry.cacheType)
-                ? entry.cacheType
-                : this.getCacheType();
-            const cacheKey = runtime.getCacheKey(text, cacheType);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: cacheType,
-                    id: `plugin_ph_quest_book_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

@@ -1,7 +1,7 @@
 import { PluginDisplayVariables } from '../PluginDisplayVariables.js';
 import { normalizeDisplaySourceText, hasDisplayTextContent } from '../DisplaySourceText.js';
-import { readOriginalPluginEventLists } from './TranslatorHelpers.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { defineHookFlag, readOriginalPluginEventLists } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { TAG_BRACKET, TAG_STYLE, TAG_TYPE } from '../../ai-engine/constants.js';
 import { withVariableDisplayContext } from '../../../js/translation-runtime/VariableDisplayContext.js';
 
@@ -92,15 +92,12 @@ const PLUGIN_TAGS = [
     ),
 ];
 
-export class DTextPictureTranslator extends BasePluginTranslator {
+export class DTextPictureTranslator extends ExternBaseTranslator {
     initialDelayBeforeEnablePluginTranslationMs = 1000;
 
     constructor() {
         super();
-        this._scanPrepared = false;
         this.displayTexts = new PluginDisplayVariables(this);
-        this._scanEntries = [];
-        this._scanPromise = null;
     }
 
     getPluginName() {
@@ -282,16 +279,7 @@ export class DTextPictureTranslator extends BasePluginTranslator {
             }
         };
 
-        Object.defineProperty(
-            Game_Picture.prototype,
-            '__CHEAT_DTEXT_REAL_TIME_TRANSLATOR_HOOKED__',
-            {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            }
-        );
+        defineHookFlag(Game_Picture.prototype, '__CHEAT_DTEXT_REAL_TIME_TRANSLATOR_HOOKED__');
     }
 
     installMZCommandHook() {
@@ -437,30 +425,6 @@ export class DTextPictureTranslator extends BasePluginTranslator {
             translatedArgs.push(trailingSizeToken);
         }
         return translatedArgs;
-    }
-
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[DTextPictureTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
     }
 
     async buildScanEntries() {
@@ -687,34 +651,6 @@ export class DTextPictureTranslator extends BasePluginTranslator {
         }
 
         return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }
 

@@ -13,8 +13,8 @@
  * - Window_RecList.drawItem: translates recollection title and locked display text.
  */
 
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
-import { parseJsonSafely } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
+import { defineHookFlag, parseJsonSafely } from './TranslatorHelpers.js';
 
 const CACHE_TYPE = 'plugin_recollection_mode_mz';
 
@@ -33,14 +33,7 @@ const RECOLLECTION_COMMAND_SYMBOLS = new Set([
     'select_back_title',
 ]);
 
-export class RecollectionModeMZTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class RecollectionModeMZTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'RecollectionModeMZ';
     }
@@ -73,30 +66,6 @@ export class RecollectionModeMZTranslator extends BasePluginTranslator {
         return true;
     }
 
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[RecollectionModeMZTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = [];
         const parameters = this._resolvePluginParameters();
@@ -122,48 +91,8 @@ export class RecollectionModeMZTranslator extends BasePluginTranslator {
         return entries;
     }
 
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this._buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
-    }
-
     _resolvePluginParameters() {
-        if (typeof window.PluginManager?.parameters === 'function') {
-            const runtimeParameters = window.PluginManager.parameters(this.getPluginName());
-            if (runtimeParameters && typeof runtimeParameters === 'object') {
-                return runtimeParameters;
-            }
-        }
-
-        const pluginEntry = this.findPluginEntry();
-        if (pluginEntry?.parameters && typeof pluginEntry.parameters === 'object') {
-            return pluginEntry.parameters;
-        }
-
-        return null;
+        return this.resolvePluginParameters();
     }
 
     _pushParameterEntry(parameters, key, field, output) {
@@ -292,32 +221,6 @@ export class RecollectionModeMZTranslator extends BasePluginTranslator {
         return current ?? fallback;
     }
 
-    _buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry?.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const entryCacheType = this.isUsableText(entry?.cacheType)
-                ? entry.cacheType
-                : this.getCacheType();
-            const cacheKey = runtime.getCacheKey(text, entryCacheType);
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: entryCacheType,
-                    id: `plugin_recollection_mode_mz_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
     _installTitleCommandHook(prototype) {
         if (prototype.__CHEAT_RECOLLECTION_MODE_MZ_TITLE_ADD_COMMAND_PATCHED__) {
             return;
@@ -351,16 +254,7 @@ export class RecollectionModeMZTranslator extends BasePluginTranslator {
             return originalAddCommand.call(this, translatedName, symbol, enabled, ext);
         };
 
-        Object.defineProperty(
-            prototype,
-            '__CHEAT_RECOLLECTION_MODE_MZ_TITLE_ADD_COMMAND_PATCHED__',
-            {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            }
-        );
+        defineHookFlag(prototype, '__CHEAT_RECOLLECTION_MODE_MZ_TITLE_ADD_COMMAND_PATCHED__');
     }
 
     _installRecollectionCommandHook(prototype) {
@@ -396,15 +290,9 @@ export class RecollectionModeMZTranslator extends BasePluginTranslator {
             return originalAddCommand.call(this, translatedName, symbol, enabled, ext);
         };
 
-        Object.defineProperty(
+        defineHookFlag(
             prototype,
-            '__CHEAT_RECOLLECTION_MODE_MZ_RECO_COMMAND_ADD_COMMAND_PATCHED__',
-            {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            }
+            '__CHEAT_RECOLLECTION_MODE_MZ_RECO_COMMAND_ADD_COMMAND_PATCHED__'
         );
     }
 
@@ -458,12 +346,7 @@ export class RecollectionModeMZTranslator extends BasePluginTranslator {
             }
         };
 
-        Object.defineProperty(prototype, '__CHEAT_RECOLLECTION_MODE_MZ_DRAW_ITEM_PATCHED__', {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(prototype, '__CHEAT_RECOLLECTION_MODE_MZ_DRAW_ITEM_PATCHED__');
     }
 
     _resolveRuntimeText(text, runtime) {

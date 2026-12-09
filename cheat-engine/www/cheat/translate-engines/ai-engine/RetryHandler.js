@@ -224,28 +224,33 @@ export class RetryHandler {
                 backgroundJob: isBackgroundJob,
             });
 
-            const merged = {
-                successes: [
-                    ...(firstResult.successes || []),
-                    ...(secondResult.successes || []),
-                ].map((success) => ({
-                    ...success,
-                    recoveryUsed: true,
-                    recoveryAttempted: true,
-                })),
-                failures: [...(firstResult.failures || []), ...(secondResult.failures || [])].map(
-                    (failure) => ({
-                        ...failure,
-                        recoveryAttempted: true,
-                    })
-                ),
-                recoveryStrategyUsed: true,
-            };
+            const merged = this.mergeRecoveredResults([firstResult, secondResult]);
 
             return { ok: true, merged };
         } catch (e) {
             return { ok: false, error: e.message };
         }
+    }
+
+    mergeRecoveredResults(results) {
+        const successes = [];
+        const failures = [];
+        for (const result of results) {
+            for (const success of result?.successes || []) {
+                successes.push({
+                    ...success,
+                    recoveryUsed: true,
+                    recoveryAttempted: true,
+                });
+            }
+            for (const failure of result?.failures || []) {
+                failures.push({
+                    ...failure,
+                    recoveryAttempted: true,
+                });
+            }
+        }
+        return { successes, failures, recoveryStrategyUsed: true };
     }
 
     getResendRetryLimit() {
@@ -279,18 +284,7 @@ export class RetryHandler {
                 },
             });
 
-            const merged = {
-                successes: (retryResult.successes || []).map((success) => ({
-                    ...success,
-                    recoveryUsed: true,
-                    recoveryAttempted: true,
-                })),
-                failures: (retryResult.failures || []).map((failure) => ({
-                    ...failure,
-                    recoveryAttempted: true,
-                })),
-                recoveryStrategyUsed: true,
-            };
+            const merged = this.mergeRecoveredResults([retryResult]);
 
             return { ok: true, merged };
         } catch (e) {

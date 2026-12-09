@@ -32,11 +32,11 @@ function normalizeCacheTypeSet(cacheTypes) {
     return set;
 }
 
-export function computeLangPairCompletionByKeyLength({ translationCache, sourceLang, targetLang }) {
+function computeLangPairCompletion({ translationCache, sourceLang, targetLang, typeSet = null }) {
     let totalKeyLength = 0;
     let translatedKeyLength = 0;
 
-    if (!isMapLike(translationCache)) {
+    if (!isMapLike(translationCache) || (typeSet && typeSet.size === 0)) {
         return {
             totalKeyLength,
             translatedKeyLength,
@@ -46,7 +46,7 @@ export function computeLangPairCompletionByKeyLength({ translationCache, sourceL
 
     for (const [cacheKey, value] of translationCache.entries()) {
         const parsed = parseCacheKeyForLangPair(cacheKey, sourceLang, targetLang);
-        if (!parsed) {
+        if (!parsed || (typeSet && !typeSet.has(parsed.type))) {
             continue;
         }
 
@@ -69,53 +69,20 @@ export function computeLangPairCompletionByKeyLength({ translationCache, sourceL
     };
 }
 
+export function computeLangPairCompletionByKeyLength({ translationCache, sourceLang, targetLang }) {
+    return computeLangPairCompletion({ translationCache, sourceLang, targetLang });
+}
+
 export function computeLangPairCompletionByCacheTypes({
     translationCache,
     sourceLang,
     targetLang,
     cacheTypes,
 }) {
-    let totalKeyLength = 0;
-    let translatedKeyLength = 0;
-
-    if (!isMapLike(translationCache)) {
-        return {
-            totalKeyLength,
-            translatedKeyLength,
-            completionPercent: 0,
-        };
-    }
-
-    const typeSet = normalizeCacheTypeSet(cacheTypes);
-    if (typeSet.size === 0) {
-        return {
-            totalKeyLength,
-            translatedKeyLength,
-            completionPercent: 0,
-        };
-    }
-
-    for (const [cacheKey, value] of translationCache.entries()) {
-        const parsed = parseCacheKeyForLangPair(cacheKey, sourceLang, targetLang);
-        if (!parsed || !typeSet.has(parsed.type)) {
-            continue;
-        }
-
-        const originalKey = normalizeText(parsed.original);
-        const keyLength = originalKey.length;
-        totalKeyLength += keyLength;
-
-        const translation = normalizeText(value).trim();
-        if (translation.length > 0) {
-            translatedKeyLength += keyLength;
-        }
-    }
-
-    const completionPercent = totalKeyLength > 0 ? (translatedKeyLength / totalKeyLength) * 100 : 0;
-
-    return {
-        totalKeyLength,
-        translatedKeyLength,
-        completionPercent,
-    };
+    return computeLangPairCompletion({
+        translationCache,
+        sourceLang,
+        targetLang,
+        typeSet: normalizeCacheTypeSet(cacheTypes),
+    });
 }

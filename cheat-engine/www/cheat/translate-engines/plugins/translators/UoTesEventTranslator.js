@@ -1,4 +1,4 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { collectEventCommandEntries } from '../../../js/EventCommandTraversal.js';
 
 const CACHE_TYPE_BY_ENTRY_TYPE = Object.freeze({
@@ -85,14 +85,7 @@ function listTesFilenames(dirPath) {
     return [];
 }
 
-export class UoTesEventTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class UoTesEventTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'uoTesEvent';
     }
@@ -144,34 +137,6 @@ export class UoTesEventTranslator extends BasePluginTranslator {
     }
 
     // ── Scan pipeline ─────────────────────────────────────────────────────
-
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = this.buildScanEntries()
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[UoTesEventTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
 
     async buildScanEntries() {
         const mainDir = this.getMainDir();
@@ -234,52 +199,4 @@ export class UoTesEventTranslator extends BasePluginTranslator {
     }
 
     // ── Translation pipeline ──────────────────────────────────────────────
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!text.trim()) {
-                continue;
-            }
-
-            const cacheType = entry.cacheType || this.getCacheType();
-            const cacheKey = runtime.getCacheKey(text, cacheType);
-
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: cacheType,
-                    id: `plugin_uo_tes_event_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return { total: totalStrings, left: leftStrings, totalStrings, leftStrings };
-    }
 }

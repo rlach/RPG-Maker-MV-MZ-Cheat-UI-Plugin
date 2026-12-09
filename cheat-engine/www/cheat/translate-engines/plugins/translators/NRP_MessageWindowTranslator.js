@@ -1,3 +1,4 @@
+import { defineHookFlag } from './TranslatorHelpers.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
 
 /**
@@ -190,12 +191,7 @@ export class NRP_MessageWindowTranslator extends BasePluginTranslator {
             };
         }
 
-        Object.defineProperty(messageProto, HOOK_FLAG, {
-            value: true,
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
+        defineHookFlag(messageProto, HOOK_FLAG);
 
         return true;
     }

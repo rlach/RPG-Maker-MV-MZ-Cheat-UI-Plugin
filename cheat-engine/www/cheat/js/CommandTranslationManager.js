@@ -24,33 +24,48 @@ export function isTranslationActive(runtime, { includeBackground = true } = {}) 
  * @param {Array<{name: string, symbol: string, enabled: boolean, ext: any}>} commandList
  * @param {object} runtime - The translation runtime (TranslationRuntime instance)
  */
+function resolveCommandCacheInfo(entry, runtime) {
+    if (!entry || entry.symbol === 'choice') {
+        return null;
+    }
+
+    const name = entry.name;
+    if (typeof name !== 'string' || name.trim() === '') {
+        return null;
+    }
+
+    const canonicalName = runtime.getCanonicalSystemCommandName(name);
+    if (typeof canonicalName !== 'string' || !canonicalName.trim()) {
+        return null;
+    }
+
+    const displayKey = runtime.getKnownCommandDisplayCacheKey?.(name);
+    if (displayKey) {
+        return { displayKey };
+    }
+
+    return {
+        canonicalName,
+        cacheKey: runtime.getCacheKey(canonicalName, 'command'),
+    };
+}
+
 export function applyTranslationsToCommands(commandList, runtime) {
     if (!commandList?.length || !isTranslationActive(runtime)) {
         return;
     }
 
     for (const entry of commandList) {
-        if (!entry || entry.symbol === 'choice') {
+        const info = resolveCommandCacheInfo(entry, runtime);
+        if (!info) continue;
+        if (info.displayKey) {
+            runtime.trackCacheKeyUsage(info.displayKey, { harvestMissing: false });
             continue;
         }
 
-        const name = entry.name;
-        if (typeof name !== 'string' || name.trim() === '') {
-            continue;
-        }
-
-        const canonicalName = runtime.getCanonicalSystemCommandName(name);
-        if (typeof canonicalName !== 'string' || !canonicalName.trim()) continue;
-        const displayKey = runtime.getKnownCommandDisplayCacheKey?.(name);
-        if (displayKey) {
-            runtime.trackCacheKeyUsage(displayKey, { harvestMissing: false });
-            continue;
-        }
-        const cacheKey = runtime.getCacheKey(canonicalName, 'command');
-
-        runtime.trackCacheKeyUsage(cacheKey);
-        if (runtime.hasUsableCacheValue(cacheKey)) {
-            entry.name = runtime.translationCache.get(cacheKey);
+        runtime.trackCacheKeyUsage(info.cacheKey);
+        if (runtime.hasUsableCacheValue(info.cacheKey)) {
+            entry.name = runtime.translationCache.get(info.cacheKey);
         }
     }
 }
@@ -71,27 +86,17 @@ export function collectUntranslatedCommands(commandList, runtime) {
     const items = [];
 
     for (let i = 0; i < commandList.length; i++) {
-        const entry = commandList[i];
-        if (!entry || entry.symbol === 'choice') {
+        const info = resolveCommandCacheInfo(commandList[i], runtime);
+        if (!info || info.displayKey) {
             continue;
         }
 
-        const name = entry.name;
-        if (typeof name !== 'string' || name.trim() === '') {
-            continue;
-        }
-
-        const canonicalName = runtime.getCanonicalSystemCommandName(name);
-        if (typeof canonicalName !== 'string' || !canonicalName.trim()) continue;
-        if (runtime.getKnownCommandDisplayCacheKey?.(name)) continue;
-        const cacheKey = runtime.getCacheKey(canonicalName, 'command');
-
-        if (!runtime.hasUsableCacheValue(cacheKey)) {
+        if (!runtime.hasUsableCacheValue(info.cacheKey)) {
             items.push({
                 type: 'command',
                 id: `cmd_${i}`,
-                value: canonicalName,
-                cacheKey,
+                value: info.canonicalName,
+                cacheKey: info.cacheKey,
             });
         }
     }

@@ -1,4 +1,4 @@
-import { getRowsPerPage, setRowsPerPage } from '../js/TableSettings.js';
+import { createTableStateWatchers, getRowsPerPage, setRowsPerPage } from '../js/TableSettings.js';
 import {
     getKnowledgeEntries,
     setKnowledgeEntry,
@@ -286,38 +286,11 @@ export default {
     },
 
     watch: {
-        rowsPerPage(val) {
-            const parsed = Number(val);
-            if (!Number.isFinite(parsed) || parsed <= 0) {
-                return;
-            }
-            if (parsed !== val) {
-                this.rowsPerPage = parsed;
-                return;
-            }
-            setRowsPerPage(parsed);
-            this.saveTableState();
-        },
-
-        page() {
-            this.saveTableState();
-        },
-
-        sortBy() {
-            this.saveTableState();
-        },
-
-        sortDesc() {
-            this.saveTableState();
-        },
-
-        searchInput(value) {
-            this.scheduleSearchDebounce(value);
-        },
-
-        search() {
-            this.saveTableState();
-        },
+        ...createTableStateWatchers({
+            setRows: setRowsPerPage,
+            syncNonNumericRowsPerPage: true,
+            includeSearchDebounce: true,
+        }),
     },
 
     computed: {

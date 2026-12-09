@@ -1,5 +1,6 @@
+import { defineHookFlag } from './TranslatorHelpers.js';
 import { extractJavaScriptTextCatalog } from './JavaScriptTextCatalog.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 /**
  * FTKR_SkillTreeSystem translator
@@ -74,12 +75,9 @@ function isStsWindowInstance(windowInstance) {
     return STS_WINDOW_NAMES.has(windowName);
 }
 
-export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
+export class FtkrSkillTreeSystemTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._knownCommandNames = new Set();
     }
 
@@ -248,31 +246,6 @@ export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
         this.refreshKnownCommandNames();
     }
 
-    async precomputeCounts() {
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this.refreshKnownCommandNames();
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[FtkrSkillTreeSystemTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     async buildScanEntries() {
         const entries = this.buildSeedEntries();
         const plugin = this.findPluginEntry(this.getPluginName());
@@ -282,31 +255,6 @@ export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
         for (const entry of extractJavaScriptTextCatalog(await response.text()).entries)
             this.appendTextEntry(entries, entry.text, { scope: 'source', field: 'drawing' });
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = String(entry?.text || '');
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (byCacheKey.has(cacheKey)) {
-                continue;
-            }
-
-            byCacheKey.set(cacheKey, {
-                type: this.getCacheType(),
-                id: `plugin_ftkr_skill_tree_system_${byCacheKey.size}`,
-                value: text,
-                cacheKey,
-            });
-        }
-
-        return Array.from(byCacheKey.values());
     }
 
     collectUntranslated({ runtime }) {
@@ -400,16 +348,7 @@ export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
                 return originalDrawText.apply(this, arguments);
             };
 
-            Object.defineProperty(
-                windowBasePrototype,
-                '__CHEAT_FTKR_STS_TRANSLATOR_DRAW_TEXT_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
-            );
+            defineHookFlag(windowBasePrototype, '__CHEAT_FTKR_STS_TRANSLATOR_DRAW_TEXT_HOOKED__');
         }
 
         if (!windowBasePrototype.__CHEAT_FTKR_STS_TRANSLATOR_DRAW_TEXT_EX_HOOKED__) {
@@ -443,15 +382,9 @@ export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
                 return originalDrawTextEx.apply(this, arguments);
             };
 
-            Object.defineProperty(
+            defineHookFlag(
                 windowBasePrototype,
-                '__CHEAT_FTKR_STS_TRANSLATOR_DRAW_TEXT_EX_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
+                '__CHEAT_FTKR_STS_TRANSLATOR_DRAW_TEXT_EX_HOOKED__'
             );
         }
 
@@ -503,16 +436,7 @@ export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
                 return originalDrawStsDescTitle.apply(this, arguments);
             };
 
-            Object.defineProperty(
-                windowBasePrototype,
-                '__CHEAT_FTKR_STS_TRANSLATOR_DESC_TITLE_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
-            );
+            defineHookFlag(windowBasePrototype, '__CHEAT_FTKR_STS_TRANSLATOR_DESC_TITLE_HOOKED__');
         }
 
         if (!windowBasePrototype.__CHEAT_FTKR_STS_TRANSLATOR_GET_DESC_HOOKED__) {
@@ -545,16 +469,7 @@ export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
                 }
             };
 
-            Object.defineProperty(
-                windowBasePrototype,
-                '__CHEAT_FTKR_STS_TRANSLATOR_GET_DESC_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
-            );
+            defineHookFlag(windowBasePrototype, '__CHEAT_FTKR_STS_TRANSLATOR_GET_DESC_HOOKED__');
         }
 
         if (!Window_MenuCommand.prototype.__CHEAT_FTKR_STS_TRANSLATOR_MENU_HOOKED__) {
@@ -599,15 +514,9 @@ export class FtkrSkillTreeSystemTranslator extends BasePluginTranslator {
                 return result;
             };
 
-            Object.defineProperty(
+            defineHookFlag(
                 Window_MenuCommand.prototype,
-                '__CHEAT_FTKR_STS_TRANSLATOR_MENU_HOOKED__',
-                {
-                    value: true,
-                    configurable: true,
-                    enumerable: false,
-                    writable: false,
-                }
+                '__CHEAT_FTKR_STS_TRANSLATOR_MENU_HOOKED__'
             );
         }
 

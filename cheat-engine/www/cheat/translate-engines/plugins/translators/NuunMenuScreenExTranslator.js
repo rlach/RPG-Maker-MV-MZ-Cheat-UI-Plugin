@@ -1,5 +1,5 @@
 import { withVariableDisplayContext } from '../../../js/translation-runtime/VariableDisplayContext.js';
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { parseJsonSafely, readOriginalPluginParameters } from './TranslatorHelpers.js';
 
 const NUUN_FALLBACK_STATUS_LABELS = [
@@ -37,12 +37,9 @@ const NUUN_FALLBACK_STATUS_LABELS = [
  * - `HelpCommandName` is used as a lookup token against menu command names and is intentionally
  *   not translated by this translator.
  */
-export class NuunMenuScreenExTranslator extends BasePluginTranslator {
+export class NuunMenuScreenExTranslator extends ExternBaseTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
         this._knownRuntimeSourceTexts = new Set();
     }
 
@@ -489,56 +486,5 @@ export class NuunMenuScreenExTranslator extends BasePluginTranslator {
             console.error('[NuunMenuScreenExTranslator] Scan failed', error)
         );
         return true;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_nuun_menu_screen_ex_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }

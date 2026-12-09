@@ -1,4 +1,5 @@
-import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { defineHookFlag } from './TranslatorHelpers.js';
+import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { withVariableDisplayContext } from '../../../js/translation-runtime/VariableDisplayContext.js';
 
 const RUNTIME_HOOK_GUARD = '__CHEAT_TM_MENU_LABEL_TRANSLATOR_HOOKED__';
@@ -17,14 +18,7 @@ const PARAM_FIELDS = [
 /** TMMenuLabel 1.1.1 (MV and MZ port, RJ01516332): captions, units and
  * safe variable values are localized only during menu presentation.
  */
-export class TMMenuLabelTranslator extends BasePluginTranslator {
-    constructor() {
-        super();
-        this._scanPrepared = false;
-        this._scanEntries = [];
-        this._scanPromise = null;
-    }
-
+export class TMMenuLabelTranslator extends ExternBaseTranslator {
     getPluginName() {
         return 'TMMenuLabel';
     }
@@ -130,12 +124,7 @@ export class TMMenuLabelTranslator extends BasePluginTranslator {
                 return originalDrawMenuLabel.apply(this, arguments);
             };
 
-            Object.defineProperty(proto, '__CHEAT_TM_MENU_LABEL_DRAW_PATCHED__', {
-                value: true,
-                configurable: true,
-                enumerable: false,
-                writable: false,
-            });
+            defineHookFlag(proto, '__CHEAT_TM_MENU_LABEL_DRAW_PATCHED__');
         }
 
         if (typeof originalCreateMenuLabelWindow === 'function') {
@@ -180,34 +169,6 @@ export class TMMenuLabelTranslator extends BasePluginTranslator {
         return true;
     }
 
-    async precomputeCounts() {
-        if (!this.ensureDetection()) {
-            return;
-        }
-
-        if (this._scanPrepared) {
-            return;
-        }
-
-        if (this._scanPromise) {
-            return this._scanPromise;
-        }
-
-        this._scanPromise = Promise.resolve(this.buildScanEntries())
-            .then((entries) => {
-                this._scanEntries = Array.isArray(entries) ? entries : [];
-                this._scanPrepared = true;
-            })
-            .catch((error) => {
-                console.warn('[TMMenuLabelTranslator] Scan failed', error);
-            })
-            .finally(() => {
-                this._scanPromise = null;
-            });
-
-        return this._scanPromise;
-    }
-
     buildScanEntries() {
         const entries = [];
 
@@ -231,56 +192,5 @@ export class TMMenuLabelTranslator extends BasePluginTranslator {
         }
 
         return entries;
-    }
-
-    buildUniquePendingItems(runtime) {
-        const byCacheKey = new Map();
-
-        for (const entry of this._scanEntries) {
-            const text = typeof entry.text === 'string' ? entry.text : '';
-            if (!this.isUsableText(text)) {
-                continue;
-            }
-
-            const cacheKey = runtime.getCacheKey(text, this.getCacheType());
-            if (!byCacheKey.has(cacheKey)) {
-                byCacheKey.set(cacheKey, {
-                    type: this.getCacheType(),
-                    id: `plugin_tm_menu_label_${byCacheKey.size}`,
-                    value: text,
-                    cacheKey,
-                });
-            }
-        }
-
-        return Array.from(byCacheKey.values());
-    }
-
-    collectUntranslated({ runtime }) {
-        if (!runtime) {
-            return [];
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        return items.filter((item) => !runtime.hasUsableCacheValue(item.cacheKey));
-    }
-
-    getCachedCountsSync({ runtime }) {
-        if (!runtime) {
-            return { total: 0, left: 0, totalStrings: 0, leftStrings: 0 };
-        }
-
-        const items = this.buildUniquePendingItems(runtime);
-        const totalStrings = items.length;
-        const leftStrings = items.filter(
-            (item) => !runtime.hasUsableCacheValue(item.cacheKey)
-        ).length;
-
-        return {
-            total: totalStrings,
-            left: leftStrings,
-            totalStrings,
-            leftStrings,
-        };
     }
 }
