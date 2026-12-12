@@ -82,7 +82,7 @@ export class TDogUiTranslator extends SourceTextCatalogTranslator {
                 continue;
             this.collectParameterTexts(plugin.parameters);
             walkNestedJsonLike(plugin.parameters, (value, { path }) => {
-                const field = path.at(-1) || '';
+                const field = path.slice(-1)[0] || '';
                 if (field === 'defaultRecallText' && this.isUsableText(value)) {
                     this.entries.set(value, { text: value, cacheType: 'message' });
                     return;

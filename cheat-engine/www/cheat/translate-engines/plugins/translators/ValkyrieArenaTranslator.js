@@ -50,7 +50,7 @@ export class ValkyrieArenaTranslator extends DisplayVariableCatalogTranslator {
                 }
                 if (
                     typeof value === 'string' &&
-                    ['Text', 'HelpText', 'CommonHelpText'].includes(path.at(-1))
+                    ['Text', 'HelpText', 'CommonHelpText'].includes(path.slice(-1)[0])
                 )
                     this.collectDisplayReferences(value);
             }

@@ -34,9 +34,10 @@ export class TranslationSuspicionStore {
         }
     }
 
-    get(key, translation) {
+    get(key, translation, fallback = () => []) {
         const record = this.entries[key];
-        if (!record || (translation !== undefined && record.translation !== translation)) return [];
+        if (!record || (translation !== undefined && record.translation !== translation))
+            return fallback();
         return record.reasons;
     }
 
@@ -63,9 +64,11 @@ export class TranslationSuspicionStore {
         };
     }
 
-    set(key, reasons, translation = '') {
+    set(key, reasons, translation = '', keepEmpty = false) {
         const next =
-            Array.isArray(reasons) && reasons.length ? { translation, reasons } : undefined;
+            Array.isArray(reasons) && (reasons.length || keepEmpty)
+                ? { translation, reasons }
+                : undefined;
         if (JSON.stringify(this.entries[key]) === JSON.stringify(next)) return;
         if (next) this.entries[key] = next;
         else delete this.entries[key];

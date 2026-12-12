@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { YepBattleEngineCoreTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/YepBattleEngineCoreTranslator.js';
-import { CbrEroStatusMvTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/CbrEroStatusMvTranslator.js';
+import { CbrEroStatusMvTranslator, extractCbrSubjectChanges } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/CbrEroStatusMvTranslator.js';
 import { RecollectionRoomTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/RecollectionRoomTranslator.js';
 import { CallEnemyTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/CallEnemyTranslator.js';
 import { isVariableDisplayContext } from '../cheat-engine/www/cheat/js/translation-runtime/VariableDisplayContext.js';
@@ -135,9 +135,10 @@ it('YepBattleEngineCoreTranslator translates selection help texts and <Display T
     expect(harvested).not.toContain('plugin_yep_battle_engine_core:Attack');
 });
 
-it('CbrEroStatusMvTranslator translates expanded \\V[126] variable values in Window_EroStatus without harvesting raw "\\V[126]" template', () => {
+it('CbrEroStatusMvTranslator translates expanded \\V[126] variable values in Window_EroStatus without harvesting raw "\\V[126]" template', async () => {
     const drawnTexts = [];
     const measuredTexts = [];
+    const subjectsDuringDraw = [];
 
     class Window_EroStatus {
         constructor() {
@@ -158,6 +159,7 @@ it('CbrEroStatusMvTranslator translates expanded \\V[126] variable values in Win
             return this._complete;
         }
         update() {
+            subjectsDuringDraw.push(window.CBR_eroStatus[0].t[1].subject);
             const val = window.$gameVariables.value(126);
             this.contents.context.measureText(val);
             this.contents.drawText(val, 400, 282, 100, 0, 'left');
@@ -223,7 +225,32 @@ it('CbrEroStatusMvTranslator translates expanded \\V[126] variable values in Win
     win.update();
     expect(measuredTexts).toEqual(['Virgin (Var)']);
     expect(drawnTexts).toEqual(['Virgin (Var)']);
-    expect(window.CBR_eroStatus[0].t[1].subject).toBe('Partners');
+    const row = window.CBR_eroStatus[0].t[1];
+    expect(row.subject).not.toBe('Partners');
+    const unlocked = 'Unlocked label \\V[12]';
+    cache.set('plugin_cbr_erostatus_mv:' + unlocked, 'Translated label \\V[12]');
+    row.subject = unlocked;
+    new Window_EroStatus().update();
+    expect(subjectsDuringDraw).toEqual(['Partners', 'Translated label \\V[12]']);
+    expect(row.subject).toBe(unlocked);
+    expect(extractCbrSubjectChanges([
+        { code: 355, parameters: ['$gameSystem.CBR_eroSta_change(['] },
+        { code: 655, parameters: [JSON.stringify('1_t=14_subject=' + unlocked)] },
+        { code: 655, parameters: ['])'] },
+    ])).toEqual([unlocked]);
+    const authored = 'Other unlock \\V[12]';
+    const list = [
+        { code: 355, parameters: ['$gameSystem.CBR_eroSta_change(['] },
+        { code: 655, parameters: [JSON.stringify('1_t=15_subject=' + authored)] },
+        { code: 655, parameters: ['])'] },
+    ];
+    vi.stubGlobal('fetch', async (path) => ({
+        ok: true,
+        text: async () => JSON.stringify(path === 'data/CommonEvents.json' ? [{ list }] : []),
+    }));
+    vi.spyOn(translator, 'ensureDetection').mockReturnValue(true);
+    await translator.precomputeCounts();
+    expect(translator.collectUntranslated({ runtime }).map(({ value }) => value)).toContain(authored);
 });
 
 it('RecollectionRoomTranslator and CallEnemyTranslator translate locked hints and enemy summon messages', async () => {

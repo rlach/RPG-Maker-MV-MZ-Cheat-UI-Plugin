@@ -42,7 +42,7 @@ export class VisuCoreInterfaceTranslator extends VisuMenuCatalogTranslator {
             if (typeof value !== 'string' || !value.trim()) return;
             const parsed = parseJsonSafely(value, value);
             if (parsed && typeof parsed === 'object') return;
-            const field = path.at(-1) || '';
+            const field = path.slice(-1)[0] || '';
             if (field.endsWith(':func')) {
                 try {
                     for (const entry of extractJavaScriptTextCatalog(value).entries) {

@@ -1,3 +1,4 @@
+import { decodedCacheImageUrl } from './translation-runtime/TranslatedImageResource.js';
 import { Alert } from './AlertHelper.js';
 import { shouldApplyHook } from './HookGuardHelper.js';
 import { ensureImageExporterRuntime } from './ImageExporterRuntime.js';
@@ -10,7 +11,11 @@ import { getRpgMakerName } from './RpgMakerRuntime.js';
 import {
     collectCurrentScreenSnapshot,
     formatDumpTimestamp,
+    originalBitmapImageUrl,
+    normalizeImageResourceUrl,
+    originalImagePathFromCache,
     pruneClearedTextEntries,
+    trackBitmapTextureUrl,
 } from './ScreenDumpCollector.js';
 
 const ROOT_RUNTIME_KEY = '__CheatScreenDumpRuntime';
@@ -93,6 +98,7 @@ function recordBlitTransfer(state, dest, source, sx, sy, sw, sh, dx, dy) {
 
     const destMeta = getOrCreateBitmapMeta(state, dest);
     const sourceUrl =
+        originalBitmapImageUrl(source) ||
         (typeof source._url === 'string' && source._url) ||
         (typeof source.url === 'string' && source.url) ||
         (source._image && typeof source._image.src === 'string' ? source._image.src : '');
@@ -143,6 +149,15 @@ export function installScreenDumpTracking() {
 
     const state = ensureTrackerState();
     const proto = BitmapCtor.prototype;
+
+    if (typeof proto._createBaseTexture === 'function') {
+        const createBaseTexture = proto._createBaseTexture;
+        proto._createBaseTexture = function (...args) {
+            const result = createBaseTexture.apply(this, args);
+            trackBitmapTextureUrl(this);
+            return result;
+        };
+    }
 
     if (typeof proto.drawText === 'function') {
         const origDrawText = proto.drawText;
@@ -408,35 +423,66 @@ class ScreenDumpRuntime {
         const base = path.join(this.getDumpsDirectory(), id);
         const snapshot = JSON.parse(fs.readFileSync(base + '.json', 'utf8'));
         const hasExports = fs.existsSync(base) && fs.lstatSync(base).isDirectory();
+        const exporter = ensureImageExporterRuntime();
+        const images = new Map();
 
-        return {
-            ...snapshot,
-            images: snapshot.images.map(({ displayPath, logicalRelativePath }) => {
-                const relativePath = displayPath.replace(/^img\//i, '');
-                const folder = /^img\/([^/]+)\//i.exec(displayPath)?.[1] || '';
-                const preview =
-                    hasExports && logicalRelativePath
-                        ? [logicalRelativePath + '.png', relativePath].find((candidate) => {
-                              const segments = candidate.split('/');
-                              return (
-                                  segments.every(
-                                      (segment) =>
-                                          segment &&
-                                          segment !== '.' &&
-                                          segment !== '..' &&
-                                          !/[\\:]/.test(segment)
-                                  ) && fs.existsSync(path.join(base, candidate))
-                              );
-                          })
-                        : null;
-                return {
-                    displayPath,
-                    logicalRelativePath,
-                    folder,
-                    previewUrl: preview ? pathToFileURL(path.join(base, preview)).href : '',
-                };
-            }),
-        };
+        for (const entry of snapshot.images) {
+            const replacementUrl = [entry.rawUrl, entry.displayPath].find(
+                originalImagePathFromCache
+            );
+            const image = replacementUrl ? normalizeImageResourceUrl(replacementUrl) : entry;
+            const key = image.logicalRelativePath ?? image.displayPath;
+            const existing = images.get(key);
+            if (existing?.previewUrl) continue;
+
+            const relativePath = image.displayPath.replace(/^img\//i, '');
+            const exported =
+                hasExports &&
+                [
+                    image.exportRelativePath,
+                    image.logicalRelativePath && image.logicalRelativePath + '.png',
+                    relativePath,
+                ].find(
+                    (candidate) =>
+                        candidate &&
+                        candidate
+                            .split('/')
+                            .every(
+                                (part) =>
+                                    part && part !== '.' && part !== '..' && !/[\\:]/.test(part)
+                            ) &&
+                        fs.existsSync(path.join(base, candidate))
+                );
+            let previewUrl = exported ? pathToFileURL(path.join(base, exported)).href : '';
+            if (!previewUrl && replacementUrl) {
+                try {
+                    const source = exporter.resolveExistingImageSource(
+                        fs,
+                        path,
+                        exporter.getImageRootAbsolutePath(),
+                        image
+                    );
+                    if (source?.kind === 'plain') previewUrl = pathToFileURL(source.filePath).href;
+                    if (source?.kind === 'encrypted') {
+                        const { Decrypter, Utils } = getRootWindow();
+                        previewUrl = decodedCacheImageUrl(fs.readFileSync(source.filePath), {
+                            Decrypter,
+                            Utils,
+                            require: nodeRequire,
+                        });
+                    }
+                } catch {
+                    // A missing or unreadable source does not remove its entry from the dump.
+                }
+            }
+            images.set(key, {
+                displayPath: image.displayPath,
+                logicalRelativePath: image.logicalRelativePath,
+                folder: /^img\/([^/]+)\//i.exec(image.displayPath)?.[1] || '',
+                previewUrl,
+            });
+        }
+        return { ...snapshot, images: [...images.values()] };
     }
 
     async deleteDumps(ids) {

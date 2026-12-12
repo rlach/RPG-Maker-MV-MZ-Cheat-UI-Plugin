@@ -31,7 +31,7 @@ export class ChangeSelectItemWindowMZTranslator extends SourceTextCatalogTransla
         // Progress templates are embedded after the description and ability.
         // Keep their counter as a captured value, never as a new cache key.
         for (const template of this.templates) {
-            if (!template.parts[0] || !template.parts.at(-1)) continue;
+            if (!template.parts[0] || !template.parts.slice(-1)[0]) continue;
             const pattern = new RegExp(template.pattern.source.slice(1, -1), 'g');
             text = text.replace(pattern, (match) =>
                 super.resolveText(match, runtime, depth, false)

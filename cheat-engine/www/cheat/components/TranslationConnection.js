@@ -1,3 +1,4 @@
+import { checkTranslationServer } from '../js/translation-runtime/TranslationServerStatus.js';
 import {
     SAMPLING_FIELDS,
     getSamplingValues,
@@ -98,20 +99,10 @@ export default {
             if (this.dialog) return;
             const id = ++this._checkId;
             this.status = 'checking';
-            try {
-                if (
-                    this._runtime.translationEngine !== 'openApi' ||
-                    !this._runtime.checkAiConnection
-                ) {
-                    throw new Error('Configure an AI translation server.');
-                }
-                await this._runtime.checkAiConnection();
-                if (id === this._checkId) this.status = 'connected';
-            } catch (error) {
-                if (id !== this._checkId) return;
-                this.error = 'Translation server: ' + (error.message || String(error));
-                this.status = error.code === 'AI_MODEL_UNAVAILABLE' ? 'warning' : 'error';
-            }
+            const { status, error } = await checkTranslationServer(this._runtime);
+            if (id !== this._checkId) return;
+            this.error = error ? 'Translation server: ' + error : '';
+            this.status = status;
         },
         refreshFields() {
             const keys = [

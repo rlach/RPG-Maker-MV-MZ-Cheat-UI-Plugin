@@ -31,7 +31,7 @@ export class TorigoyaMZBookshelfTranslator extends SourceTextCatalogTranslator {
         walkNestedJsonLike(
             this.findPluginEntry(this.getPluginName())?.parameters,
             (value, { path }) => {
-                if (path.at(-1) === 'fileName') this.addFile(value);
+                if (path.slice(-1)[0] === 'fileName') this.addFile(value);
             }
         );
         const parser = new window.Torigoya.Bookshelf.TextParser();

@@ -77,7 +77,7 @@ export class NightmareUiTranslator extends SourceTextCatalogTranslator {
             (entry) =>
                 !entry.parts ||
                 entry.parts[0].replace(/[\p{P}\p{S}\s]/gu, '') ||
-                entry.parts.at(-1).replace(/[\p{P}\p{S}\s]/gu, '') ||
+                entry.parts.slice(-1)[0].replace(/[\p{P}\p{S}\s]/gu, '') ||
                 entry.parts.join('').length > 3
         );
         if (name !== 'SkillStreet') return catalog;

@@ -228,6 +228,7 @@ declare interface Window {
     Scene_InnDiary?: any;
     Window_Message?: any;
     Window_NameBox?: any;
+    OtakuUI?: any;
     Sprite_Character?: any;
     MUUI_Localization?: any;
     Window_SavefileList?: any;

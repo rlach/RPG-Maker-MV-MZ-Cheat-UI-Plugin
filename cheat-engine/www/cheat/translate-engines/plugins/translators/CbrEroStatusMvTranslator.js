@@ -1,9 +1,28 @@
 import { isRpgMakerMv } from '../../../js/RpgMakerRuntime.js';
 import { withVariableDisplayContext } from '../../../js/translation-runtime/VariableDisplayContext.js';
 import { BasePluginTranslator } from '../BasePluginTranslator.js';
+import { parseJsonSafely, readOriginalPluginEventLists } from './TranslatorHelpers.js';
 
 const RUNTIME_HOOK_GUARD = '__CHEAT_CBR_ERO_STATUS_MV_TRANSLATOR_HOOKED__';
 const PAGE_PLUGIN_NAME_RE = /^CBR_eroStatus_(\d+)$/i;
+
+export function extractCbrSubjectChanges(list) {
+    const subjects = [];
+    for (let index = 0; index < list.length; index++) {
+        if (list[index]?.code !== 355) continue;
+        let script = list[index].parameters[0];
+        while (list[index + 1]?.code === 655) script += '\n' + list[++index].parameters[0];
+        for (const [, args] of script.matchAll(
+            /\$gameSystem\.CBR_eroSta_change\s*\(\s*\[((?:[^"\]]|"(?:\\.|[^"\\])*")*)\]/g
+        )) {
+            for (const [literal] of args.matchAll(/"(?:\\.|[^"\\])*"/g)) {
+                const subject = /^\d+_t=\d+_subject=(.*)$/.exec(parseJsonSafely(literal, ''))?.[1];
+                if (subject) subjects.push(subject.replace(/@([@_=])/g, '$1'));
+            }
+        }
+    }
+    return subjects;
+}
 
 function toSafeArray(value) {
     return Array.isArray(value) ? value : [];
@@ -29,11 +48,10 @@ function isTextLabelParameterKey(rawKey) {
 export class CbrEroStatusMvTranslator extends BasePluginTranslator {
     constructor() {
         super();
-        this._scanPrepared = false;
         this._scanEntries = [];
         this._scanPromise = null;
         this._lastScanKey = '';
-        this._originalSubjectMap = new WeakMap();
+        this._eventSubjects = null;
     }
 
     detectPlugin() {
@@ -187,8 +205,6 @@ export class CbrEroStatusMvTranslator extends BasePluginTranslator {
             this._scanEntries = Array.isArray(entries) ? entries : [];
             this._lastScanKey = nextScanKey;
         }
-
-        this._scanPrepared = true;
     }
 
     ensureRuntimeHook() {
@@ -275,23 +291,14 @@ export class CbrEroStatusMvTranslator extends BasePluginTranslator {
             return subject;
         }
 
-        const cacheKey = runtime.getCacheKey(subject, this.getCacheType());
-        runtime.trackCacheKeyUsage(cacheKey);
-
-        if (!runtime.hasUsableCacheValue(cacheKey)) {
-            return subject;
-        }
-
-        const cached = runtime.translationCache.get(cacheKey);
-        return this.isUsableText(cached) ? cached : subject;
+        return this.resolveRuntimeTranslation(subject, runtime);
     }
 
     applyRuntimeSubjectTranslations() {
         const pages = toSafeArray(window.CBR_eroStatus);
         const runtime = this.getRuntime();
-        if (!runtime) {
-            return;
-        }
+        const originals = [];
+        if (!this.isRuntimeTranslationActive(runtime)) return originals;
 
         for (const page of pages) {
             if (!page || !Array.isArray(page.t)) {
@@ -308,17 +315,14 @@ export class CbrEroStatusMvTranslator extends BasePluginTranslator {
                     continue;
                 }
 
-                if (!this._originalSubjectMap.has(item)) {
-                    this._originalSubjectMap.set(item, currentSubject);
-                }
-
-                const sourceText = this._originalSubjectMap.get(item);
-                const translated = this.translateSubjectValue(sourceText, runtime);
-                if (translated !== item.subject) {
+                const translated = this.translateSubjectValue(currentSubject, runtime);
+                if (translated !== currentSubject) {
+                    originals.push([item, currentSubject]);
                     item.subject = translated;
                 }
             }
         }
+        return originals;
     }
 
     enablePluginTranslation() {
@@ -338,15 +342,6 @@ export class CbrEroStatusMvTranslator extends BasePluginTranslator {
         const translator = this;
 
         window.Window_EroStatus.prototype.update = function () {
-            try {
-                translator.applyRuntimeSubjectTranslations();
-            } catch (error) {
-                console.warn(
-                    '[CbrEroStatusMvTranslator] Failed to apply runtime CBR_eroStatus subject translation',
-                    error
-                );
-            }
-
             if (this.CBR_complete?.()) {
                 return original.apply(this, arguments);
             }
@@ -372,9 +367,11 @@ export class CbrEroStatusMvTranslator extends BasePluginTranslator {
                 };
             }
 
+            const originals = translator.applyRuntimeSubjectTranslations();
             try {
                 return withVariableDisplayContext(() => original.apply(this, arguments));
             } finally {
+                for (const [item, subject] of originals) item.subject = subject;
                 if (ctx && savedMeasureText) {
                     ctx.measureText = savedMeasureText;
                 }
@@ -395,7 +392,7 @@ export class CbrEroStatusMvTranslator extends BasePluginTranslator {
 
         this.ensureRuntimeHook();
 
-        if (this._scanPrepared) {
+        if (this._eventSubjects) {
             this.refreshScanEntries(false);
             return;
         }
@@ -405,7 +402,13 @@ export class CbrEroStatusMvTranslator extends BasePluginTranslator {
         }
 
         this._scanPromise = Promise.resolve()
-            .then(() => {
+            .then(async () => {
+                const subjects = new Set();
+                for (const list of await readOriginalPluginEventLists()) {
+                    for (const text of extractCbrSubjectChanges(list))
+                        if (this.isTranslatableSubjectTemplate(text)) subjects.add(text);
+                }
+                this._eventSubjects = subjects;
                 this.refreshScanEntries(true);
             })
             .catch((error) => {
@@ -442,6 +445,8 @@ export class CbrEroStatusMvTranslator extends BasePluginTranslator {
         }
 
         this.appendScanEntriesFromRuntimeState(entries);
+        for (const text of this._eventSubjects || [])
+            entries.push({ text, source: { scope: 'subjectChange' } });
 
         return entries;
     }

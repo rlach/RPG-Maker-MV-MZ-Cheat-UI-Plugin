@@ -64,7 +64,8 @@ export function chooseNamePattern(candidates, skillNames = new Set()) {
         const recurringScore = (recurring * recurring) / candidate.names.size;
         // The broad first-line fallback must not win merely by matching thousands
         // of distinct lines when there is no evidence of recurring speakers.
-        if (!recurring && candidate.pattern === PREDEFINED_NAME_PATTERNS.at(-1).pattern) continue;
+        if (!recurring && candidate.pattern === PREDEFINED_NAME_PATTERNS.slice(-1)[0].pattern)
+            continue;
         if (
             recurringScore > bestRecurring ||
             (recurringScore === bestRecurring && coverage > bestCoverage)

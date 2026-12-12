@@ -22,18 +22,19 @@ export class RetryHandler {
      * @returns {Promise<Object>} {ok, response?, error?}
      */
     async handleJsonError(options) {
-        const { strategy, previousResponse, itemData, isBackgroundJob, retryState } = options;
+        const { strategy, previousResponse, itemData, isBackgroundJob, retryState, batchOptions } =
+            options;
 
         if (!strategy || strategy === 'none') {
             return { ok: false, error: 'JSON_INVALID' };
         }
 
         if (strategy === 'resendFirstHalf') {
-            return this.splitAndRetry(itemData, isBackgroundJob);
+            return this.splitAndRetry(itemData, isBackgroundJob, batchOptions);
         }
 
         if (strategy === 'resendXTimes') {
-            return this.resendSameBatch(itemData, isBackgroundJob, retryState);
+            return this.resendSameBatch(itemData, isBackgroundJob, retryState, batchOptions);
         }
 
         if (strategy === 'askAIToFix') {
@@ -41,7 +42,8 @@ export class RetryHandler {
                 previousResponse,
                 0,
                 isBackgroundJob,
-                (itemData || []).map((item) => item.jsonKey || item.id)
+                (itemData || []).map((item) => item.jsonKey || item.id),
+                batchOptions?.requestOptions
             );
         }
 
@@ -104,7 +106,13 @@ export class RetryHandler {
      * @param {boolean} isBackgroundJob - Background request flag
      * @returns {Promise<Object>} {ok, repaired?, error?}
      */
-    async retryJsonRepair(invalidJsonText, depth = 0, isBackgroundJob = false, expectedKeys = []) {
+    async retryJsonRepair(
+        invalidJsonText,
+        depth = 0,
+        isBackgroundJob = false,
+        expectedKeys = [],
+        requestOptions = {}
+    ) {
         const candidate = this.getJsonRepairCandidate(invalidJsonText);
         if (!candidate) {
             return { ok: false, error: 'NO_JSON_TO_REPAIR' };
@@ -129,6 +137,7 @@ export class RetryHandler {
             };
 
             const result = await this.aiEngine.requestChatCompletion(payload, {
+                ...requestOptions,
                 isBackgroundJob,
                 // Repair does not have the original batch schema. The request
                 // output budget still applies independently of JSON validation.
@@ -162,7 +171,13 @@ export class RetryHandler {
                     return { ok: false, error: result.cancelReason || 'REQUEST_ABORTED' };
                 }
                 // Still invalid, retry recursively
-                return this.retryJsonRepair(result.text, depth + 1, isBackgroundJob, expectedKeys);
+                return this.retryJsonRepair(
+                    result.text,
+                    depth + 1,
+                    isBackgroundJob,
+                    expectedKeys,
+                    requestOptions
+                );
             }
         } catch (e) {
             if (e.code === LLM_CONNECTION_ERROR) throw e;
@@ -186,7 +201,7 @@ export class RetryHandler {
      * @param {boolean} isBackgroundJob - Background request flag
      * @returns {Promise<Object>} {ok, merged[], error?}
      */
-    async splitAndRetry(itemData, isBackgroundJob = false) {
+    async splitAndRetry(itemData, isBackgroundJob = false, batchOptions = {}) {
         if (!Array.isArray(itemData) || itemData.length < 2) {
             return { ok: false, error: 'CANNOT_SPLIT_SINGLE_ITEM' };
         }
@@ -198,6 +213,7 @@ export class RetryHandler {
         try {
             // Recursively retry both halves
             const firstResult = await this.aiEngine.batchTranslate(firstHalf, {
+                ...batchOptions,
                 backgroundJob: isBackgroundJob,
             });
             if (
@@ -221,6 +237,7 @@ export class RetryHandler {
                 };
             }
             const secondResult = await this.aiEngine.batchTranslate(secondHalf, {
+                ...batchOptions,
                 backgroundJob: isBackgroundJob,
             });
 
@@ -261,7 +278,7 @@ export class RetryHandler {
         return Math.max(1, Math.floor(configured));
     }
 
-    async resendSameBatch(itemData, isBackgroundJob = false, retryState = null) {
+    async resendSameBatch(itemData, isBackgroundJob = false, retryState = null, batchOptions = {}) {
         if (!Array.isArray(itemData) || itemData.length === 0) {
             return { ok: false, error: 'CANNOT_RESEND_EMPTY_BATCH' };
         }
@@ -277,6 +294,7 @@ export class RetryHandler {
 
         try {
             const retryResult = await this.aiEngine.batchTranslate(itemData, {
+                ...batchOptions,
                 backgroundJob: isBackgroundJob,
                 retryState: {
                     strategy: 'resendXTimes',

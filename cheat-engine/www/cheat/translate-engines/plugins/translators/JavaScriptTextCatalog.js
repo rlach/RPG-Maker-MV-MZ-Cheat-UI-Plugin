@@ -94,7 +94,7 @@ function concatenationParts(node) {
 }
 
 /** Extract display literals and templates without executing a plugin. */
-export function extractJavaScriptTextCatalog(source) {
+export function extractJavaScriptTextCatalog(source, classify) {
     const ast = parse(source, {
         ecmaVersion: 'latest',
         sourceType: 'script',
@@ -102,7 +102,7 @@ export function extractJavaScriptTextCatalog(source) {
     });
     const entries = new Map();
 
-    function add(text, parts = null) {
+    function add(text, parts = null, classification) {
         if (typeof text !== 'string' || !text.trim()) return;
         const nested = parseJsonSafely(text, text);
         if (nested && typeof nested === 'object') return;
@@ -111,7 +111,8 @@ export function extractJavaScriptTextCatalog(source) {
             /^(?:img|audio|story)\//i.test(text)
         )
             return;
-        if (!entries.has(text)) entries.set(text, { text, parts });
+        if (!entries.has(text) || classification)
+            entries.set(text, { text, parts, ...classification });
         // These plugins split descriptions into lines before drawing them.
         if (!parts && text.includes('\n')) for (const line of text.split('\n')) add(line);
     }
@@ -125,8 +126,14 @@ export function extractJavaScriptTextCatalog(source) {
                 !isPropertyKey &&
                 (JAPANESE.test(node.value) ||
                     (visibleContext(ancestors, node) && /[a-z]{2}/i.test(node.value)))
-            )
-                add(node.value);
+            ) {
+                const classification = classify?.(ancestors, node);
+                add(
+                    (classification?.prefix || '') + node.value,
+                    null,
+                    classification && { cacheType: classification.cacheType }
+                );
+            }
         }
         const parent = ancestors[ancestors.length - 1];
         if (
@@ -143,12 +150,18 @@ export function extractJavaScriptTextCatalog(source) {
                 (JAPANESE.test(fixed) ||
                     (visibleContext(ancestors, node) && /[a-z]{2}/i.test(fixed)))
             ) {
+                const classification = classify?.(ancestors, node);
+                if (classification?.prefix) parts[0] = classification.prefix + parts[0];
                 const text = parts
                     .map(
                         (part, index) => part + (index < parts.length - 1 ? PLACEHOLDER(index) : '')
                     )
                     .join('');
-                add(text, parts.length > 1 ? parts : null);
+                add(
+                    text,
+                    parts.length > 1 ? parts : null,
+                    classification && { cacheType: classification.cacheType }
+                );
             }
         }
         const next = [...ancestors, node];

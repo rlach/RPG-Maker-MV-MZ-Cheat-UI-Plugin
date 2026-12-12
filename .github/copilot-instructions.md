@@ -1,5 +1,16 @@
 # Cheat UI Architecture Guardrails
 
+## Runtime Compatibility Baseline
+
+- Shipped JavaScript must support NW.js 0.49.2 (Chromium 86 / Node 15.0.1).
+- `npm test` includes Chrome 86 API linting, Vitest unit tests, and tests in the
+  actual pinned NW.js renderer. Modern Node unit tests alone do not prove compatibility.
+- Run `npm run setup:nwjs` once on Windows x64, or set `NWJS_EXECUTABLE` to that runtime.
+  A missing or mismatched runtime must fail the check, never silently skip it.
+- Add native regressions under `tests/nwjs/*.nw-test.js` for browser/runtime failures.
+  Do not add test-only polyfills to conceal unavailable APIs.
+- See `docs/nwjs-testing.md` for commands, scope and limitations.
+
 ## Separate Window Model
 
 - The game window is the source of truth for any shared cheat runtime/state.

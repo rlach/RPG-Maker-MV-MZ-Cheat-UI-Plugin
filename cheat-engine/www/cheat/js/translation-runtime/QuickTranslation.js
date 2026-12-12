@@ -1,3 +1,4 @@
+import { blockTranslationForServerError } from './TranslationServerStatus.js';
 import { translationTaskbarFor } from '../TranslationTaskbar.js';
 import { createNamePatternSample } from './NamePatternSamples.js';
 import { createQuickNamePatternSelection } from './QuickNamePatternSelection.js';
@@ -37,7 +38,7 @@ export const getQuickTranslationState = () =>
 
 export async function quickTranslate(runtime) {
     const state = getQuickTranslationState();
-    if (state.active || state.patternSelection) return;
+    if (state.active || state.patternSelection || blockTranslationForServerError(runtime)) return;
     state.showWidthPreview = false;
     state.suspicions = null;
     state.nameSamples = [];
@@ -341,7 +342,7 @@ export async function quickTranslate(runtime) {
         };
         const preparedManager = runtime.batchManager;
         const resumePrepared = async (prepare = () => {}) => {
-            if (state.active) return;
+            if (state.active || blockTranslationForServerError(runtime)) return;
             let acquired = false;
             const previousManager = runtime.batchManager;
             try {

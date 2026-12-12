@@ -1,3 +1,4 @@
+import { installSpineImageTranslation } from './SpineImageTranslation.js';
 import { KeyValueStorage } from '../KeyValueStorage.js';
 import { createSecureSecretStorage } from '../SecureSecretStorage.js';
 import { ensureSettingsMigration } from '../UnifiedSettings.js';
@@ -73,6 +74,7 @@ class TranslationRuntime {
 
         this.loadSettings();
         this.loadCacheFromDisk();
+        installSpineImageTranslation(this);
         this.engine = createEngine(this.translationEngine, this);
         this.batchManager = createTranslationBatchManager(this);
 

@@ -26,6 +26,7 @@ const TEXT_LAYOUT_FIELDS = [
 export default {
     name: 'QuickTranslationPanel',
     components: { TranslationConnection, NamePatternPicker },
+    emits: ['open-suspicious-translations'],
 
     template: `
         <v-card flat>
@@ -176,6 +177,11 @@ export default {
                         </tbody>
                     </v-table>
                     Open Cache Manager and set Suspicious to Only to review the flagged translations.
+                    <div class="mt-2">
+                        <v-btn size="small" variant="outlined" @click="$emit('open-suspicious-translations')">
+                            Open Cache Manager
+                        </v-btn>
+                    </div>
                 </v-alert>
                 <div v-else-if="status.suspicions" class="mt-3">0 suspicious translations</div>
             </v-card-text>

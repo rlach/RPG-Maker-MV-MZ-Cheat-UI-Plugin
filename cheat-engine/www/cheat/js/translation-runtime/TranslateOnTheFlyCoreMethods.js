@@ -8,8 +8,8 @@ import {
 } from '../MessageCacheKeyHelper.js';
 import { createTranslationBatchManager } from '../../translate-engines/batch-manager/TranslationBatchManagerFactory.js';
 import { DATA_CONTAINER_TRANSLATION_DEFINITIONS } from '../../translate-engines/translation-phases/DataContainerDefinitions.js';
-import { ensureImageTranslationRuntime } from '../ImageTranslationRuntime.js';
 import { runCacheMigrationsIfNeeded } from './TranslateCacheMigrations.js';
+import { detectTranslationSuspicions } from '../../translate-engines/ai-engine/TranslationSuspicions.js';
 
 const normalizeCommandDisplayText = (text) =>
     String(text || '')
@@ -425,19 +425,45 @@ export const translateOnTheFlyCoreMethods = {
     },
 
     getTranslationSuspicions(key) {
-        return this.getTranslationSuspicionStore().get(key, this.translationCache.get(key));
+        const translation = this.translationCache.get(key);
+        const store = this.getTranslationSuspicionStore();
+        return key.startsWith('images:')
+            ? store.get(key, translation, () =>
+                  this.detectImageTranslationSuspicions(
+                      this.parseCompositeCacheKey(key),
+                      translation
+                  )
+              )
+            : store.get(key, translation);
+    },
+
+    detectImageTranslationSuspicions(parsed, translation) {
+        if (!parsed || typeof translation !== 'string' || !translation.trim()) return [];
+        const langPair = `${this.sourceLang}-${this.targetLang}`;
+        const [sourceLang, targetLang] =
+            parsed.langPair === langPair
+                ? [this.sourceLang, this.targetLang]
+                : parsed.langPair.split('-');
+        return detectTranslationSuspicions(parsed.textKey, translation, this.engine?.tagManager, {
+            sourceLang,
+            targetLang,
+        });
     },
 
     acceptTranslationSuspicions(keys) {
         const store = this.getTranslationSuspicionStore();
-        for (const key of keys) store.set(key, []);
+        for (const key of keys) {
+            const value = this.translationCache.get(key);
+            store.set(key, [], value, key.startsWith('images:') && typeof value === 'string');
+        }
         store.save();
         this.notifyCacheRuntime('suspicions-updated', null, { keys });
     },
 
     setCacheValue(key, value, options = {}) {
         // Empty source text is never a cache entry, including during live harvesting.
-        if (!this.parseCompositeCacheKey(key)?.textKey.trim()) return;
+        const parsed = this.parseCompositeCacheKey(key);
+        if (!parsed?.textKey.trim()) return;
         const normalizedValue = this.normalizeCacheValue(value);
         const resolvedKey = this.resolveCommandCacheWriteKey(key);
         const changedKeys = new Set();
@@ -460,20 +486,21 @@ export const translateOnTheFlyCoreMethods = {
             changedKeys.add(resolvedKey);
         }
 
+        const hasExplicitSuspicions = Object.prototype.hasOwnProperty.call(options, 'suspicions');
         if (
             changedKeys.has(resolvedKey) &&
-            (normalizedValue !== currentValue ||
-                Object.prototype.hasOwnProperty.call(options, 'suspicions')) &&
-            (options.suspicions?.length || this.translationSuspicionStore)
+            (normalizedValue !== currentValue || hasExplicitSuspicions)
         ) {
-            const store = this.getTranslationSuspicionStore();
-            store.set(
-                resolvedKey,
-                options.suspicions || [],
-                this.translationCache.get(resolvedKey)
-            );
-            if (resolvedKey !== key) store.set(key, []);
-            if (options.persist !== false) store.save();
+            const reasons =
+                !hasExplicitSuspicions && parsed.type === 'images'
+                    ? this.detectImageTranslationSuspicions(parsed, normalizedValue)
+                    : options.suspicions || [];
+            if (reasons.length || this.translationSuspicionStore) {
+                const store = this.getTranslationSuspicionStore();
+                store.set(resolvedKey, reasons, normalizedValue);
+                if (resolvedKey !== key) store.set(key, []);
+                if (options.persist !== false) store.save();
+            }
         }
         this.updateReverseCommandLookup(resolvedKey, this.translationCache.get(resolvedKey));
         this.rememberCacheBucketForKey(resolvedKey);
@@ -879,7 +906,6 @@ export const translateOnTheFlyCoreMethods = {
             this.translationSuspicionStore = null;
             this.getTranslationSuspicionStore();
             runCacheMigrationsIfNeeded(this);
-            ensureImageTranslationRuntime().indexCache(this);
             this.loadVariableTranslationSettingsFromDisk();
 
             this.notifyCacheRuntime('cache-loaded');

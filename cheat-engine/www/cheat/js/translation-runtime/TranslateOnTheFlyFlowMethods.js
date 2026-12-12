@@ -1,3 +1,4 @@
+import { blockTranslationForServerError } from './TranslationServerStatus.js';
 import { findNearestMessageEntry } from '../EventCommandTraversal.js';
 import { computeLangPairCompletionByKeyLength } from '../TranslationCompletionMetrics.js';
 import { BatchSummaryReporter } from '../../translate-engines/batch-manager/BatchSummaryReporter.js';
@@ -620,6 +621,8 @@ export const translateOnTheFlyFlowMethods = {
 
     async runObjectTranslationJob(selectedTypeIds, options = {}) {
         const dryRun = !!options?.dryRun;
+        if (!dryRun && blockTranslationForServerError(this))
+            return { started: false, reason: 'server-configuration-error' };
 
         if (this.objectTranslationJob.active) {
             this.notify('warn', 'Object translation is already in progress');

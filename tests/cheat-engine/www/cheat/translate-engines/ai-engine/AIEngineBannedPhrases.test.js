@@ -75,3 +75,32 @@ it('accepts the reported JSON filename while rejecting excess occurrences indepe
         true
     );
 });
+
+
+it('translates reviewed images with standard cache keys and only the unannotated reference', async () => {
+    vi.stubGlobal('window', globalThis);
+    const engine = new AIEngine({ sourceLang: 'ja', targetLang: 'en', translationCache: new Map(), askLlmToAddToKnowledge: true });
+    engine.selectedModel = 'test';
+    engine.askAiIfTextTranslated = false;
+    vi.spyOn(engine.tagManager, 'buildNameHints').mockReturnValue('真白 => Mashiro');
+    const request = vi.spyOn(engine, 'requestChatCompletion')
+        .mockResolvedValueOnce({ text: JSON.stringify({ m0: 'Mashiro', kbase: [] }) });
+    const conversation = [
+        { role: 'user', content: 'Review region 4.' },
+        { role: 'assistant', content: '{"remove":[],"correct":[],"add":[]}' },
+    ];
+    const regions = [{ id: 4, detectedText: '真白' }, { id: 5, isUnreadable: true }];
+    const signal = new AbortController().signal;
+    expect(await engine.translateImageRegions(regions, conversation, signal, 'data:image/png;base64,abc')).toEqual([
+        { ...regions[0], translation: 'Mashiro' }, regions[1],
+    ]);
+    const [{ messages }, options] = request.mock.calls[0];
+    expect(messages.slice(1, 3)).toEqual(conversation);
+    expect(messages[0].content).toContain('真白 => Mashiro');
+    expect(messages[0].content).toContain('APPEND-ONLY DELTA');
+    expect(messages[3].content[0].text).toContain('{"m0":"真白"}');
+    expect(messages[3].content.filter(({ type }) => type === 'image_url')).toEqual([
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,abc' } },
+    ]);
+    expect(options).toMatchObject({ signal, exclusiveOwner: true, recoverableConnectionError: true, expectedKeys: ['m0', 'kbase'] });
+});

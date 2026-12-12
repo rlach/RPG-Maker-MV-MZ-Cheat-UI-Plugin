@@ -50,7 +50,7 @@ export class ShirokuronecoUiTranslator extends SourceTextCatalogTranslator {
         super.collectParameterTexts(parameters);
         this.displayFragments ??= new Set();
         walkNestedJsonLike(parameters, (text, { path }) => {
-            const field = path.at(-1);
+            const field = path.slice(-1)[0];
             if (
                 /^(?:DungeonName|ScenarioName|Character[12]Name|LustStateText(?:Pure|Normal|Lewd|Corrupt)|DayInfinityText|DebtLabel|MoneyLabel|Name[12]|PartyLabel)$/.test(
                     field

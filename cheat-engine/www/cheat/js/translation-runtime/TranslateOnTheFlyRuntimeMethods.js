@@ -1,4 +1,8 @@
 import {
+    normalizeImageResourceUrl,
+    rememberOriginalBitmapImageUrl,
+} from '../ScreenDumpCollector.js';
+import {
     ensureImageExporterRuntime,
     onImageExporterRuntimeUpdated,
 } from '../ImageExporterRuntime.js';
@@ -428,25 +432,41 @@ export const translateOnTheFlyRuntimeMethods = {
                 ImageManager._translateOriginalLoadBitmap = ImageManager.loadBitmap;
             }
 
-            ImageManager.loadBitmap = function (folder, filename, hue, smooth) {
-                const loadOriginal = () =>
-                    ImageManager._translateOriginalLoadBitmap.call(
-                        this,
+            const originalFromUrl = ImageManager.loadBitmapFromUrl;
+            let loadingThroughFolder = false;
+            const loadOriginalFromFolder = (manager, folder, filename, hue, smooth) => {
+                const previous = loadingThroughFolder;
+                loadingThroughFolder = true;
+                try {
+                    return ImageManager._translateOriginalLoadBitmap.call(
+                        manager,
                         folder,
                         filename,
                         hue,
                         smooth
                     );
+                } finally {
+                    loadingThroughFolder = previous;
+                }
+            };
+            const loadWithImageReplacement = (
+                manager,
+                folder,
+                filename,
+                hue,
+                smooth,
+                originalUrl,
+                loadOriginal
+            ) => {
+                const markReplacement = (bitmap) =>
+                    rememberOriginalBitmapImageUrl(bitmap, originalUrl);
                 if (shouldUseImageCacheTranslation()) {
                     try {
                         const worker = ensureImageTranslationRuntime();
                         const replacement = worker.findReplacement(self, folder, filename);
                         if (replacement)
-                            return worker.translatedBitmap(
-                                replacement,
-                                hue,
-                                smooth,
-                                loadOriginal()
+                            return markReplacement(
+                                worker.translatedBitmap(replacement, hue, smooth, loadOriginal())
                             );
                     } catch (error) {
                         console.warn('[ImageTranslation] Cannot load image variant', error);
@@ -458,13 +478,7 @@ export const translateOnTheFlyRuntimeMethods = {
                 try {
                     const nodeRequire = globalThis?.require;
                     if (typeof nodeRequire !== 'function') {
-                        return ImageManager._translateOriginalLoadBitmap.call(
-                            this,
-                            folder,
-                            filename,
-                            hue,
-                            smooth
-                        );
+                        return loadOriginal();
                     }
 
                     const path = nodeRequire('path');
@@ -505,17 +519,19 @@ export const translateOnTheFlyRuntimeMethods = {
 
                     try {
                         if (/\.rpgmvp$/i.test(translatedImagePath)) {
-                            return loadEncryptedImage(translatedImagePath, this, hue, smooth);
+                            return markReplacement(
+                                loadEncryptedImage(translatedImagePath, manager, hue, smooth)
+                            );
                         }
-                        const translatedBitmap = ImageManager._translateOriginalLoadBitmap.call(
-                            this,
+                        const translatedBitmap = loadOriginalFromFolder(
+                            manager,
                             translatedFolder,
                             translatedFilename,
                             hue,
                             smooth
                         );
 
-                        return translatedBitmap;
+                        return markReplacement(translatedBitmap);
                     } finally {
                         if (restoreMZEncryptedImages !== null) {
                             Utils._hasEncryptedImages = restoreMZEncryptedImages;
@@ -529,17 +545,58 @@ export const translateOnTheFlyRuntimeMethods = {
                         '[TranslateOnTheFly] Failed to load translated image from cache',
                         _error
                     );
-                    const fallbackBitmap = ImageManager._translateOriginalLoadBitmap.call(
-                        this,
-                        folder,
-                        filename,
-                        hue,
-                        smooth
-                    );
-
-                    return fallbackBitmap;
+                    return loadOriginal();
                 }
             };
+
+            ImageManager.loadBitmap = function (folder, filename, hue, smooth) {
+                const loadOriginal = () =>
+                    loadOriginalFromFolder(this, folder, filename, hue, smooth);
+                return loadWithImageReplacement(
+                    this,
+                    folder,
+                    filename,
+                    hue,
+                    smooth,
+                    folder + encodeURIComponent(filename) + '.png',
+                    loadOriginal
+                );
+            };
+
+            if (typeof originalFromUrl === 'function') {
+                ImageManager.loadBitmapFromUrl = function (url) {
+                    const loadOriginal = () => originalFromUrl.call(this, url);
+                    if (
+                        loadingThroughFolder ||
+                        !shouldUseImageCacheTranslation() ||
+                        typeof url !== 'string' ||
+                        !/^(?:\.\/)*img\/.+\.(?:png|png_|rpgmvp)(?:[?#].*)?$/i.test(url)
+                    )
+                        return loadOriginal();
+
+                    const key = normalizeImageResourceUrl(url)?.logicalRelativePath;
+                    if (
+                        !key ||
+                        key
+                            .split('/')
+                            .some(
+                                (part) =>
+                                    !part || part === '.' || part === '..' || /[\\:]/.test(part)
+                            )
+                    )
+                        return loadOriginal();
+                    const separator = key.lastIndexOf('/') + 1;
+                    return loadWithImageReplacement(
+                        this,
+                        'img/' + key.slice(0, separator),
+                        key.slice(separator),
+                        undefined,
+                        undefined,
+                        url,
+                        loadOriginal
+                    );
+                };
+            }
 
             onImageExporterRuntimeUpdated(({ reason }) => {
                 if (reason === 'image-removed' || reason === 'image-sent') {

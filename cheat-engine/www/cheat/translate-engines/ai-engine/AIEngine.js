@@ -905,6 +905,67 @@ class AIEngine extends BaseTranslationEngine {
         );
     }
 
+    async translateImageRegions(regions, messages, signal, sourceImage) {
+        const items = regions
+            .filter((region) => !region.isUnreadable)
+            .map((region) => ({
+                type: 'images',
+                id: region.id,
+                value: region.detectedText,
+            }));
+        if (!items.length || signal.aborted) return regions;
+        const { successes, failures } = await this.batchTranslate(items, {
+            imageContext: { messages, sourceImage },
+            requestOptions: { signal, recoverableConnectionError: true, exclusiveOwner: true },
+        });
+        if (signal.aborted) return regions;
+        if (failures.length || successes.length !== items.length)
+            throw new Error(failures[0]?.rejectReason || 'Image translation is incomplete');
+        const byId = new Map(successes.map(({ id, translated }) => [id, translated]));
+        return regions.map((region) =>
+            byId.has(region.id) ? { ...region, translation: byId.get(region.id) } : region
+        );
+    }
+
+    mergeTranslationKnowledge(
+        translatedMap,
+        sourceLang,
+        targetLang,
+        knowledgeEntries,
+        nameCacheEntries
+    ) {
+        const knownKeys = new Set([
+            ...knowledgeEntries.map((entry) => entry.key),
+            ...nameCacheEntries.map((entry) => entry.key),
+        ]);
+        const actorPrefix = `actor_name:${sourceLang}-${targetLang}-`;
+        for (const [key, value] of this.runtime.translationCache || []) {
+            if (key.startsWith(actorPrefix) && typeof value === 'string' && value.trim())
+                knownKeys.add(key.slice(actorPrefix.length).trim());
+        }
+        const foreignPattern =
+            this.runtime.banForeignCharactersInKnowledge !== false
+                ? getForeignScriptPattern(sourceLang, targetLang)
+                : null;
+        const kbaseEntries = extractKbaseEntries(translatedMap).filter(
+            (entry) =>
+                !knownKeys.has(entry.key) &&
+                (!foreignPattern || entry.translation.search(foreignPattern) === -1)
+        );
+        if (
+            kbaseEntries.length > 0 &&
+            sourceLang === this.runtime.sourceLang &&
+            targetLang === this.runtime.targetLang
+        ) {
+            mergeKnowledgeEntries(kbaseEntries);
+            console.log(
+                '[AIEngine] Merged',
+                kbaseEntries.length,
+                'knowledge base entries from LLM response'
+            );
+        }
+    }
+
     getOfficialNameEnforcementMode() {
         const mode = this.runtime?.officialNameEnforcementMode;
         return typeof mode === 'string' ? mode : 'none';
@@ -1220,8 +1281,25 @@ class AIEngine extends BaseTranslationEngine {
                 ...buildRequestSettingsForContent(content),
             };
 
+            if (options.imageContext) {
+                const { messages, sourceImage } = options.imageContext;
+                const request = payload.messages.pop();
+                payload.messages.push(...messages, {
+                    ...request,
+                    content: [
+                        { type: 'text', text: request.content },
+                        {
+                            type: 'text',
+                            text: 'The original image is visual reference only. Translate only the supplied JSON values.',
+                        },
+                        { type: 'image_url', image_url: { url: sourceImage } },
+                    ],
+                });
+            }
+
             // 3. REQUEST & STREAM MONITORING
             const streamResult = await this.requestChatCompletion(payload, {
+                ...options.requestOptions,
                 expectedKeys,
                 expectedValueLengthsByKey,
                 isBackgroundJob,
@@ -1296,6 +1374,7 @@ class AIEngine extends BaseTranslationEngine {
                             itemData,
                             isBackgroundJob,
                             retryState,
+                            batchOptions: options,
                         });
 
                         if (!retryResult.ok) {
@@ -1349,36 +1428,13 @@ class AIEngine extends BaseTranslationEngine {
             // 5. VALIDATION
             // Extract kbase entries before shape validation so they don't interfere
             if (askLlmForKbase && translatedMap) {
-                const knownKeys = new Set([
-                    ...knowledgeEntries.map((entry) => entry.key),
-                    ...nameCacheEntries.map((entry) => entry.key),
-                ]);
-                const actorPrefix = `actor_name:${sourceLang}-${targetLang}-`;
-                for (const [key, value] of this.runtime.translationCache || []) {
-                    if (key.startsWith(actorPrefix) && typeof value === 'string' && value.trim())
-                        knownKeys.add(key.slice(actorPrefix.length).trim());
-                }
-                const foreignPattern =
-                    this.runtime.banForeignCharactersInKnowledge !== false
-                        ? getForeignScriptPattern(sourceLang, targetLang)
-                        : null;
-                const kbaseEntries = extractKbaseEntries(translatedMap).filter(
-                    (entry) =>
-                        !knownKeys.has(entry.key) &&
-                        (!foreignPattern || entry.translation.search(foreignPattern) === -1)
+                this.mergeTranslationKnowledge(
+                    translatedMap,
+                    sourceLang,
+                    targetLang,
+                    knowledgeEntries,
+                    nameCacheEntries
                 );
-                if (
-                    kbaseEntries.length > 0 &&
-                    sourceLang === this.runtime.sourceLang &&
-                    targetLang === this.runtime.targetLang
-                ) {
-                    mergeKnowledgeEntries(kbaseEntries);
-                    console.log(
-                        '[AIEngine] Merged',
-                        kbaseEntries.length,
-                        'knowledge base entries from LLM response'
-                    );
-                }
                 stripKbaseFromMap(translatedMap);
             }
 
@@ -1407,6 +1463,7 @@ class AIEngine extends BaseTranslationEngine {
                     itemData,
                     isBackgroundJob,
                     retryState,
+                    batchOptions: options,
                 });
 
                 if (retryResult.ok) {
@@ -1475,7 +1532,8 @@ class AIEngine extends BaseTranslationEngine {
                     validationText,
                     targetName,
                     sourceName,
-                    isBackgroundJob
+                    isBackgroundJob,
+                    options.requestOptions
                 );
 
                 if (!langValidation.isTranslated) {
@@ -1638,6 +1696,7 @@ class AIEngine extends BaseTranslationEngine {
                     itemData,
                     isBackgroundJob,
                     retryState,
+                    batchOptions: options,
                 });
 
                 if (retryResult.ok && retryResult.merged) {
@@ -1750,7 +1809,14 @@ class AIEngine extends BaseTranslationEngine {
 
                 // Parse streaming response
                 const inputText = (processedPayload.messages || [])
-                    .map((m) => (typeof m?.content === 'string' ? m.content : ''))
+                    .map(({ content }) =>
+                        Array.isArray(content)
+                            ? content
+                                  .filter(({ type }) => type === 'text')
+                                  .map(({ text }) => text)
+                                  .join('\n')
+                            : content || ''
+                    )
                     .join('\n');
                 const monitorState = StreamGuardrails.createMonitorState(expectedKeys, {
                     bannedPhrases: this.getBannedPhrasesList(),

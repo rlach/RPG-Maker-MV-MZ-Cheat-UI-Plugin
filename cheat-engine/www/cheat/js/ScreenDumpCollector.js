@@ -2,6 +2,27 @@ const IMAGE_EXTENSION_PATTERN = /(\.png_|\.rpgmvp|\.png|\.jpe?g|\.webp|\.gif|\.b
 const PIXI_INTERNAL_CACHE_ID_PATTERN = /^pixiId_/i;
 const IGNORED_URL_SCHEME_PATTERN = /^(?:data:|blob:|about:|javascript:)/i;
 
+const originalBitmapUrls = new WeakMap();
+const bitmapTextureUrls = new WeakMap();
+
+export function trackBitmapTextureUrl(bitmap) {
+    const texture = bitmap._baseTexture;
+    const url = originalBitmapUrls.get(bitmap) || bitmap._url;
+    if (texture && url) bitmapTextureUrls.set(texture, url);
+}
+
+export function rememberOriginalBitmapImageUrl(bitmap, url) {
+    if (bitmap && typeof bitmap === 'object') {
+        originalBitmapUrls.set(bitmap, url);
+        trackBitmapTextureUrl(bitmap);
+    }
+    return bitmap;
+}
+
+export function originalBitmapImageUrl(bitmap) {
+    return originalBitmapUrls.get(bitmap);
+}
+
 function toPosixPath(value) {
     return String(value || '').replace(/\\/g, '/');
 }
@@ -60,6 +81,25 @@ function buildExternalExportRelativePath(displayPath) {
     return `_external/${safeSegments.join('/')}.png`;
 }
 
+export function originalImagePathFromCache(rawUrl) {
+    if (typeof rawUrl !== 'string') return null;
+    const pathname = decodeRelativePath(toPosixPath(rawUrl.split(/[?#]/)[0]));
+    const translated =
+        /(?:^|\/)cheat-settings\/translate-cache\/(?:img\/[^/]+\/|image-translation\/[^/]+\/assets\/|[^/]+\/)(.+)$/i.exec(
+            pathname
+        )?.[1];
+    if (
+        !translated ||
+        !IMAGE_EXTENSION_PATTERN.test(translated) ||
+        !translated
+            .split('/')
+            .every((part) => part && part !== '.' && part !== '..' && !/[\\:]/.test(part))
+    ) {
+        return null;
+    }
+    return 'img/' + translated;
+}
+
 export function normalizeImageResourceUrl(rawUrl) {
     if (typeof rawUrl !== 'string') {
         return null;
@@ -77,7 +117,10 @@ export function normalizeImageResourceUrl(rawUrl) {
 
     let normalized = toPosixPath(withoutQuery);
 
-    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(normalized)) {
+    const originalPath = originalImagePathFromCache(trimmed);
+    if (originalPath) {
+        normalized = originalPath;
+    } else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(normalized)) {
         const wwwImgMatch = normalized.match(/\/www\/(img\/.+)$/i);
         const imgMatch = normalized.match(/\/(img\/.+)$/i);
         const wwwMatch = normalized.match(/\/www\/(.+)$/i);
@@ -96,7 +139,7 @@ export function normalizeImageResourceUrl(rawUrl) {
     }
 
     normalized = normalized.replace(/^(?:\.\/)+/, '').replace(/^\/+/, '');
-    normalized = decodeRelativePath(normalized);
+    if (!originalPath) normalized = decodeRelativePath(normalized);
     if (!normalized) {
         return null;
     }
@@ -333,6 +376,9 @@ function collectRawUrlsFromBaseTexture(baseTexture) {
         return urls;
     }
 
+    const bitmapUrl = bitmapTextureUrls.get(baseTexture);
+    if (bitmapUrl) return [bitmapUrl];
+
     if ('resource' in baseTexture) {
         const url = baseTexture.resource?.url;
         if (typeof url === 'string') {
@@ -491,6 +537,7 @@ export function collectCurrentScreenSnapshot({
         }
 
         const directUrl =
+            originalBitmapImageUrl(bitmap) ||
             (typeof bitmap._url === 'string' && bitmap._url) ||
             (typeof bitmap.url === 'string' && bitmap.url) ||
             '';

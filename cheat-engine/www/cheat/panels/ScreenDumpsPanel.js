@@ -1,3 +1,4 @@
+import { ensureImageTranslationRuntime } from '../js/ImageTranslationRuntime.js';
 import KeyInputField from '../components/KeyInputField.js';
 import { Alert } from '../js/AlertHelper.js';
 import { copyTextToClipboard } from '../js/ClipboardText.js';
@@ -44,10 +45,10 @@ export default {
                 </template>
                 <v-card min-width="200" max-height="min(60vh, 360px)" class="overflow-y-auto pa-2">
                     <div class="text-subtitle-2 px-2">Visible image folders</div>
-                    <v-checkbox v-for="folder in folders" :key="folder" :label="snapshot ? folder + ' (' + (imageCounts.get(folder) ?? 0) + ')' : folder"
+                    <v-checkbox v-for="folder in availableFolders" :key="folder" :label="imageFolderLabel(folder)"
                         :model-value="visibleFolders.includes(folder)"
                         @update:model-value="toggleFolder(folder, $event)" density="compact" hide-details />
-                    <div v-if="!folders.length" class="text-caption px-2">No image folders found.</div>
+                    <div v-if="!availableFolders.length" class="text-caption px-2">No image folders found.</div>
                 </v-card>
             </v-menu>
         </div>
@@ -102,7 +103,7 @@ export default {
                         <v-btn v-if="cachedImages.has(image.logicalRelativePath)" icon="mdi-check"
                             color="success" size="x-small" variant="text" style="vertical-align: middle;"
                             title="Open in Image Cache" aria-label="Open in Image Cache"
-                            @click="$emit('open-cached-image', image.logicalRelativePath)" />
+                            @click="$emit('open-cached-image', cachedImages.get(image.logicalRelativePath))" />
                         <v-btn v-else-if="image.logicalRelativePath" icon="mdi-send" size="x-small" variant="text"
                             style="vertical-align: middle;" title="Send to translation cache"
                             aria-label="Send to translation cache" :loading="sendingImages.has(image.logicalRelativePath)"
@@ -126,7 +127,7 @@ export default {
             selectedId: null,
             deleting: [],
             snapshot: null,
-            cachedImages: new Set(),
+            cachedImages: new Map(),
             hideCachedImages: false,
             sendingImages: new Set(),
             folders: [],
@@ -147,6 +148,9 @@ export default {
                 counts.set(folder, (counts.get(folder) ?? 0) + 1);
             }
             return counts;
+        },
+        availableFolders() {
+            return [...new Set([...this.folders, ...this.imageCounts.keys()])];
         },
         hiddenImageCount() {
             return (this.snapshot?.images.length || 0) - this.visibleImages.length;
@@ -244,24 +248,28 @@ export default {
             );
         },
         refreshCachedImages() {
-            if (!this.snapshot) {
-                this.cachedImages = new Set();
+            if (!this.snapshot || !this.getCacheRoot()) {
+                this.cachedImages = new Map();
                 return;
             }
-            const cacheRoot = this.getCacheRoot();
-            this.cachedImages = new Set(
-                this.snapshot.images
-                    .map((image) => image.logicalRelativePath)
-                    .filter((logicalPath) =>
-                        this.imageExporter.hasCachedImage(cacheRoot, logicalPath)
-                    )
-            );
+            const worker = ensureImageTranslationRuntime();
+            const store = worker.store(this.translationRuntime);
+            worker.listCachedImages(store);
+            const cached = new Map();
+            for (const { logicalRelativePath } of this.snapshot.images) {
+                const key = worker.cachedImageKey(store, logicalRelativePath);
+                if (key) cached.set(logicalRelativePath, key);
+            }
+            this.cachedImages = cached;
         },
         async sendImage(logicalPath) {
             if (this.sendingImages.has(logicalPath)) return;
             this.sendingImages.add(logicalPath);
             try {
-                await this.imageExporter.sendImageToCache(this.getCacheRoot(), logicalPath);
+                await ensureImageTranslationRuntime().sendDumpImageToCache(
+                    this.translationRuntime,
+                    logicalPath
+                );
                 this.refreshCachedImages();
             } catch (error) {
                 Alert.error('Could not send image to translation cache', error);
@@ -276,6 +284,10 @@ export default {
                 Alert.error(error.message);
             }
             item.key = Key.fromKey(this.shortcutApi.getShortcut(item.id));
+        },
+        imageFolderLabel(folder) {
+            const name = folder || 'Images without a folder';
+            return this.snapshot ? name + ' (' + (this.imageCounts.get(folder) ?? 0) + ')' : name;
         },
         toggleFolder(folder, enabled) {
             const selection = this.visibleFolders.filter((value) => value !== folder);

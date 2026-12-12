@@ -1,13 +1,12 @@
+import { addMissingOcrRegions, applyImageOcrCorrections, buildPaddleRegions, imageCorrectionSchema, parseImageCorrection } from '../../../../../cheat-engine/www/cheat/js/ImageOcrReview.js';
 import { describe, expect, it } from 'vitest';
 import {
     imagePolygon,
-    createImageReviewContactSheet,
-    describeImageReviewRegions,
+    paintImageRegionOutlines,
     normalizeImageOutlineWidth,
     hasDistinctImageTranslation,
     pickImageRegion,
     resizeImageRectangle,
-    mergeImageReview,
     paintTranslatedImageRegions,
 } from '../../../../../cheat-engine/www/cheat/js/ImageTranslationGeometry.js';
 
@@ -17,56 +16,6 @@ const polygon = [
     [50, 30],
     [10, 30],
 ];
-
-describe('image translation review', () => {
-    it('converts polygon axes independently and retains existing geometry', () => {
-        const response = JSON.stringify([
-            { id: 1, detectedText: 'new source', translation: 'new translation' },
-            {
-                id: 3,
-                detectedText: 'missing text',
-                translation: 'found',
-                bbox: [
-                    [100, 200],
-                    [200, 200],
-                    [200, 300],
-                    [100, 300],
-                ],
-            },
-        ]);
-        expect(
-            mergeImageReview(response, [{ id: 1, polygon, detectedText: 'old source' }], 1280, 720)
-        ).toEqual([
-            { id: 1, polygon, detectedText: 'new source', translation: 'new translation' },
-            {
-                id: 3,
-                origin: 'llm',
-                polygon: [
-                    [128, 144],
-                    [256, 144],
-                    [256, 216],
-                    [128, 216],
-                ],
-                detectedText: 'missing text',
-                translation: 'found',
-            },
-        ]);
-    });
-
-    it('drops rejected regions and keeps an incomplete response retryable', () => {
-        const boxes = [{ id: 1, polygon }];
-        expect(mergeImageReview('[{"id":1,"isError":true}]', boxes, 100, 100)).toEqual([]);
-        expect(() => mergeImageReview('[]', boxes, 100, 100)).toThrow('omitted');
-    });
-
-    it('rejects duplicate IDs and invalid polygon coordinates', () => {
-        const rejected = { id: 1, isError: true };
-        expect(() =>
-            mergeImageReview(JSON.stringify([rejected, rejected]), [{ id: 1, polygon }], 100, 100)
-        ).toThrow('repeated');
-        expect(() => imagePolygon(polygon, 40, 100)).toThrow('outside');
-    });
-});
 
 describe('image editor and rendering', () => {
     it('skips case-only translations while retaining genuine changes', () => {
@@ -98,30 +47,7 @@ describe('image editor and rendering', () => {
     });
 });
 
-describe('confirmed image regions', () => {
-    const confirmed = { id: 1, polygon, shape: 'rectangle', isLocked: true, review: true };
-
-    it.each(['isUnreadable', 'isError'])(
-        'preserves a confirmed region when the model returns %s',
-        (flag) => {
-            const box = { ...confirmed, detectedText: 'original', translation: 'saved' };
-            const response = JSON.stringify([{ id: 1, [flag]: true }]);
-            expect(mergeImageReview(response, [box], 100, 100)).toEqual([
-                { ...box, review: false, isUnreadable: true },
-            ]);
-        }
-    );
-
-    it('keeps the lock and shape after successful review', () => {
-        const reply = '[{"id":1,"detectedText":"source","translation":"target"}]';
-        expect(mergeImageReview(reply, [confirmed], 100, 100)[0]).toMatchObject({
-            polygon,
-            shape: 'rectangle',
-            isLocked: true,
-            translation: 'target',
-        });
-    });
-
+describe('rectangle editing', () => {
     it('resizes a rectangle from a fixed opposite corner', () => {
         expect(resizeImageRectangle(polygon, 2, [80, 60], 100, 100)).toEqual([
             [10, 10],
@@ -157,14 +83,16 @@ it('outlines translated glyphs without painting or clearing the region backgroun
         clip() {},
         save() {},
         restore() {},
+        translate() {},
+        rotate() {},
         fillRect() {
             calls.push('background');
         },
         clearRect() {
             calls.push('erase');
         },
-        measureText() {
-            return { width: 100 };
+        measureText(text) {
+            return { width: text.length * 50 };
         },
         strokeText() {
             calls.push(this.strokeStyle);
@@ -178,7 +106,38 @@ it('outlines translated glyphs without painting or clearing the region backgroun
     ]);
     expect(calls).toEqual(['rgba(0, 0, 0, 0.55)', 'new']);
     expect(context.lineWidth).toBe(12);
-    expect(context.font).toBe('bold ' + (14.399999999999999 * 40 * 0.94) / 100 + 'px sans-serif');
+    expect(parseFloat(context.font.slice(5))).toBeCloseTo(17.6, 2);
+
+    const lines = [];
+    const angles = [];
+    context.rotate = (angle) => angles.push(angle);
+    context.fillText = (text, x, y) => lines.push({ text, x, y });
+    paintTranslatedImageRegions(context, [
+        { polygon, detectedText: 'original', translation: 'First line\r\nSecond line' },
+    ]);
+    expect(lines.map(({ text }) => text)).toEqual(['First line', 'Second line']);
+    expect(lines[0].x).toBe(lines[1].x);
+    expect(lines[0].y).toBeLessThan(lines[1].y);
+    expect((lines[0].y + lines[1].y) / 2).toBe(0);
+
+    const wide = [[0, 0], [300, 0], [300, 60], [0, 60]];
+    const sentence = 'A reasonably long sentence can use the available space';
+    lines.length = 0;
+    paintTranslatedImageRegions(context, [{ polygon: wide, detectedText: 'original', translation: sentence }]);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.map(({ text }) => text).join(' ')).toBe(sentence);
+    expect(parseFloat(context.font.slice(5))).toBeGreaterThan(16);
+
+    const tall = [[0, 0], [30, 0], [30, 90], [0, 90]];
+    lines.length = 0;
+    paintTranslatedImageRegions(context, [{ polygon: tall, detectedText: 'original', translation: 'Telephone' }]);
+    expect(angles.at(-1)).toBeCloseTo(Math.PI / 2);
+    expect(lines.map(({ text }) => text)).toEqual(['Telephone']);
+
+    const slope = Math.PI / 6;
+    const tilted = wide.map(([x, y]) => [x * Math.cos(slope) - y * Math.sin(slope), x * Math.sin(slope) + y * Math.cos(slope)]);
+    paintTranslatedImageRegions(context, [{ polygon: tilted, detectedText: 'original', translation: sentence }]);
+    expect(angles.at(-1)).toBeCloseTo(slope);
 });
 
 describe('matching image text to region IDs', () => {
@@ -201,45 +160,14 @@ describe('matching image text to region IDs', () => {
         ],
     };
 
-    it('labels each crop with its actual ID even when ID order differs from reading order', () => {
-        const labels = [];
-        const crops = [];
-        const sheet = {
-            getContext: () => ({
-                fillRect() {},
-                fillText(label) {
-                    labels.push(label);
-                },
-                drawImage(_source, x, y, w, h) {
-                    crops.push([x, y, w, h]);
-                },
-            }),
-            toDataURL: () => 'data:image/png;base64,fixture',
+    it('draws outlines without rasterizing region IDs', () => {
+        let outlines = 0;
+        const context = {
+            beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+            stroke() { outlines++; },
         };
-        const source = { ownerDocument: { createElement: () => sheet } };
-        expect(createImageReviewContactSheet(source, [right, left])).toBe(
-            'data:image/png;base64,fixture'
-        );
-        expect(labels).toEqual(['ID 1', 'ID 2']);
-        expect(crops).toEqual([
-            [582, 650, 106, 23],
-            [421, 636, 133, 42],
-        ]);
-        expect(describeImageReviewRegions([right, left], 1280, 720)).toEqual([
-            { id: 1, isLocked: false, center: [496, 919] },
-            { id: 2, isLocked: false, center: [381, 913] },
-        ]);
-    });
-
-    it('stores the returned text by ID even when response rows come in reverse order', () => {
-        const response = JSON.stringify([
-            { id: 2, detectedText: 'マシロ', translation: 'Mashiro' },
-            { id: 1, detectedText: 'MASHIRO', translation: 'Mashiro' },
-        ]);
-        expect(mergeImageReview(response, [right, left], 1280, 720)).toEqual([
-            { ...left, detectedText: 'マシロ', translation: 'Mashiro' },
-            { ...right, detectedText: 'MASHIRO', translation: 'Mashiro' },
-        ]);
+        paintImageRegionOutlines(context, [right, left]);
+        expect(outlines).toBe(2);
     });
 });
 
@@ -250,54 +178,79 @@ it('defaults the image outline to 12 px and honors a configured width', () => {
     expect(normalizeImageOutlineWidth(30)).toBe(12);
 });
 
-describe('rectangular bounding boxes from vision', () => {
-    const reply = (bbox) =>
-        JSON.stringify([{ id: 2, bbox, detectedText: 'text', translation: 'translated' }]);
 
-    it('converts an axis-aligned rectangle to an editable four-point shape', () => {
-        expect(mergeImageReview(reply([100, 200, 300, 400]), [], 1280, 720)).toEqual([
-            {
-                id: 2,
-                shape: 'rectangle',
-                origin: 'llm',
-                polygon: [
-                    [128, 144],
-                    [384, 144],
-                    [384, 288],
-                    [128, 288],
-                ],
-                detectedText: 'text',
-                translation: 'translated',
-            },
-        ]);
-    });
-
-    it.each([
-        [100, 200, 100, 400],
-        [300, 200, 100, 400],
-        [100, 400, 300, 200],
-    ])('rejects inverted and empty rectangles', (...bbox) =>
-        expect(() => mergeImageReview(reply(bbox), [], 1280, 720)).toThrow('increase')
-    );
-
-    it('rejects out-of-range rectangle coordinates', () => {
-        expect(() => mergeImageReview(reply([100, 200, 1050, 400]), [], 1280, 720)).toThrow(
-            'outside'
-        );
-    });
+it('applies the score threshold separately to detection and text recognition', () => {
+    const boxes = buildPaddleRegions({
+        polygons: [polygon, polygon, polygon],
+        scores: [0.64, 0.9, 0.93],
+        texts: ['removed', 'uncertain', 'readable'],
+        textScores: [0.99, 0.64, 0.97],
+    }, 100, 100, 0.65);
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0]).toMatchObject({ detectedText: 'uncertain', confidence: 0.9, textConfidence: 0.64, isUnreadable: true });
+    expect(boxes[1]).toMatchObject({ detectedText: 'readable', isUnreadable: false });
 });
 
-it.each([
-    [{ detectedText: '', translation: '' }, true],
-    [{ detectedText: 'った', translation: '' }, true],
-    [{ detectedText: '𠮷', translation: undefined }, true],
-    [{ detectedText: 'った', translation: 'Done' }, false],
-])('recognizes unreadable vision responses with empty translations', (fields, unreadable) => {
-    const box = {
-        id: 1, polygon: [[0, 0], [10, 0], [10, 10], [0, 10]],
-        origin: 'paddle', confidence: 0.72,
-    };
-    const [region] = mergeImageReview(JSON.stringify([{ id: 1, ...fields }]), [box], 20, 20);
-    expect(Boolean(region.isUnreadable)).toBe(unreadable);
-    expect(region).toMatchObject(box);
+it('applies corrections by fixed ID while enforcing each lock and removing protected number-only OCR', () => {
+    const box = (id, lock, detectedText, rest) => ({ id, lock, polygon, detectedText, ...rest });
+    const boxes = [
+        box(1, 'none', 'art'),
+        box(2, 'geometry', 'typo', { isUnreadable: true }),
+        box(3, 'full', 'confirmed'),
+        box(4, 'none', '12', { confidence: 0.95 }),
+        box(5, 'geometry', 'guess'),
+        box(6, 'none', 'menu', { confidence: 0.95 }),
+    ];
+    const options = { lockedThreshold: 0.9, removeNumberOnly: false };
+    const result = applyImageOcrCorrections(boxes, { 6: null, 5: null, 3: 'wrong', 2: 'fixed', 1: null }, options);
+    expect(result.map(({ id }) => id)).toEqual([2, 3, 5, 6]);
+    expect(result[0]).toMatchObject({ polygon, lock: 'geometry', detectedText: 'fixed', isUnreadable: false });
+    expect(result[1].detectedText).toBe('confirmed');
+    expect(result[2].isUnreadable).toBe(true);
+    expect(result[3]).toMatchObject({ lock: 'none', isUnreadable: true });
+    expect(() => applyImageOcrCorrections(boxes, { 999: 'bad ID' }, options)).toThrow('Invalid OCR correction');
+});
+
+it('adds missed OCR regions only in free space or where a region was removed', () => {
+    const original = [
+        { id: 4, polygon: [[10, 10], [50, 10], [50, 30], [10, 30]] },
+        { id: 9, polygon: [[60, 10], [90, 10], [90, 30], [60, 30]] },
+    ];
+    const adds = [
+        { text: 'overlap', bbox: [200, 150, 400, 250] },
+        { text: 'replaces removed region', bbox: [600, 100, 900, 300] },
+        { text: 'duplicate', bbox: [630, 110, 890, 290] },
+        { text: 'touching edge', bbox: [100, 300, 500, 450] },
+        { text: '123', bbox: [300, 500, 500, 600] },
+        { text: '※ A!', bbox: [300, 600, 500, 700] },
+        { text: 'は', bbox: [300, 700, 500, 800] },
+        { text: '?!', bbox: [300, 800, 500, 900] },
+        { text: '火', bbox: [300, 600, 500, 700] },
+        { text: '水！', bbox: [300, 700, 500, 800] },
+    ];
+    expect(addMissingOcrRegions(original.slice(0, 1), adds, original, 100, 100)
+        .map(({ id, detectedText }) => [id, detectedText]))
+        .toEqual([[4, undefined], [10, 'replaces removed region'], [11, 'touching edge'], [12, '火'], [13, '水！']]);
+    expect(() => parseImageCorrection('{"kbase":[]}', [4], true)).toThrow('Unexpected OCR response keys: kbase');
+});
+
+it('requires a decision for every OCR region and drops empty unlocked results', () => {
+    const empty = '{}';
+    expect(imageCorrectionSchema([17], false).properties).not.toHaveProperty('add');
+    expect(imageCorrectionSchema([17], true).required).toContain('add');
+    expect(() => parseImageCorrection('{"add":[]}', [17], false)).toThrow('Unexpected OCR response keys: add');
+    expect(() => parseImageCorrection(empty, [17], false)).toThrow('omitted region 17');
+    expect(parseImageCorrection('{"r17":{"action":"remove","text":""}}', [17], false).remove).toEqual([17]);
+    expect(() => parseImageCorrection('{"r17":{"action":"keep","text":""},"r17":{"action":"remove","text":""}}', [17], false))
+        .toThrow('duplicate_key');
+    const boxes = [
+        { id: 17, lock: 'none', detectedText: ' ', confidence: 0.75 },
+        { id: 18, lock: 'geometry', detectedText: '' },
+        { id: 19, lock: 'none', detectedText: 'guess', confidence: 0.76 },
+    ];
+    const result = applyImageOcrCorrections(boxes, {}, {
+        lockedThreshold: 0.9, removeNumberOnly: false, unreadableIds: new Set([17, 18, 19]),
+    });
+    expect(result.map(({ id }) => id)).toEqual([18, 19]);
+    expect(result[1]).toMatchObject({ detectedText: 'guess', isUnreadable: true });
 });

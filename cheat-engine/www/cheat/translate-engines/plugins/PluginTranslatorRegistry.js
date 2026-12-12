@@ -20,6 +20,10 @@ import { VisuQteTriggerTranslator } from './translators/VisuQteTriggerTranslator
 import { EvilcatUiTranslator } from './translators/EvilcatUiTranslator.js';
 import { VisuMessagePresentationTranslator } from './translators/VisuMessagePresentationTranslator.js';
 import { AutoSkillDescriptionTranslator } from './translators/AutoSkillDescriptionTranslator.js';
+import { FscFarmPresentationTranslator } from './translators/FscFarmPresentationTranslator.js';
+import { YushaNakamaTranslator } from './translators/YushaNakamaTranslator.js';
+import { FscFarmGuideTranslator } from './translators/FscFarmGuideTranslator.js';
+import { OtakuAdvTranslator } from './translators/OtakuAdvTranslator.js';
 import { VisuTutorialPanelTranslator } from './translators/VisuTutorialPanelTranslator.js';
 import { VisuCommonEventMenuTranslator } from './translators/VisuCommonEventMenuTranslator.js';
 import { SvrUiTranslator } from './translators/SvrUiTranslator.js';
@@ -372,6 +376,8 @@ import { MNKRTMLogWindowMZTranslator } from './translators/MNKRTMLogWindowMZTran
 import { PopupMessageTranslator } from './translators/PopupMessageTranslator.js';
 import { ProfileExtendTranslator } from './translators/ProfileExtendTranslator.js';
 import { ResidentWindowTranslator } from './translators/ResidentWindowTranslator.js';
+import { TrapWindowTranslator } from './translators/TrapWindowTranslator.js';
+import { TarPkTranslator } from './translators/TarPkTranslator.js';
 import { SaveNameInputTranslator } from './translators/SaveNameInputTranslator.js';
 import { MiniInformationWindowTranslator } from './translators/MiniInformationWindowTranslator.js';
 import { SRDHUDMakerTranslator } from './translators/SRDHUDMakerTranslator.js';
@@ -606,6 +612,10 @@ class PluginTranslatorRegistry {
             EquipAndShopStatusRTranslator,
             EventLabelTranslator,
             AutoSkillDescriptionTranslator,
+            FscFarmGuideTranslator,
+            OtakuAdvTranslator,
+            FscFarmPresentationTranslator,
+            YushaNakamaTranslator,
             VisuTutorialPanelTranslator,
             VisuCommonEventMenuTranslator,
             VisuMessagePresentationTranslator,
@@ -696,6 +706,8 @@ class PluginTranslatorRegistry {
             LlActorChoicesTranslator,
 
             ResidentWindowTranslator,
+            TrapWindowTranslator,
+            TarPkTranslator,
             RecollectionForMZTranslator,
             RecollectionModeTranslator,
             RecollectionModeMZTranslator,

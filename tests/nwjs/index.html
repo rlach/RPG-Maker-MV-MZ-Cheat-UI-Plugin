@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>NW.js runtime compatibility tests</title>
+<script>
+    window.addEventListener('error', function (event) {
+        fetch('/__nwjs__/result', {
+            method: 'POST',
+            body: JSON.stringify({ failures: [event.message || 'Browser module failed to load'] }),
+        });
+    });
+</script>
+<script type="module" src="./runner.js"></script>

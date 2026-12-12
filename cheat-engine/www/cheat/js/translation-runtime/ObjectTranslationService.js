@@ -1,3 +1,4 @@
+import { blockTranslationForServerError } from './TranslationServerStatus.js';
 import { createSharedUiState } from '../SharedUiState.js';
 import { ensureTranslationRuntime } from './TranslationRuntime.js';
 
@@ -314,6 +315,7 @@ class ObjectTranslationService {
             return;
         }
 
+        if (!dryRun && blockTranslationForServerError(runtime)) return;
         if (runtime.isNonOtfTranslationProcessActive()) {
             const activeLabel = runtime.getActiveNonOtfTranslationProcessLabel();
             runtime.notify('warn', `Another translation is already in progress (${activeLabel}).`);
@@ -343,7 +345,6 @@ class ObjectTranslationService {
     }
 
     async startObjectTranslationFromModal(dryRun = false) {
-        this.closeModal();
         await this.startTranslation(dryRun);
     }
 

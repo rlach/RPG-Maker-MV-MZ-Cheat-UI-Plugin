@@ -59,7 +59,7 @@ export class PluginDisplayVariables extends DisplayVariableCatalogTranslator {
             if (entry.parts && entry.text.endsWith('\n'))
                 this.entries.get(text).parts[this.entries.get(text).parts.length - 1] = this.entries
                     .get(text)
-                    .parts.at(-1)
+                    .parts.slice(-1)[0]
                     .replace(/\n$/, '');
         }
         // DynamicDatabase's native getter decodes doubled escape prefixes once.

@@ -1,3 +1,4 @@
+import { blockTranslationForServerError } from '../js/translation-runtime/TranslationServerStatus.js';
 import { shouldDeferSeenRefresh, addNewSeenKey } from '../js/CacheManagerRefreshPolicy.js';
 import { KeyValueStorage } from '../js/KeyValueStorage.js';
 import { getRowsPerPage, setRowsPerPage } from '../js/TableSettings.js';
@@ -28,6 +29,7 @@ const cacheManagerTableStateMemory = {
 
 export default {
     name: 'TranslateCacheManagerPanel',
+    props: { suspicionRequest: Object },
 
     template: `
 <v-card flat class="ma-0 pa-0 fill-height panel-with-sticky-table">
@@ -327,6 +329,12 @@ export default {
         this._knownSeenKeys = new Set(this.lastSeenByCacheKey.keys());
 
         this.unsubscribeRuntime = onTranslateCacheRuntimeChanged((detail) => {
+            if (detail?.reason === 'image-cache-cleared') {
+                for (const key of Object.keys(this.draftByKey)) {
+                    if (key.startsWith('images:')) delete this.draftByKey[key];
+                }
+                if (this.editingKey?.startsWith('images:')) this.editingKey = null;
+            }
             if (!this._cacheManagerActive) return;
             if (shouldDeferSeenRefresh(detail)) {
                 if (addNewSeenKey(this._knownSeenKeys, detail.key)) this.pendingSeenCount++;
@@ -349,6 +357,7 @@ export default {
         });
 
         this.loadTableState();
+        if (this.suspicionRequest) this.showSuspiciousTranslations();
         this.refreshEntries();
     },
 
@@ -387,6 +396,9 @@ export default {
     },
 
     watch: {
+        suspicionRequest(request) {
+            if (request) this.showSuspiciousTranslations();
+        },
         rowsPerPage(val) {
             const parsed = Number(val);
             if (!Number.isFinite(parsed) || parsed <= 0) {
@@ -560,6 +572,12 @@ export default {
     },
 
     methods: {
+        showSuspiciousTranslations() {
+            this.searchExpanded = true;
+            this.suspicionFilter = 'only';
+            this.page = 1;
+            this.saveTableState();
+        },
         acceptSuspicions(keys) {
             ensureTranslationRuntime().acceptTranslationSuspicions(keys);
             const accepted = new Set(keys);
@@ -1095,11 +1113,12 @@ export default {
                 return;
             }
 
+            const runtime = ensureTranslationRuntime();
+            if (blockTranslationForServerError(runtime)) return;
+
             let processStarted = false;
 
             this.flushPendingCacheEdits('cache-manager-pre-translate-empty');
-
-            const runtime = ensureTranslationRuntime();
 
             const items = [];
             let idCounter = 0;

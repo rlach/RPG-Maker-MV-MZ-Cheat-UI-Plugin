@@ -9,6 +9,7 @@ import {
     formatDumpTimestamp,
     normalizeImageResourceUrl,
     pruneClearedTextEntries,
+    rememberOriginalBitmapImageUrl,
 } from '../cheat-engine/www/cheat/js/ScreenDumpCollector.js';
 import {
     ensureScreenDumpRuntime,
@@ -415,6 +416,9 @@ describe('ScreenDumpRuntime tracking hooks', () => {
                 this.height = h;
             }
             blt() {}
+            _createBaseTexture(source) {
+                this._baseTexture = { resource: { source } };
+            }
         }
 
         const rootWin = {
@@ -429,6 +433,15 @@ describe('ScreenDumpRuntime tracking hooks', () => {
         const patchedDrawText = FakeBitmap.prototype.drawText;
         expect(installScreenDumpTracking()).toBe(true);
         expect(FakeBitmap.prototype.drawText).toBe(patchedDrawText);
+
+        const heading = new FakeBitmap('img/menus/6bujizhan/text.png');
+        heading._createBaseTexture({ src: 'blob:encrypted-bitmap' });
+        const rawSprite = {
+            visible: true,
+            texture: { baseTexture: heading._baseTexture, orig: { width: 1920, height: 1330 } },
+        };
+        expect(collectCurrentScreenSnapshot({ stage: rawSprite }).images)
+            .toMatchObject([{ logicalRelativePath: 'menus/6bujizhan/text' }]);
 
         const bmp = new FakeBitmap();
         bmp.drawText('Old', 0, 0, 100, 32, 'left');
@@ -680,4 +693,46 @@ describe('Screen dump serialization', () => {
             }
         }
     );
+});
+
+it('collapses replacement aliases in existing dumps and previews the original game image', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'screen-dump-original-'));
+    try {
+        const settings = path.join(directory, 'cheat-settings');
+        const dumps = path.join(settings, 'dumps');
+        const imageRoot = path.join(directory, 'img');
+        const original = path.join(imageRoot, 'pictures', 'Example.png');
+        const cached = path.join(settings, 'translate-cache', 'img', 'en', 'pictures', 'Example.png');
+        const id = '2026-12-09_20-37-46-901';
+        fs.mkdirSync(dumps, { recursive: true });
+        fs.mkdirSync(path.dirname(original), { recursive: true });
+        fs.writeFileSync(original, 'original PNG');
+        fs.writeFileSync(path.join(dumps, id + '.json'), JSON.stringify({ images: [
+            { displayPath: cached, rawUrl: cached, logicalRelativePath: null },
+            { displayPath: 'img/en/pictures/Example.png', rawUrl: pathToFileURL(cached).href, logicalRelativePath: 'en/pictures/Example' },
+        ] }));
+        vi.stubGlobal('window', {});
+        vi.stubGlobal('require', (name) => ({ fs, path, url: { pathToFileURL } })[name]);
+        const runtime = ensureScreenDumpRuntime();
+        vi.spyOn(runtime, 'getDumpsDirectory').mockReturnValue(dumps);
+        vi.spyOn(ensureImageExporterRuntime(), 'getImageRootAbsolutePath').mockReturnValue(imageRoot);
+        expect(runtime.readDump(id).images).toEqual([{
+            displayPath: 'img/pictures/Example.png', folder: 'pictures',
+            logicalRelativePath: 'pictures/Example', previewUrl: pathToFileURL(original).href,
+        }]);
+    } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+});
+
+it('collects an original image only once when replacement URLs and bitmap data URLs are present', () => {
+    const bitmap = rememberOriginalBitmapImageUrl({ _url: 'data:image/png;base64,abc' }, 'img/pictures/Example.png');
+    const stage = { children: [
+        { bitmap },
+        { bitmap: { _url: 'C:/Game/www/cheat-settings/translate-cache/img/en/pictures/Example.png' } },
+        { bitmap: { _url: 'file:///C:/Game/www/cheat-settings/translate-cache/img/en/pictures/Example.png' } },
+        { bitmap: { _url: 'img/en/pictures/Example.png' } },
+    ] };
+    expect(collectCurrentScreenSnapshot({ stage }).images.map(({ logicalRelativePath }) => logicalRelativePath))
+        .toEqual(['pictures/Example', 'en/pictures/Example']);
 });

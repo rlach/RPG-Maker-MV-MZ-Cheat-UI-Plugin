@@ -69,6 +69,8 @@ function patchImageExporterState(patch, reason = 'updated') {
     });
 }
 
+export class ImageDecodeError extends Error {}
+
 export function isSupportedImageFileName(fileName) {
     const lowerName = String(fileName || '').toLowerCase();
     return (
@@ -234,7 +236,7 @@ class ImageExporterRuntime {
                     return true;
                 }
                 if (bitmap && typeof bitmap.isError === 'function' && bitmap.isError()) {
-                    settle('reject', new Error(`Bitmap failed to load: ${url}`));
+                    settle('reject', new ImageDecodeError(`Bitmap failed to load: ${url}`));
                     return true;
                 }
                 return false;
@@ -261,7 +263,7 @@ class ImageExporterRuntime {
         const width = Number(bitmap?.width) || Number(bitmap?._image?.width) || 0;
         const height = Number(bitmap?.height) || Number(bitmap?._image?.height) || 0;
         if (width <= 0 || height <= 0) {
-            throw new Error('Bitmap has invalid dimensions');
+            throw new ImageDecodeError('Bitmap has invalid dimensions');
         }
 
         const canvas = document.createElement('canvas');
@@ -277,7 +279,7 @@ class ImageExporterRuntime {
         } else if (bitmap._image) {
             context.drawImage(bitmap._image, 0, 0);
         } else {
-            throw new Error('Bitmap source image not available');
+            throw new ImageDecodeError('Bitmap source image not available');
         }
 
         const dataUrl = canvas.toDataURL('image/png');
@@ -434,17 +436,39 @@ class ImageExporterRuntime {
         notifyRootWindowEvent(RUNTIME_EVENT_NAME, { reason: 'image-sent' });
     }
 
-    deleteCachedImage(cacheRoots, logicalPath) {
+    deleteCachedImages(cacheRoots, logicalPaths, onDeleted) {
         const fs = this.getNodeRequire()('fs');
-        for (const root of new Set(cacheRoots)) {
-            const path = this.getCacheImagePath(root, logicalPath);
-            if (!path) throw new Error('Invalid image cache path');
-            for (const extension of ['.png', '.rpgmvp', '.png_']) {
-                try {
-                    fs.unlinkSync(path.slice(0, -4) + extension);
-                } catch (error) {
-                    if (error.code !== 'ENOENT') throw error;
+        const roots = new Set(cacheRoots);
+        const paths = logicalPaths.map((key) => {
+            const copies = [...roots].map((root) => this.getCacheImagePath(root, key));
+            if (copies.some((path) => !path)) throw new Error('Invalid image cache path');
+            return { key, copies };
+        });
+        try {
+            for (const { key, copies } of paths) {
+                for (const path of copies) {
+                    for (const extension of ['.png', '.rpgmvp', '.png_']) {
+                        try {
+                            fs.unlinkSync(path.slice(0, -4) + extension);
+                        } catch (error) {
+                            if (error.code !== 'ENOENT') throw error;
+                        }
+                    }
                 }
+                onDeleted(key);
+            }
+        } finally {
+            notifyRootWindowEvent(RUNTIME_EVENT_NAME, { reason: 'image-removed' });
+        }
+    }
+
+    clearCachedImageFiles(cacheRoots) {
+        const requireNode = this.getNodeRequire();
+        const fs = requireNode('fs');
+        const path = requireNode('path');
+        for (const root of new Set(cacheRoots)) {
+            for (const file of this.collectSourceImageFiles(root)) {
+                fs.unlinkSync(path.join(root, file));
             }
         }
         notifyRootWindowEvent(RUNTIME_EVENT_NAME, { reason: 'image-removed' });

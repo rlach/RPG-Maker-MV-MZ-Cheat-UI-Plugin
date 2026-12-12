@@ -53,7 +53,7 @@ export class SvrUiTranslator extends SourceTextCatalogTranslator {
         const tooltip = await readOriginalPluginParameters(['Svr_OptionsTooltip']);
         walkNestedJsonLike(tooltip, (value, { path }) => {
             if (
-                ['Text', 'Tooltip', 'Description'].includes(path.at(-1)) &&
+                ['Text', 'Tooltip', 'Description'].includes(path.slice(-1)[0]) &&
                 this.isUsableText(value)
             )
                 this.entries.set(value, { text: value });

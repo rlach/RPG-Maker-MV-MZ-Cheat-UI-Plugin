@@ -23,100 +23,6 @@ export function imagePolygon(value, width, height, normalized = false) {
     return points;
 }
 
-function reviewGeometry(bbox, width, height) {
-    if (!Array.isArray(bbox) || bbox.length !== 4) {
-        throw new Error('Expected four polygon vertices or [xMin, yMin, xMax, yMax]');
-    }
-    if (!bbox.every(Number.isFinite)) {
-        return { polygon: imagePolygon(bbox, width, height, true) };
-    }
-    const [left, top, right, bottom] = bbox;
-    if (left >= right || top >= bottom)
-        throw new Error('Rectangle bounds must increase on both axes');
-    return {
-        shape: 'rectangle',
-        polygon: imagePolygon(
-            [
-                [left, top],
-                [right, top],
-                [right, bottom],
-                [left, bottom],
-            ],
-            width,
-            height,
-            true
-        ),
-    };
-}
-
-export function mergeImageReview(text, boxes, width, height) {
-    const response = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
-    const rows = Array.isArray(response) ? response : response?.regions;
-    if (!Array.isArray(rows)) throw new Error('The vision response must be a JSON array');
-    const existing = new Map(boxes.map((box) => [box.id, box]));
-    const seen = new Set();
-    const reviewed = rows.flatMap((row) => {
-        if (!Number.isSafeInteger(row?.id) || row.id < 1 || seen.has(row.id)) {
-            throw new Error('The vision response contains an invalid or repeated ID');
-        }
-        seen.add(row.id);
-        const box = existing.get(row.id);
-        const source = typeof row.detectedText === 'string' ? row.detectedText.trim() : null;
-        const translation = typeof row.translation === 'string' ? row.translation.trim() : null;
-        const unreadable =
-            row.isUnreadable === true ||
-            ((translation === '' || row.translation == null) &&
-                source !== null &&
-                [...source].length < 3);
-        if (row.isError === true && box && !box.isLocked) return [];
-        if (unreadable || (box?.isLocked && row.isError === true)) {
-            if (!box)
-                return [
-                    {
-                        id: row.id,
-                        ...reviewGeometry(row.bbox, width, height),
-                        origin: 'llm',
-                        isUnreadable: true,
-                    },
-                ];
-            return [
-                {
-                    ...box,
-                    ...(source && !box.detectedText ? { detectedText: row.detectedText } : {}),
-                    review: false,
-                    isUnreadable: true,
-                },
-            ];
-        }
-        if (
-            typeof row.detectedText !== 'string' ||
-            !row.detectedText.trim() ||
-            typeof row.translation !== 'string' ||
-            !row.translation.trim()
-        ) {
-            throw new Error('The vision response is missing source text or translation');
-        }
-        return [
-            {
-                id: row.id,
-                ...(box ? { polygon: box.polygon } : reviewGeometry(row.bbox, width, height)),
-                ...(box?.shape ? { shape: box.shape } : {}),
-                ...(box?.isLocked ? { isLocked: true } : {}),
-                ...(box?.origin ? { origin: box.origin } : !box ? { origin: 'llm' } : {}),
-                ...(Number.isFinite(box?.confidence) ? { confidence: box.confidence } : {}),
-                ...(Number.isInteger(box?.confidenceSample)
-                    ? { confidenceSample: box.confidenceSample }
-                    : {}),
-                detectedText: row.detectedText,
-                translation: row.translation,
-            },
-        ];
-    });
-    if (boxes.some(({ id }) => !seen.has(id)))
-        throw new Error('The vision response omitted existing IDs');
-    return reviewed;
-}
-
 export function resizeImageRectangle(rectangle, vertex, [x, y], width, height) {
     const opposite = (vertex + 2) % 4;
     const [ox, oy] = rectangle[opposite];
@@ -164,6 +70,15 @@ export function pickImageRegion(context, boxes, selected, x, y) {
     return [...boxes].reverse().find(containsPoint);
 }
 
+export function paintImageRegionOutlines(context, boxes, selectedId) {
+    for (const { id, polygon } of boxes) {
+        tracePolygon(context, polygon);
+        context.strokeStyle = 'hsl(' + ((155 + id * 137.508) % 360) + ', 88%, 74%)';
+        context.lineWidth = id === selectedId ? 5 : 2;
+        context.stroke();
+    }
+}
+
 export function paintNumberedImageRegions(
     context,
     boxes,
@@ -177,13 +92,8 @@ export function paintNumberedImageRegions(
             : 'hsl(' + hue + ', 38%, 18%)';
         context.fill();
     }
-    for (const { id, polygon } of boxes) {
-        tracePolygon(context, polygon);
-        context.strokeStyle = 'hsl(' + ((155 + id * 137.508) % 360) + ', 88%, 74%)';
-        context.lineWidth = id === selectedId ? 5 : 2;
-        context.stroke();
-    }
-    for (const { id, polygon, isLocked, confidence, origin } of boxes) {
+    paintImageRegionOutlines(context, boxes, selectedId);
+    for (const { id, polygon, lock, isLocked, confidence, origin } of boxes) {
         const x = polygon.reduce((sum, point) => sum + point[0], 0) / polygon.length;
         const y = polygon.reduce((sum, point) => sum + point[1], 0) / polygon.length;
         context.font = 'bold 16px sans-serif';
@@ -195,7 +105,9 @@ export function paintNumberedImageRegions(
             warningThreshold !== null &&
             confidence < warningThreshold;
         const badges = translucent
-            ? (isLocked ? ' 🔒' : '') + (origin === 'llm' ? ' 🤖' : '') + (warning ? ' ⚠️' : '')
+            ? ((lock ? lock !== 'none' : isLocked) ? ' 🔒' : '') +
+              (origin === 'llm' ? ' 🤖' : '') +
+              (warning ? ' ⚠️' : '')
             : '';
         const label = String(id) + badges;
         const width = context.measureText(label).width + 6;
@@ -223,6 +135,98 @@ export function normalizeImageOutlineWidth(value) {
         : Math.min(12, Math.max(0.5, width));
 }
 
+function imageTextFrame(polygon) {
+    const [p0, p1, p2, p3] = polygon;
+    const axis = (start, end, reverseStart, reverseEnd) => [
+        end[0] - start[0] + reverseEnd[0] - reverseStart[0],
+        end[1] - start[1] + reverseEnd[1] - reverseStart[1],
+    ];
+    const first = axis(p0, p1, p3, p2);
+    const second = axis(p1, p2, p0, p3);
+    const length = ([x, y]) => Math.hypot(x, y);
+    const [dx, dy] =
+        length(second) > length(first) * 1.1
+            ? second
+            : length(first) > length(second) * 1.1
+              ? first
+              : Math.abs(first[0]) >= Math.abs(second[0])
+                ? first
+                : second;
+    const angle = Math.atan2(
+        dx < -1e-8 ? -dy : Math.abs(dx) < 1e-8 ? Math.abs(dy) : dy,
+        Math.abs(dx)
+    );
+    const [cx, cy] = polygon.reduce(([x, y], [px, py]) => [x + px / 4, y + py / 4], [0, 0]);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const points = polygon.map(([x, y]) => [
+        (x - cx) * cos + (y - cy) * sin,
+        (y - cy) * cos - (x - cx) * sin,
+    ]);
+    const width = Math.max(...points.map(([x]) => Math.abs(x)));
+    const height = Math.max(...points.map(([, y]) => Math.abs(y)));
+    let factor = 1;
+    for (const [index, [x, y]] of points.entries()) {
+        const [nx, ny] = points[(index + 1) % points.length];
+        const a = ny - y;
+        const b = x - nx;
+        const extent = Math.abs(a) * width + Math.abs(b) * height;
+        if (extent) factor = Math.min(factor, Math.abs(a * x + b * y) / extent);
+    }
+    return { cx, cy, angle, width: width * factor * 2, height: height * factor * 2 };
+}
+
+function fitImageText(context, translation, width, height) {
+    const paragraphs = translation
+        .split(/\r\n|\r|\n/)
+        .map(
+            (line) =>
+                line
+                    .trim()
+                    .match(
+                        /(?:[\u3040-\u30ff\u3400-\u9fff]|[^\s\u3040-\u30ff\u3400-\u9fff]+)\s*/gu
+                    ) || []
+        );
+    // Measure against a stable reference size so the search can reuse line widths.
+    const referenceSize = 100;
+    const spacing = 1.13;
+    context.font = 'bold ' + referenceSize + 'px sans-serif';
+    const widths = new Map();
+    const measure = (line) => {
+        if (!widths.has(line)) widths.set(line, context.measureText(line).width / referenceSize);
+        return widths.get(line);
+    };
+    const layout = (size) => {
+        const maxWidth = width / size;
+        const lines = [];
+        for (const paragraph of paragraphs) {
+            let line = '';
+            for (const token of paragraph) {
+                if (measure(token.trimEnd()) > maxWidth) return null;
+                if (line && measure((line + token).trimEnd()) > maxWidth) {
+                    lines.push(line.trimEnd());
+                    line = '';
+                }
+                line += token;
+            }
+            lines.push(line.trimEnd());
+        }
+        return size * (1 + (lines.length - 1) * spacing) <= height ? lines : null;
+    };
+    let size = 0;
+    let limit = height;
+    let lines = [];
+    for (let attempt = 0; attempt < 14; attempt++) {
+        const next = (size + limit) / 2;
+        const result = layout(next);
+        if (result) {
+            size = next;
+            lines = result;
+        } else limit = next;
+    }
+    return { lines, size, step: size * spacing };
+}
+
 export function paintTranslatedImageRegions(
     context,
     boxes,
@@ -246,80 +250,33 @@ export function paintTranslatedImageRegions(
             context.fillStyle = 'rgba(0, 0, 0, 0.72)';
             context.fillRect(left, top, width, height);
         }
-        const initialSize = Math.max(1, Math.min(42, height * 0.72));
-        context.font = 'bold ' + initialSize + 'px sans-serif';
-        const textWidth = context.measureText(translation).width;
-        if (textWidth > width * 0.94) {
-            context.font = 'bold ' + (initialSize * width * 0.94) / textWidth + 'px sans-serif';
+        const frame = imageTextFrame(polygon);
+        if (!frame.width || !frame.height) {
+            context.restore();
+            continue;
         }
+        const { lines, size, step } = fitImageText(
+            context,
+            translation,
+            frame.width * 0.94,
+            frame.height * 0.88
+        );
+        context.translate(frame.cx, frame.cy);
+        context.rotate(frame.angle);
+        context.font = 'bold ' + size + 'px sans-serif';
         context.textAlign = 'center';
         context.textBaseline = 'middle';
         context.lineWidth = mode === 'outline' ? normalizeImageOutlineWidth(outlineWidth) : 2;
         context.strokeStyle = mode === 'outline' ? 'rgba(0, 0, 0, 0.55)' : '#111';
         context.lineJoin = 'round';
         context.fillStyle = '#fff';
-        context.strokeText(translation, left + width / 2, top + height / 2);
-        context.fillText(translation, left + width / 2, top + height / 2);
+        const firstLineY = (-(lines.length - 1) * step) / 2;
+        for (const [index, line] of lines.entries()) {
+            if (!line) continue;
+            const y = firstLineY + index * step;
+            context.strokeText(line, 0, y);
+            context.fillText(line, 0, y);
+        }
         context.restore();
     }
-}
-
-export function describeImageReviewRegions(boxes, width, height) {
-    return boxes.map(({ id, isLocked, polygon }) => {
-        const [x, y] = polygon.reduce(([sumX, sumY], [px, py]) => [sumX + px, sumY + py], [0, 0]);
-        return {
-            id,
-            isLocked: isLocked === true,
-            center: [
-                Math.round((x * 1000) / (width * polygon.length)),
-                Math.round((y * 1000) / (height * polygon.length)),
-            ],
-        };
-    });
-}
-
-export function createImageReviewContactSheet(source, boxes) {
-    const maxRegions = 24;
-    if (!boxes.length || boxes.length > maxRegions) return null;
-    const columns = Math.min(3, boxes.length);
-    const cellWidth = 256;
-    const cellHeight = 88;
-    const margin = 8;
-    const titleHeight = 22;
-    const sheet = source.ownerDocument.createElement('canvas');
-    sheet.width = columns * cellWidth;
-    sheet.height = Math.ceil(boxes.length / columns) * cellHeight;
-    const context = sheet.getContext('2d');
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, sheet.width, sheet.height);
-    context.font = 'bold 16px sans-serif';
-    context.textBaseline = 'top';
-    boxes.forEach(({ id, polygon }, index) => {
-        const xs = polygon.map(([x]) => x);
-        const ys = polygon.map(([, y]) => y);
-        const left = Math.floor(Math.min(...xs));
-        const top = Math.floor(Math.min(...ys));
-        const width = Math.ceil(Math.max(...xs)) - left;
-        const height = Math.ceil(Math.max(...ys)) - top;
-        const tileX = (index % columns) * cellWidth + margin;
-        const tileY = Math.floor(index / columns) * cellHeight + margin;
-        const scale = Math.min(
-            (cellWidth - 2 * margin) / width,
-            (cellHeight - titleHeight - margin) / height
-        );
-        context.fillStyle = '#111';
-        context.fillText('ID ' + id, tileX, tileY);
-        context.drawImage(
-            source,
-            left,
-            top,
-            width,
-            height,
-            tileX,
-            tileY + titleHeight,
-            width * scale,
-            height * scale
-        );
-    });
-    return sheet.toDataURL('image/png');
 }

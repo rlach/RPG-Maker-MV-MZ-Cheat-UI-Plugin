@@ -43,7 +43,7 @@ export class TaSceneStatusExtendTranslator extends SourceTextCatalogTranslator {
                 if (field.endsWith('Header')) add(parameters[field]);
                 else
                     walkNestedJsonLike(parameters[field], (value, { path }) => {
-                        if (['ExParamName', 'SpParamName'].includes(path.at(-1))) add(value);
+                        if (['ExParamName', 'SpParamName'].includes(path.slice(-1)[0])) add(value);
                     });
             }
     }

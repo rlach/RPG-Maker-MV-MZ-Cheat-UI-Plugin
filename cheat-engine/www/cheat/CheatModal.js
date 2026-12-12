@@ -93,8 +93,9 @@ export default {
             class="cheat-panel-content fill-height pa-2 overflow-y-auto hide-scrollbar">
             <keep-alive>
                 <component :is="currentComponentName"
-                    v-bind="currentComponentName === 'image-cache-panel' ? { imageRequest } : {}"
-                    @open-cached-image="openCachedImage"></component>
+                    v-bind="panelRequests"
+                    @open-cached-image="openCachedImage"
+                    @open-suspicious-translations="openSuspiciousTranslations"></component>
             </keep-alive>
         </div>
     </v-row>
@@ -117,6 +118,7 @@ export default {
 
             navTreeModel: undefined,
             imageRequest: null,
+            suspicionRequest: null,
 
             navTreeItems: [
                 {
@@ -265,6 +267,13 @@ export default {
     },
 
     computed: {
+        panelRequests() {
+            if (this.currentComponentName === 'image-cache-panel')
+                return { imageRequest: this.imageRequest };
+            if (this.currentComponentName === 'translate-cache-manager-panel')
+                return { suspicionRequest: this.suspicionRequest };
+            return {};
+        },
         componentNameToNavItem() {
             const ret = {};
             this.iterateLeaf(this.navTreeItems, (item) => {
@@ -294,8 +303,17 @@ export default {
 
     methods: {
         openCachedImage(key) {
-            const item = this.componentNameToNavItem['image-cache-panel'];
             this.imageRequest = { key };
+            this.navigateToPanel('image-cache-panel');
+        },
+
+        openSuspiciousTranslations() {
+            this.suspicionRequest = {};
+            this.navigateToPanel('translate-cache-manager-panel');
+        },
+
+        navigateToPanel(component) {
+            const item = this.componentNameToNavItem[component];
             this.navTreeModel = [item];
             this.$emit('update:currentComponentName', item.component);
         },

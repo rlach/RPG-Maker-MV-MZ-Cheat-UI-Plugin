@@ -18,7 +18,7 @@ export class CustomMadeStatusSceneTranslator extends SourceTextCatalogTranslator
         const config = this.findPluginEntry(this.getPluginName())?.parameters?.ItemConfig;
         walkNestedJsonLike(config, (value, { path }) => {
             if (typeof value !== 'string' || !this.isUsableText(value)) return;
-            const field = path.at(-1);
+            const field = path.slice(-1)[0];
             if (
                 field === 'label' ||
                 field === 'default' ||

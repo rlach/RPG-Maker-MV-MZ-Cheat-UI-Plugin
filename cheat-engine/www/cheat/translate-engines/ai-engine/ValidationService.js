@@ -92,7 +92,8 @@ export class ValidationService {
         validationText,
         targetLangName,
         sourceLangName,
-        isBackgroundJob = false
+        isBackgroundJob = false,
+        requestOptions = {}
     ) {
         // Check if AIEngine has this validation enabled
         if (!this.aiEngine || !this.aiEngine.askAiIfTextTranslated) {
@@ -111,6 +112,7 @@ export class ValidationService {
             };
 
             const result = await this.aiEngine.requestChatCompletion(payload, {
+                ...requestOptions,
                 isBackgroundJob,
                 responseSchema: languageValidationSchema,
                 monitorJson: false,

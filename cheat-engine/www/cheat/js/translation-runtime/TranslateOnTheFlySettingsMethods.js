@@ -1,4 +1,3 @@
-import { ensureImageTranslationRuntime } from '../ImageTranslationRuntime.js';
 import { TranslateOnTheFlyState } from '../TranslateOnTheFlyState.js';
 import { translationTaskbarFor } from '../TranslationTaskbar.js';
 import { createEngine } from '../../translate-engines/index.js';
@@ -239,7 +238,6 @@ export const translateOnTheFlySettingsMethods = {
     onChangeTargetLang() {
         // Don't clear cache - keys contain source/target lang, so they don't conflict
         this.saveSettings();
-        ensureImageTranslationRuntime().indexCache(this);
         this.notifyCacheRuntime('settings-language');
         ensureKnowledgeForLangPair(this.sourceLang, this.targetLang);
     },

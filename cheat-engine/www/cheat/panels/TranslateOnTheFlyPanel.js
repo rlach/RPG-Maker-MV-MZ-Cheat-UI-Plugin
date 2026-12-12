@@ -449,9 +449,9 @@ export default {
       <v-btn size="small" variant="outlined"
         color="primary"
         class="mr-2"
-        @click="MessageCheat.openObjectTranslationModal()">
+        @click="openMassTranslation">
         <v-icon size="small" left>mdi-translate</v-icon>
-        Translate items
+        Mass Translation
       </v-btn>
 
         <v-btn size="small" variant="outlined"
@@ -620,6 +620,10 @@ export default {
     },
 
     methods: {
+        async openMassTranslation() {
+            const { MessageCheat } = await import('../js/CheatHelper.js');
+            MessageCheat.openObjectTranslationModal();
+        },
         setImageOutlineWidth(value) {
             const worker = ensureImageTranslationRuntime();
             const store = worker.store(this._runtime);

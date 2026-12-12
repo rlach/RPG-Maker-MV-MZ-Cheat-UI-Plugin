@@ -22,7 +22,7 @@ export class VisuMenuCatalogTranslator extends SourceTextCatalogTranslator {
     collectParameterTexts(parameters) {
         walkNestedJsonLike(parameters, (value, { path }) => {
             if (!this.isUsableText(value) || parseJsonSafely(value, value) !== value) return;
-            const field = path.at(-1);
+            const field = path.slice(-1)[0];
             if (['DrawJS:func', 'TextJS:func'].includes(field)) {
                 for (const entry of extractJavaScriptTextCatalog(value).entries)
                     this.entries.set(entry.text, entry);

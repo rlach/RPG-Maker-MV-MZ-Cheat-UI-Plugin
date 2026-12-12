@@ -27,7 +27,8 @@ export class CbrEroStatusMzPortTranslator extends DisplayVariableCatalogTranslat
         for (const plugin of window.$plugins || []) {
             if (!plugin.status || !/^CBR_eroStatus_\d+$/i.test(plugin.name)) continue;
             walkNestedJsonLike(plugin.parameters, (value, { path }) => {
-                if (typeof value !== 'string' || !/^txtSubject_\d+$/.test(path.at(-1))) return;
+                if (typeof value !== 'string' || !/^txtSubject_\d+$/.test(path.slice(-1)[0]))
+                    return;
                 this.collectDisplayReferences(value);
                 if (this.isUsableText(value.replace(/\\[a-z]+\[(?:\\+v\[\d+\]|\d+)\]/gi, '')))
                     this.entries.set(value, { text: value });

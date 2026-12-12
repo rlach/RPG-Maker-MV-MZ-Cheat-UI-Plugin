@@ -41,6 +41,8 @@ vi.mock('../../../../../../cheat-engine/www/cheat/js/TranslateOnTheFlyState.js',
     },
 }));
 
+import { ensureImageTranslationRuntime } from '../../../../../../cheat-engine/www/cheat/js/ImageTranslationRuntime.js';
+import { originalBitmapImageUrl } from '../../../../../../cheat-engine/www/cheat/js/ScreenDumpCollector.js';
 import { translateOnTheFlyMessageMethods } from '../../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslateOnTheFlyMessageMethods.js';
 import { translateOnTheFlyCoreMethods } from '../../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslateOnTheFlyCoreMethods.js';
 import { translateOnTheFlyRuntimeMethods } from '../../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslateOnTheFlyRuntimeMethods.js';
@@ -345,7 +347,44 @@ describe('TranslateOnTheFly realtime flow', () => {
         delete globalThis.Scene_Map;
         delete globalThis.Window_MapName;
         delete globalThis.Window_NameInput;
+        vi.unstubAllGlobals();
     });
+
+    it('applies image replacement once for both direct MZ URLs and folder loads', () => {
+        installRpgMakerGlobals();
+        const runtime = createRuntime();
+        const original = {};
+        const variant = {};
+        const originalFromUrl = vi.fn(() => original);
+        const manager = {
+            loadBitmap(folder, filename) {
+                return this.loadBitmapFromUrl(folder + encodeURIComponent(filename) + '.png');
+            },
+            loadBitmapFromUrl: originalFromUrl,
+        };
+        vi.stubGlobal('ImageManager', manager);
+        runtime.enableImageReplacement = false;
+        const worker = ensureImageTranslationRuntime();
+        const replacement = {};
+        const find = vi.spyOn(worker, 'findReplacement').mockReturnValue(replacement);
+        const translate = vi.spyOn(worker, 'translatedBitmap').mockReturnValue(variant);
+        translateOnTheFlyRuntimeMethods.setupTranslationHook.call(runtime);
+
+        const url = './img/menus/list/CD-list_bg.png';
+        expect(manager.loadBitmapFromUrl(url)).toBe(original);
+        expect(find).not.toHaveBeenCalled();
+        runtime.enableImageReplacement = true;
+        expect(manager.loadBitmapFromUrl(url)).toBe(variant);
+        expect(find).toHaveBeenLastCalledWith(runtime, 'img/menus/list/', 'CD-list_bg');
+        expect(originalBitmapImageUrl(variant)).toBe(url);
+        expect(manager.loadBitmap('img/menus/list/', 'CD-list_bg')).toBe(variant);
+        expect(translate).toHaveBeenCalledTimes(2);
+        expect(find).toHaveBeenCalledTimes(2);
+        expect(originalFromUrl).toHaveBeenCalledTimes(3);
+        expect(manager.loadBitmapFromUrl('https://example.test/img/menus/list/CD-list_bg.png')).toBe(original);
+        expect(find).toHaveBeenCalledTimes(2);
+    });
+
 
     it.each([true, false])(
         'uses the selected keyboard without changing the translated system locale (automatic=%s)',
