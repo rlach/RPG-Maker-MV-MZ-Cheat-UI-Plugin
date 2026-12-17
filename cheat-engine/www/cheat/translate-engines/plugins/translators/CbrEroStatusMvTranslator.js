@@ -343,7 +343,11 @@ export class CbrEroStatusMvTranslator extends BasePluginTranslator {
 
         window.Window_EroStatus.prototype.update = function () {
             if (this.CBR_complete?.()) {
-                return original.apply(this, arguments);
+                const input = window.Input;
+                const switchingPage =
+                    this.isOpenAndActive?.() &&
+                    (input?.isRepeated('right') || input?.isRepeated('left'));
+                if (!switchingPage) return original.apply(this, arguments);
             }
 
             const contents = this.contents;

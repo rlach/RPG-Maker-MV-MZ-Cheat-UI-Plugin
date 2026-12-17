@@ -76,15 +76,12 @@ export class HendrixLocalizationTranslator extends SourceTextCatalogTranslator {
     }
 
     resolveRuntimeTranslation(text, runtime, cacheType = this.getCacheType(), options = {}) {
-        if (this.messageSources?.has(text)) {
-            const key = runtime.getCacheKey(text, cacheType);
-            return runtime.hasUsableCacheValue(key) ? runtime.translationCache.get(key) : text;
-        }
         // Standard messages own runtime harvesting. CSV-only misses belong to
         // mass translation, not a second empty entry for every seen dialogue.
         return super.resolveRuntimeTranslation(text, runtime, cacheType, {
             harvestMissing: false,
             ...options,
+            ...(this.messageSources?.has(text) ? { trackUsage: false } : {}),
         });
     }
 

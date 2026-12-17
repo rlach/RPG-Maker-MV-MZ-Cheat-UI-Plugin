@@ -746,6 +746,26 @@ describe('TranslateOnTheFlyRuntimeMethods command handling', () => {
         ).toBe(false);
     });
 
+    it('refreshes title commands already built before translation hooks were installed', () => {
+        installRpgMakerGlobals();
+        const runtime = createRuntime({
+            enableTranslation: true,
+            cacheEntries: [['command:pl-en-Galeria', 'Gallery']],
+        });
+        const scene = new Scene_Title();
+        scene._commandWindow = new Window_MenuCommand([{ name: 'Galeria', symbol: 'gallery' }]);
+        scene._commandWindow.refresh();
+        expect(scene._commandWindow._list[0].name).toBe('Galeria');
+        SceneManager._scene = scene;
+
+        translateOnTheFlyRuntimeMethods.setupTranslationHook.call(runtime);
+
+        expect(scene._commandWindow._list[0]).toMatchObject({ name: 'Gallery', symbol: 'gallery' });
+        expect(runtime.batchManager.applyDataOnLifecycle).toHaveBeenCalledWith({
+            trigger: 'sceneTitleLateHook',
+        });
+    });
+
     it('keeps Scene_Title lifecycle hook working when another plugin reassigns Scene_Title class', () => {
         installRpgMakerGlobals();
         const runtime = createRuntime({

@@ -975,6 +975,9 @@ export class TagManager {
         // A broken transport token can be nested inside a valid name command.
         const transportFragments = [...result.matchAll(/⟪[^\r\n]*|\bTAG:[^\s]*|⟫/gi)].filter(
             (match) =>
+                (!/^tag:$/i.test(match[0]) ||
+                    match[0] === 'TAG:' ||
+                    result[match.index - 1] === '<') &&
                 !(
                     /^tag:/i.test(match[0]) &&
                     result[match.index - 1] === '<' &&

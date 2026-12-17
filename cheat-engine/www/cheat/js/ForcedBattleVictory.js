@@ -20,6 +20,11 @@ export function prepareForcedBattleVictory(scene, manager) {
     if (manager.isInputting()) {
         manager._phase = 'turn';
         if ('_inputting' in manager) manager._inputting = false;
-        manager.clearActor();
+        if (typeof manager.clearActor === 'function') {
+            manager.clearActor();
+        } else if ('_currentActor' in manager) {
+            manager.cancelActorInput?.();
+            manager._currentActor = null;
+        }
     }
 }

@@ -1,5 +1,6 @@
 import {
     normalizeImageResourceUrl,
+    originalBitmapImageUrl,
     rememberOriginalBitmapImageUrl,
 } from '../ScreenDumpCollector.js';
 import {
@@ -11,6 +12,7 @@ import { normalizeVariableEscapeText, resolveReferenceName } from './VariableEsc
 import { installSaveMapNameDisplay } from './SaveMapNameDisplay.js';
 import { createTranslationBatchManager } from '../../translate-engines/batch-manager/TranslationBatchManagerFactory.js';
 import { installActorNameConditionTranslation } from './ActorNameConditions.js';
+import { installActionEnemyIdentity } from './ActionEnemyIdentity.js';
 import {
     isVariableDisplayContext,
     installVariableDisplayContexts,
@@ -29,6 +31,7 @@ export const translateOnTheFlyRuntimeMethods = {
     setupTranslationHook() {
         const self = this;
         installActorNameConditionTranslation(self);
+        installActionEnemyIdentity();
         installVariableDisplayContexts(self);
         installSaveMapNameDisplay(self);
 
@@ -150,6 +153,13 @@ export const translateOnTheFlyRuntimeMethods = {
             if (self.batchManager?.applyDataOnLifecycle) {
                 self.batchManager.applyDataOnLifecycle({ trigger });
             }
+        };
+
+        const currentTitleScene = () => {
+            const scene = globalThis.SceneManager?._scene;
+            return typeof Scene_Title !== 'undefined' && scene instanceof Scene_Title
+                ? scene
+                : null;
         };
 
         const shouldReturnTranslatedVariableValue = () => {
@@ -604,6 +614,35 @@ export const translateOnTheFlyRuntimeMethods = {
                 }
             });
             ImageManager._translateImageCacheHookInstalled = true;
+            if (shouldUseImageCacheTranslation()) {
+                const scene = currentTitleScene();
+                for (const sprite of [scene?._backSprite1, scene?._backSprite2]) {
+                    const bitmap = sprite?.bitmap;
+                    if (!bitmap || originalBitmapImageUrl(bitmap)) continue;
+                    const image = normalizeImageResourceUrl(bitmap.url || bitmap._url);
+                    const key = image?.logicalRelativePath;
+                    if (!key) continue;
+                    const separator = key.lastIndexOf('/') + 1;
+                    const replacement = loadWithImageReplacement(
+                        ImageManager,
+                        'img/' + key.slice(0, separator),
+                        key.slice(separator),
+                        0,
+                        true,
+                        image.rawUrl,
+                        () => bitmap
+                    );
+                    if (replacement === bitmap) continue;
+                    replacement.addLoadListener(() => {
+                        if (
+                            shouldUseImageCacheTranslation() &&
+                            currentTitleScene() === scene &&
+                            sprite.bitmap === bitmap
+                        )
+                            sprite.bitmap = replacement;
+                    });
+                }
+            }
             console.log('[TranslateOnTheFly] ImageManager image-cache hook installed');
             return true;
         };
@@ -1665,5 +1704,10 @@ export const translateOnTheFlyRuntimeMethods = {
         // Hook Window_Command.prototype.makeCommandList to apply cached
         // translations after the original populates this._list.
         installCommandTranslationHook(self);
+        const title = currentTitleScene();
+        if (title?._commandWindow && isTranslationActive(self)) {
+            applyLifecycleTranslations('sceneTitleLateHook');
+            title._commandWindow.refresh();
+        }
     },
 };

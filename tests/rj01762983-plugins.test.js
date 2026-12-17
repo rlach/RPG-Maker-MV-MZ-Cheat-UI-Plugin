@@ -143,6 +143,7 @@ it('CbrEroStatusMvTranslator translates expanded \\V[126] variable values in Win
     class Window_EroStatus {
         constructor() {
             this._complete = false;
+            this.page = 0;
             this.contents = {
                 context: {
                     measureText: (txt) => {
@@ -158,8 +159,16 @@ it('CbrEroStatusMvTranslator translates expanded \\V[126] variable values in Win
         CBR_complete() {
             return this._complete;
         }
+        isOpenAndActive() {
+            return true;
+        }
         update() {
-            subjectsDuringDraw.push(window.CBR_eroStatus[0].t[1].subject);
+            if (window.Input.isRepeated('right') || window.Input.isRepeated('left')) {
+                this.page = 1 - this.page;
+                this._complete = false;
+            }
+            if (this.CBR_complete()) return;
+            subjectsDuringDraw.push(window.CBR_eroStatus[this.page].t[1].subject);
             const val = window.$gameVariables.value(126);
             this.contents.context.measureText(val);
             this.contents.drawText(val, 400, 282, 100, 0, 'left');
@@ -169,6 +178,7 @@ it('CbrEroStatusMvTranslator translates expanded \\V[126] variable values in Win
 
     vi.stubGlobal('window', {
         Utils: { RPGMAKER_NAME: 'MV' },
+        Input: { isRepeated: vi.fn(() => false) },
         $plugins: [
             { name: 'CBR_eroStatus_main', status: true, parameters: {} },
             {
@@ -251,6 +261,19 @@ it('CbrEroStatusMvTranslator translates expanded \\V[126] variable values in Win
     vi.spyOn(translator, 'ensureDetection').mockReturnValue(true);
     await translator.precomputeCounts();
     expect(translator.collectUntranslated({ runtime }).map(({ value }) => value)).toContain(authored);
+    const secondPageRow = { subject: 'Second page', show: true };
+    window.CBR_eroStatus.push({ t: [null, secondPageRow] });
+    cache.set('plugin_cbr_erostatus_mv:Second page', 'Translated second page');
+    window.Input.isRepeated.mockImplementation((key) => key === 'right');
+    win.update();
+    window.Input.isRepeated.mockImplementation((key) => key === 'left');
+    win.update();
+    expect(subjectsDuringDraw.slice(-2)).toEqual([
+        'Translated second page',
+        'Translated label \\V[12]',
+    ]);
+    expect(secondPageRow.subject).toBe('Second page');
+    expect(row.subject).toBe(unlocked);
 });
 
 it('RecollectionRoomTranslator and CallEnemyTranslator translate locked hints and enemy summon messages', async () => {

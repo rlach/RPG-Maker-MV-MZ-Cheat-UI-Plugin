@@ -7,8 +7,26 @@ import { extractJavaScriptTextCatalog } from './JavaScriptTextCatalog.js';
 import {
     defineHookFlag,
     parseJsonSafely,
+    readOriginalPluginEventLists,
+    readOriginalPluginJson,
     readOriginalPluginParameters,
 } from './TranslatorHelpers.js';
+import { TAG_BRACKET, TAG_STYLE, TAG_TYPE } from '../../ai-engine/constants.js';
+
+const VARIABLE_UPDATER_BODY_FIELDS = ['bust', 'hip', 'lip', 'pussy'];
+const COLOR_DECORATION = String.raw`(?:\\{1,2}|${String.fromCharCode(27)})C\[\d+\]`;
+const DISPLAY_DECORATION = new RegExp(
+    String.raw`^(\s*(?:${COLOR_DECORATION}\s*)*)([\s\S]*?)(\s*(?:${COLOR_DECORATION}\s*)*)$`,
+    'i'
+);
+const VARIABLE_UPDATER_RELATION_FIELDS = [
+    ...VARIABLE_UPDATER_BODY_FIELDS,
+    'page2Title',
+    'favorite',
+    'first',
+    'best',
+    'worst',
+];
 
 function normalizeCacheSourceText(value) {
     return typeof value === 'string' ? value : '';
@@ -114,7 +132,7 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
         return [];
     }
     shouldScanEventData() {
-        return this.displayVariables.size > 0;
+        return false;
     }
 
     collectMapTexts() {}
@@ -128,6 +146,72 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
 
     async collectAdditionalTexts() {
         await this.collectVariableTexts();
+        if (!globalThis.window || !this.findPluginEntry('VariableAutoUpdater')?.status) return;
+
+        const data = await readOriginalPluginJson('Hstatus');
+        const goals = Object.values(data.goalData ?? {}).flat();
+        this._goalDisplayAliases = new Map();
+        for (const value of goals) {
+            if (!this.isUsableText(value)) continue;
+            const source = value.replace(/\r\n?/g, '\n').trim();
+            if (source.includes('\n')) {
+                this._goalDisplayAliases.set(source.replace(/\n/g, '\n　　　'), source);
+            }
+        }
+        const sources = [
+            ...Object.values(data.bodyData ?? {}).flatMap((row) =>
+                VARIABLE_UPDATER_BODY_FIELDS.map((field) => row[field])
+            ),
+            ...Object.values(data.relationData ?? {}).flatMap((row) =>
+                VARIABLE_UPDATER_RELATION_FIELDS.map((field) => row[field])
+            ),
+            ...goals,
+            ...Object.values(data.templateList ?? {}).map((row) => row.text),
+        ];
+        if (this.findPluginEntry('RandomNPCBehavior')?.status) {
+            const random = await readOriginalPluginJson('RandomNPC_BodyTexts');
+            for (const row of Object.values(random)) {
+                for (const variant of [row.normal, row.pregnancy])
+                    for (const field of VARIABLE_UPDATER_BODY_FIELDS)
+                        sources.push(variant?.[field]);
+            }
+        }
+        this._externalVariableSources = new Set();
+        for (const value of sources.flat()) {
+            if (!this.isUsableText(value)) continue;
+            const text = value.replace(/\r\n?/g, '\n').trim();
+            this.entries.set(text, { text });
+            this._externalVariableSources.add(text);
+        }
+    }
+
+    resolveText(text, runtime, depth = 0, allowFragments = true) {
+        if (this.isUsableText(text) && this.isRuntimeTranslationActive(runtime)) {
+            const [, prefix, source, suffix] = DISPLAY_DECORATION.exec(text);
+            for (const [display, canonical] of this._goalDisplayAliases ?? []) {
+                if (!source.endsWith(display)) continue;
+                const heading = source.slice(0, -display.length);
+                const normalized = heading + canonical;
+                const translated = super.resolveText(normalized, runtime, depth, allowFragments);
+                const goal = super.resolveText(canonical, runtime, depth, false);
+                if (goal === canonical) break;
+                const formatted = goal.replace(/\n/g, '\n　　　');
+                return (
+                    prefix +
+                    (translated.includes(goal)
+                        ? translated.replace(goal, () => formatted)
+                        : translated.endsWith(canonical)
+                          ? translated.slice(0, -canonical.length) + formatted
+                          : translated) +
+                    suffix
+                );
+            }
+            if ((prefix || suffix) && this.entries.has(source)) {
+                const translated = super.resolveText(source, runtime, depth, false);
+                return prefix + translated + suffix;
+            }
+        }
+        return super.resolveText(text, runtime, depth, allowFragments);
     }
 
     getPluginName() {
@@ -245,10 +329,28 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
         if (typeof target.convertEscapeCharacters === 'function') {
             const original = target.convertEscapeCharacters;
             const translator = this;
-            target.convertEscapeCharacters = function (...args) {
-                // Resolve display variables only after the engine expands them.
-                // Stored values remain available to event conditions unchanged.
-                return translator.resolveText(original.apply(this, args), translator.getRuntime());
+            target.convertEscapeCharacters = function (text, ...args) {
+                const runtime = translator.getRuntime();
+                const variables = window.$gameVariables;
+                const readSource = variables?._translateOriginalValue;
+                if (
+                    typeof text === 'string' &&
+                    typeof readSource === 'function' &&
+                    translator._externalVariableSources?.size &&
+                    translator.isRuntimeTranslationActive(runtime)
+                ) {
+                    text = text.replace(/(\\+)v\[(\d+)\]/gi, (token, escapes, id) => {
+                        if (escapes.length % 2 === 0) return token;
+                        const source = readSource.call(variables, Number(id));
+                        const canonical =
+                            typeof source === 'string' && DISPLAY_DECORATION.exec(source)[2];
+                        if (!translator._externalVariableSources.has(canonical)) return token;
+                        const translated = translator.resolveText(source, runtime, 0, false);
+                        return translated === source ? token : escapes.slice(1) + translated;
+                    });
+                }
+                // Other display values can still be resolved after native expansion.
+                return translator.resolveText(original.call(this, text, ...args), runtime);
             };
         }
         for (const method of ['drawText', 'drawTextEx', 'textWidth', 'textSizeEx']) {
@@ -402,6 +504,19 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
             this.precomputeCounts().catch((error) =>
                 console.error('[SceneCustomMenuTranslator] Catalog scan failed', error)
             );
+        if (enabled && this.findPluginEntry('HstatusColor')?.status) {
+            this.registerPluginCustomTags([
+                {
+                    tagSymbol: 'VC',
+                    description: 'Colored variable value',
+                    style: TAG_STYLE.ESCAPE,
+                    bracket: TAG_BRACKET.SQUARE,
+                    type: TAG_TYPE.WITH_CUSTOM_PARAMETER,
+                    requiredConsistency: true,
+                    maskValue: true,
+                },
+            ]);
+        }
         return enabled;
     }
 
@@ -420,6 +535,10 @@ export class SceneCustomMenuTranslator extends DisplayVariableCatalogTranslator 
                 for (const entry of this._scanEntries) {
                     this.entries.set(entry.text, entry);
                     this.collectDisplayReferences(entry.text);
+                }
+                if (this.displayVariables.size) {
+                    for (const list of await readOriginalPluginEventLists())
+                        this.collectCommandTexts(list);
                 }
                 await super.buildCatalog();
                 this._scanPrepared = true;

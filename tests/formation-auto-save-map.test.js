@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { SceneFormationMvTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/SceneFormationMvTranslator.js';
 import { AutoBattleTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/AutoBattleTranslator.js';
+import { TmGreedShopTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/TmGreedShopTranslator.js';
+import { TmSecondNameTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/TmSecondNameTranslator.js';
 import { installSaveMapNameDisplay } from '../cheat-engine/www/cheat/js/translation-runtime/SaveMapNameDisplay.js';
 afterEach(() => {
     vi.restoreAllMocks();
@@ -98,6 +100,78 @@ it('protects the configured shortcut in both auto-battle messages without changi
     value.enabled = false;
     expect(popup.drawText('shiftでオートバトル開始')).toBe('shiftでオートバトル開始');
 });
+it('hydrates the auto-battle catalog when its drawing hook starts', async () => {
+    const { translator, value, Base } = await setup(AutoBattleTranslator, 'AutoBattle', {});
+    translator.entries.clear();
+    vi.spyOn(translator, 'precomputeCounts').mockImplementation(async () => {
+        await translator.collectAdditionalTexts();
+        translator.compileSourceEntries();
+    });
+    expect(translator.enablePluginTranslation()).toBe(true);
+    await translator.precomputeCounts.mock.results[0].value;
+    const source = '\\COT[0]でオートバトル開始';
+    value.translationCache.set(
+        value.getCacheKey(source, translator.getCacheType()),
+        'Press \\COT[0]'
+    );
+    class Window_AutoBattle extends Base {}
+    expect(new Window_AutoBattle().drawText('shiftでオートバトル開始')).toBe('Press shift');
+});
+
+it('draws only the shop heading through the plugin cache and restores the bitmap draw method', async () => {
+    const source = '必要なもの';
+    const { translator, value, Base } = await setup(TmGreedShopTranslator, 'TMGreedShop', {
+        needText: source,
+    });
+    Base.prototype.drawGreedNeedText = function () {
+        return this.contents.drawText(source);
+    };
+    const key = value.getCacheKey(source, translator.getCacheType());
+    expect(
+        translator.collectUntranslated({ runtime: value }).map(({ cacheKey }) => cacheKey)
+    ).toEqual([key]);
+    value.translationCache.set(key, 'Required Materials');
+    expect(translator.enablePluginTranslation()).toBe(true);
+    const shop = new Base();
+    const drawText = (text) => text;
+    shop.contents = Object.create({ drawText });
+    expect(shop.drawGreedNeedText()).toBe('Required Materials');
+    expect(shop.drawGreedNeedText()).toBe('Required Materials');
+    expect(value.trackCacheKeyUsage.mock.calls.map(([seen]) => seen)).toEqual([key, key]);
+    expect(translator.collectUntranslated({ runtime: value })).toEqual([]);
+    expect(shop.contents.drawText).toBe(drawText);
+    value.enabled = false;
+    expect(shop.drawGreedNeedText()).toBe(source);
+});
+
+it('translates the Self PR count and equipped title in their private windows', async () => {
+    const entries = { equipText: '【アピールポイント】', infoWindowNumberText: '集めた数' };
+    const { translator, value, Base } = await setup(
+        TmSecondNameTranslator,
+        'TMSecondName',
+        entries
+    );
+    class Window_SecondName extends Base {}
+    class Window_SecondNameInfo extends Base {}
+    value.translationCache.set(
+        value.getCacheKey(entries.equipText, translator.getCacheType()),
+        '【Appeal Point】'
+    );
+    value.translationCache.set(
+        value.getCacheKey(entries.infoWindowNumberText, translator.getCacheType()),
+        'Collected'
+    );
+    expect(translator.enablePluginTranslation()).toBe(true);
+    expect(new Window_SecondName().drawText(entries.equipText)).toBe('【Appeal Point】');
+    expect(new Window_SecondNameInfo().drawText(entries.infoWindowNumberText)).toBe('Collected');
+    expect(new Base().drawText(entries.equipText)).toBe(entries.equipText);
+    expect(translator.collectUntranslated({ runtime: value })).toEqual([]);
+    value.enabled = false;
+    expect(new Window_SecondNameInfo().drawText(entries.infoWindowNumberText)).toBe(
+        entries.infoWindowNumberText
+    );
+});
+
 it('draws translated save map names using a presentation copy and preserves validation metadata', () => {
     class List {
         drawContents(info) {

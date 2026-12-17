@@ -39,7 +39,7 @@ export function createQuickNamePatternSelection({
         ownPattern: initialPattern || '',
         pattern: '',
         isOwn: initialIndex === candidates.length,
-        recommendedPattern: preferOwn ? initialPattern : recommendedPattern,
+        recommendedPattern,
         examples: sample.examples,
         examplePoolSize: sample.poolSize,
         rerandomize() {
@@ -121,7 +121,6 @@ export function createQuickNamePatternSelection({
                 ensureCurrent();
                 if (pattern === null) throw new Error('AI did not suggest a speaker-name pattern.');
                 picker.busy = false;
-                picker.recommendedPattern = pattern;
                 picker.edit(pattern);
                 picker.test();
             } catch (error) {

@@ -9,6 +9,7 @@ import { blockTranslationForServerError } from './translation-runtime/Translatio
 import { recordImageReview, recordImageRegionRemovals } from './ImageTranslationConfidence.js';
 import { translationTaskbarFor } from './TranslationTaskbar.js';
 import { BatchSummaryReporter } from '../translate-engines/batch-manager/BatchSummaryReporter.js';
+import { StreamJsonParser } from '../translate-engines/ai-engine/StreamJsonParser.js';
 import { decodedCacheImageUrl } from './translation-runtime/TranslatedImageResource.js';
 import {
     ensureImageExporterRuntime,
@@ -33,11 +34,19 @@ import {
     parseImageCorrection,
     buildPaddleRegions,
     imageRegionLock,
-    renderOcrReviewSheet,
 } from './ImageOcrReview.js';
 
 export const IMAGE_TRANSLATION_EVENT = 'cheat:image-translation';
 const node = (name) => getRootWindow().require(name);
+const manualOcrStage = (box) => {
+    if (box.origin !== 'human' || box.detectedText?.trim() || imageRegionLock(box) === 'full')
+        return null;
+    return box.manualOcr ?? (box.textConfidence === undefined ? 'paddle' : null);
+};
+const needsManualPaddle = (box) => manualOcrStage(box) === 'paddle';
+const needsManualLlm = (box) => manualOcrStage(box) === 'llm';
+const needsManualOcr = (box) => needsManualPaddle(box) || needsManualLlm(box);
+const needsRegionReview = (box) => box.review && !needsManualOcr(box);
 
 export function imageTranslationFolder(key) {
     const separator = key.indexOf('/');
@@ -61,8 +70,10 @@ export function buildImageTranslationQueue(sourceKeys, cachedKeys, folders, entr
         const record = entries.get(key);
         return (
             !record ||
-            !!record.imageReviewStage ||
-            record.boxes.some(({ review }) => review) ||
+            (!record.accepted &&
+                (record.provisional ||
+                    !!record.imageReviewStage ||
+                    record.boxes.some((box) => needsRegionReview(box) || needsManualOcr(box)))) ||
             (!record.cached && cached.has(key))
         );
     });
@@ -218,9 +229,81 @@ function startPaddle(python, model, device, minScore, onLoading) {
 }
 
 export const DEFAULT_IMAGE_LOCKED_THRESHOLD = 0.9;
+const OCR_BACKGROUND_COLOR = '#ff00ff';
 
 const needsInitialOcr = (box) =>
-    !box.detectedText && box.textConfidence === undefined && imageRegionLock(box) !== 'full';
+    !box.detectedText &&
+    box.textConfidence === undefined &&
+    box.manualOcr === undefined &&
+    imageRegionLock(box) !== 'full' &&
+    !needsManualOcr(box);
+
+function manualRegionImage(image, polygon) {
+    const xs = polygon.map(([x]) => x);
+    const ys = polygon.map(([, y]) => y);
+    const x = Math.floor(Math.min(...xs));
+    const y = Math.floor(Math.min(...ys));
+    const width = Math.max(1, Math.ceil(Math.max(...xs)) - x);
+    const height = Math.max(1, Math.ceil(Math.max(...ys)) - y);
+    const canvas = getRootWindow().document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    try {
+        const context = canvas.getContext('2d');
+        context.fillStyle = OCR_BACKGROUND_COLOR;
+        context.fillRect(0, 0, width, height);
+        context.beginPath();
+        polygon.forEach(([px, py], index) =>
+            index ? context.lineTo(px - x, py - y) : context.moveTo(px - x, py - y)
+        );
+        context.closePath();
+        context.clip();
+        context.drawImage(image, x, y, width, height, 0, 0, width, height);
+        return canvas.toDataURL('image/png');
+    } finally {
+        canvas.width = canvas.height = 0;
+    }
+}
+
+async function readManualRegionWithLlm(engine, imageUrl, signal) {
+    const { text } = await engine.requestChatCompletion(
+        {
+            stream: true,
+            max_tokens: 1024,
+            messages: [
+                {
+                    role: 'user',
+                    content: [
+                        {
+                            type: 'text',
+                            text: 'Transcribe only the visible writing in this cropped region in its original language and line order. Do not translate or guess. Return {"text":""} if there is no readable writing.',
+                        },
+                        { type: 'image_url', image_url: { url: imageUrl } },
+                    ],
+                },
+            ],
+        },
+        {
+            signal,
+            recoverableConnectionError: true,
+            exclusiveOwner: true,
+            monitorJson: false,
+            responseSchema: {
+                type: 'object',
+                properties: { text: { type: 'string' } },
+                required: ['text'],
+                additionalProperties: false,
+            },
+        }
+    );
+    if (signal.aborted) return '';
+    const response = StreamJsonParser.parseObjectStrict(
+        text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')
+    );
+    if (typeof response.text !== 'string' || Object.keys(response).length !== 1)
+        throw new Error('Invalid region transcription');
+    return response.text.trim();
+}
 
 async function recognizeUnseededRegions(paddle, png, boxes, minScore) {
     const pending = boxes.filter(needsInitialOcr);
@@ -254,21 +337,24 @@ async function reviewImage(
     signal,
     { removeNumberOnly, lockedThreshold, allowLlmSections = false, animationSheet = false }
 ) {
+    const manual = new Map(
+        boxes
+            .filter((box) => box.origin === 'human' && box.manualOcr && !needsRegionReview(box))
+            .map((box) => [box.id, { ...box, review: false }])
+    );
+    const restoreManual = (regions) => regions.map((box) => manual.get(box.id) ?? box);
+    boxes = boxes.map((box) => (manual.has(box.id) ? { ...box, lock: 'full' } : box));
     const document = getRootWindow().document;
     const source = document.createElement('canvas');
     const width = (source.width = image.naturalWidth || image.width);
     const height = (source.height = image.naturalHeight || image.height);
     const drawing = source.getContext('2d');
-    drawing.fillStyle = '#ff00ff';
+    drawing.fillStyle = OCR_BACKGROUND_COLOR;
     drawing.fillRect(0, 0, width, height);
     drawing.drawImage(image, 0, 0);
     const sourceImage = source.toDataURL('image/png');
     source.width = source.height = 0;
 
-    const corrections = {};
-    const unreadableIds = new Set();
-    let additions = [];
-    const history = [];
     const proposals = boxes.map((box) => ({
         id: box.id,
         detectedText: box.detectedText || '',
@@ -283,113 +369,80 @@ async function reviewImage(
                 : imageRegionLock(box),
     }));
     const candidates = boxes.filter((box) => imageRegionLock(box) !== 'full');
-    const batches = candidates
-        .filter((box) => box.isUnreadable || !box.detectedText)
-        .map((box) => [box]);
-    const readable = candidates.filter((box) => !box.isUnreadable && box.detectedText);
-    for (let index = 0; index < readable.length; index += 12)
-        batches.push(readable.slice(index, index + 12));
-    for (const [index, batch] of batches.entries()) {
-        if (signal.aborted) return [];
-        const ids = batch.map(({ id }) => id);
-        const allowAdditions = allowLlmSections && index === batches.length - 1;
-        const prompt = [
-            'Audit the source OCR. Return a JSON object using exactly the keys specified below. For each requested region use {"action":"keep","text":""} or action unreadable, remove, or correct. Supply text only for correct. Never return translations, explanations, or kbase.',
-            'First inspect the whole SOURCE image for intentional writing. OCR guesses are unverified and do not establish that text exists. Repeated sprites, sparks, feathers, weapons, patterns, particles, outlines and their fragments are artwork even when they resemble glyphs. Do not name icons, caption artwork or infer missing glyphs.',
-            ...(animationSheet
-                ? [
-                      'SOURCE is an animation sprite sheet. Judge each polygon in the context of the whole sheet. Repeated shapes across frames are visual effects unless they form clearly intentional writing.',
-                  ]
-                : [
-                      'The second image contains magnified crops for inspecting small glyphs after checking their context in SOURCE. Crop headers are metadata. Use each crop only for its own ID.',
-                  ]),
-            'All proposals, including normalized coordinates: ' + JSON.stringify(proposals),
-            'Required region keys: ' +
-                ids.map((id) => 'r' + id).join(', ') +
-                '. Remove unlocked proposals unless you can positively identify intentional writing inside their polygons. If SOURCE contains no writing, remove every unlocked proposal and mark geometry-locked proposals unreadable. Use unreadable for real writing you cannot transcribe or a protected region with no readable writing. Keep a complete word or meaningful label when its visible text matches the OCR. Padding is acceptable. Use correct to transcribe actual visible glyphs when the OCR differs. Never change geometry or swap IDs.',
-            'Geometry locks protect regions from removal but allow text corrections. If a geometry-locked crop has no text, classify it as unreadable. Full locks protect the region and its text.',
-            ...(removeNumberOnly
-                ? [
-                      'Remove unlocked regions containing only digits. For geometry-locked regions, transcribe the digits.',
-                  ]
-                : []),
-            allowAdditions
-                ? 'Include an add array. Add only clearly readable missing words, meaningful labels or lines. Require at least two visible letters or digits, except for a single CJK ideograph (for example 火) that is visibly printed and stands on its own as a complete word or label. Never add a fragment of a word, an isolated letter, an all-digit string, decoration, or a guess based on OCR. Return add:[] unless you can point to the exact inscription in SOURCE. Use {"text":"exact source","bbox":[xMin,yMin,xMax,yMax]} in coordinates 0–1000 relative to SOURCE. Never overlap a kept region or another addition. Regions removed in earlier batches: ' +
-                  JSON.stringify(Object.keys(corrections).filter((id) => corrections[id] === null))
-                : 'Only review the requested regions.',
-        ].join('\n');
-        const media = [
-            { type: 'image_url', image_url: { url: sourceImage } },
-            ...(animationSheet
-                ? []
-                : [
-                      {
-                          type: 'image_url',
-                          image_url: { url: renderOcrReviewSheet(document, image, batch) },
-                      },
-                  ]),
-        ];
-        let feedback = '';
-        for (let attempt = 0; attempt < 2; attempt++) {
-            const { text } = await engine.requestChatCompletion(
+    if (!candidates.length && (boxes.length || !allowLlmSections))
+        return restoreManual(
+            applyImageOcrCorrections(boxes, {}, { removeNumberOnly, lockedThreshold })
+        );
+    if (signal.aborted) return [];
+    const ids = candidates.map(({ id }) => id);
+    const allowAdditions = allowLlmSections;
+    const prompt = [
+        'First inspect the whole SOURCE image and output "type" as the first key in the JSON object. Use "text" if it is entirely or almost entirely writing, "mixed" if it combines illustration with intentional writing such as readable labels, onomatopoeia, speech bubbles, or signage in the background, and "image-only" if it contains no intentional writing.',
+        'For image-only, return exactly {"type":"image-only"} and stop. Omit all regions and additions, even when OCR proposes them or a region is locked.',
+        'OCR guesses are unverified and do not establish that text exists. Repeated sprites, sparks, feathers, weapons, patterns, particles, outlines and their fragments are artwork even when they resemble glyphs. Do not name icons, caption artwork or infer missing glyphs.',
+        'For text or mixed, continue after "type" with exactly the region keys specified below. For each requested region use {"action":"keep","text":""} or action unreadable, remove, or correct. Supply text only for correct. Never return translations, explanations, or kbase.',
+        ...(animationSheet
+            ? [
+                  'SOURCE is an animation sprite sheet. Judge each polygon in the context of the whole sheet. Repeated shapes across frames are visual effects unless they form clearly intentional writing.',
+              ]
+            : []),
+        'All proposals, including normalized coordinates: ' + JSON.stringify(proposals),
+        ids.length
+            ? 'Required region keys: ' +
+              ids.map((id) => 'r' + id).join(', ') +
+              '. Remove unlocked proposals unless you can positively identify intentional writing inside their polygons. Use unreadable for real writing you cannot transcribe or a protected region with no readable writing. Keep a complete word or meaningful label when its visible text matches the OCR. Padding is acceptable. Use correct to transcribe actual visible glyphs when the OCR differs. Never change geometry or swap IDs.'
+            : 'No OCR regions were proposed.',
+        'For text or mixed, geometry locks protect regions from removal but allow text corrections. If a geometry-locked region has no text, classify it as unreadable. Full locks protect the region and its text.',
+        ...(removeNumberOnly
+            ? [
+                  'Remove unlocked regions containing only digits. For geometry-locked regions, transcribe the digits.',
+              ]
+            : []),
+        allowAdditions
+            ? 'Include an add array. Add only clearly readable missing words, meaningful labels or lines. Require at least two visible letters or digits, except for a single CJK ideograph (for example 火) that is visibly printed and stands on its own as a complete word or label. Never add a fragment of a word, an isolated letter, an all-digit string, decoration, or a guess based on OCR. Return add:[] unless you can point to the exact inscription in SOURCE. Use {"text":"exact source","bbox":[xMin,yMin,xMax,yMax]} in coordinates 0–1000 relative to SOURCE. Never overlap a kept region or another addition.'
+            : 'Only review the requested regions.',
+    ].join('\n');
+    const { text } = await engine.requestChatCompletion(
+        {
+            stream: true,
+            max_tokens: 4096,
+            messages: [
                 {
-                    stream: false,
-                    max_tokens: 4096,
-                    messages: [
-                        {
-                            role: 'system',
-                            content:
-                                'You correct OCR in its source language. Output only the requested OCR edit object. There is no knowledge-base or translation task.',
-                        },
-                        {
-                            role: 'user',
-                            content: [{ type: 'text', text: prompt + feedback }, ...media],
-                        },
-                    ],
+                    role: 'system',
+                    content:
+                        'You correct OCR in its source language. Output only the requested OCR edit object. There is no knowledge-base or translation task.',
                 },
                 {
-                    signal,
-                    recoverableConnectionError: true,
-                    exclusiveOwner: true,
-                    monitorJson: false,
-                    responseSchema: imageCorrectionSchema(ids, allowAdditions),
-                }
-            );
-            if (signal.aborted) return [];
-            try {
-                const delta = parseImageCorrection(text, ids, allowAdditions);
-                const verified = batch.filter((box) => delta.keep.includes(box.id));
-                const empty = verified.find((box) => !box.detectedText?.trim());
-                if (empty) throw new Error('Empty region cannot be kept: ' + empty.id);
-                for (const box of verified) {
-                    if (box.isUnreadable) corrections[box.id] = box.detectedText;
-                }
-                for (const id of delta.unreadable) unreadableIds.add(id);
-                for (const id of delta.remove) corrections[id] = null;
-                for (const { id, text } of delta.correct) corrections[id] = text;
-                if (allowAdditions) additions = delta.add;
-                history.push(
-                    {
-                        role: 'user',
-                        content: 'Review the source OCR for regions ' + ids.join(', ') + '.',
-                    },
-                    { role: 'assistant', content: JSON.stringify(delta) }
-                );
-                break;
-            } catch (error) {
-                if (attempt) {
-                    if (batch.length === 1) throw error;
-                    const middle = Math.ceil(batch.length / 2);
-                    batches.splice(index + 1, 0, batch.slice(0, middle), batch.slice(middle));
-                    break;
-                }
-                feedback =
-                    '\nThe previous response was rejected: ' +
-                    error.message +
-                    '. Classify each requested ID explicitly.';
-            }
+                    role: 'user',
+                    content: [
+                        { type: 'text', text: prompt },
+                        { type: 'image_url', image_url: { url: sourceImage } },
+                    ],
+                },
+            ],
+        },
+        {
+            signal,
+            recoverableConnectionError: true,
+            exclusiveOwner: true,
+            monitorJson: false,
+            responseSchema: imageCorrectionSchema(ids, allowAdditions),
         }
-    }
+    );
+    if (signal.aborted) return [];
+    const delta = parseImageCorrection(text, ids, allowAdditions);
+    if (delta.type === 'image-only') return manual.size ? [...manual.values()] : null;
+    const verified = candidates.filter((box) => delta.keep.includes(box.id));
+    const empty = verified.find((box) => !box.detectedText?.trim());
+    if (empty) throw new Error('Empty region cannot be kept: ' + empty.id);
+    const corrections = {
+        ...Object.fromEntries(
+            verified.filter((box) => box.isUnreadable).map((box) => [box.id, box.detectedText])
+        ),
+        ...Object.fromEntries(delta.remove.map((id) => [id, null])),
+        ...Object.fromEntries(delta.correct.map(({ id, text }) => [id, text])),
+    };
+    const unreadableIds = new Set(delta.unreadable);
     const kept = applyImageOcrCorrections(boxes, corrections, {
         removeNumberOnly,
         lockedThreshold,
@@ -398,25 +451,15 @@ async function reviewImage(
     const allowAnimationAdditions = kept.some(
         (box) => !box.isUnreadable && box.detectedText?.trim()
     );
-    const reviewed = addMissingOcrRegions(
-        kept,
-        animationSheet && !allowAnimationAdditions ? [] : additions,
-        boxes,
-        width,
-        height
+    return restoreManual(
+        addMissingOcrRegions(
+            kept,
+            allowAdditions && (!animationSheet || allowAnimationAdditions) ? delta.add : [],
+            boxes,
+            width,
+            height
+        )
     );
-    const translatable = reviewed.filter(
-        (box) => !box.isUnreadable && imageRegionLock(box) !== 'full'
-    );
-    if (!translatable.length || signal.aborted) return reviewed;
-    const translated = await engine.translateImageRegions(
-        translatable,
-        history,
-        signal,
-        sourceImage
-    );
-    const byId = new Map(translated.map((box) => [box.id, box]));
-    return reviewed.map((box) => byId.get(box.id) ?? box);
 }
 
 class ImageTranslationRuntime {
@@ -555,6 +598,8 @@ class ImageTranslationRuntime {
     saveImageEdits(store, key, record, translationRegion) {
         this.assertEditable(store, key);
         const previous = store.entries.get(key);
+        if (record.accepted && record.boxes.some((box) => box.review || needsManualOcr(box)))
+            record = { ...record, accepted: false };
         if (translationRegion !== undefined) {
             const boxes = record.boxes.filter(({ id }) => id === translationRegion);
             this.indexRecord(store, { boxes }, true, true);
@@ -591,7 +636,8 @@ class ImageTranslationRuntime {
                         },
                         { notify: false }
                     );
-                    removedBoxes.push(...(previous?.boxes || []));
+                    for (const detectedText of this.imageSources(previous))
+                        removedBoxes.push({ detectedText });
                 }
             );
         } finally {
@@ -680,7 +726,26 @@ class ImageTranslationRuntime {
 
     setImageAccepted(store, key, record, accepted) {
         this.assertEditable(store, key);
-        this.saveRecord(store, key, { ...record, accepted });
+        const next = this.withAcceptance(record, accepted);
+        this.saveRecord(store, key, next);
+        this.removeUnusedImageKeys(store, record, next);
+    }
+
+    withAcceptance(record, accepted) {
+        if (!accepted) return { ...record, accepted };
+        return {
+            ...record,
+            accepted,
+            imageReviewStage: undefined,
+            provisional: undefined,
+            reviewSources: undefined,
+            boxes: record.boxes.map((box) => ({ ...box, review: false })),
+            spineSections:
+                record.spineSections &&
+                Object.fromEntries(
+                    Object.keys(record.spineSections).map((id) => [id, { complete: true }])
+                ),
+        };
     }
 
     acceptCachedImages(store, keys) {
@@ -703,12 +768,10 @@ class ImageTranslationRuntime {
         });
         try {
             for (const [index, key] of keys.entries()) {
-                this.saveRecord(
-                    store,
-                    key,
-                    { ...records[index], accepted: true },
-                    { notify: false }
-                );
+                const record = records[index];
+                const next = this.withAcceptance(record, true);
+                this.saveRecord(store, key, next, { notify: false });
+                this.removeUnusedImageKeys(store, record, next);
             }
         } finally {
             notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { cacheChanged: true });
@@ -733,7 +796,17 @@ class ImageTranslationRuntime {
         this.assertEditable(store, key);
         await this.cacheImage(store, key);
         const record = store.entries.get(key);
-        if (record) this.queueImageReview(store, key, record);
+        const png = this.readCachedImage(store, key);
+        if (png.length < 24) throw new ImageDecodeError('Incomplete PNG data: ' + key);
+        this.queueImageReview(store, key, {
+            ...record,
+            cached: true,
+            baseFromCache: true,
+            manuallyAdded: true,
+            width: png.readUInt32BE(16),
+            height: png.readUInt32BE(20),
+            boxes: record?.boxes || [],
+        });
     }
 
     listCachedImages(store) {
@@ -844,7 +917,7 @@ class ImageTranslationRuntime {
         {
             engine,
             signal,
-            stage,
+            phase,
             pageCache,
 
             removeNumberOnly,
@@ -855,12 +928,19 @@ class ImageTranslationRuntime {
     ) {
         const { key, section } = task;
         const root = getRootWindow();
-        const previous = store.entries.get(key) || { cached: false, boxes: [] };
+        const previous = store.entries.get(key) || {
+            cached: store.cachedFiles?.has(key) || false,
+            baseFromCache: store.cachedFiles?.has(key) || false,
+            boxes: [],
+        };
         if (pageCache.key !== key) {
             pageCache.key = null;
             pageCache.image = null;
             pageCache.png = null;
-            const png = await this.readSpinePage(key);
+            const png =
+                previous.cached || store.cachedFiles?.has(key)
+                    ? this.readCachedImage(store, key)
+                    : await this.readSpinePage(key);
             if (signal.aborted) return;
             const url = root.URL.createObjectURL(new root.Blob([png], { type: 'image/png' }));
             try {
@@ -882,70 +962,46 @@ class ImageTranslationRuntime {
         const { canvas, fromAtlas, toAtlas } = crop;
         const { width, height } = canvas;
         try {
-            stage(0, 'done');
             const state = previous.spineSections?.[section.id];
             const activeBoxes = previous.boxes.filter((box) => spineSectionBox(section, box));
-            let boxes = state?.proposals;
-            if (state?.complete) {
-                boxes = activeBoxes.map((box) => ({ ...box, polygon: box.polygon.map(fromAtlas) }));
-            }
-            if (boxes) {
-                stage(1, 'reused');
-            } else {
-                stage(1, 'active');
+            const toCrop = (box) => ({ ...box, polygon: box.polygon.map(fromAtlas) });
+            let boxes = state?.proposals ?? activeBoxes.map(toCrop);
+            if (phase === 'detect') {
                 const bytes = node('buffer').Buffer.from(
                     canvas.toDataURL('image/png').split(',')[1],
                     'base64'
                 );
-                const locked = activeBoxes
-                    .filter((box) => imageRegionLock(box) !== 'none')
-                    .map((box) => ({
-                        ...box,
-                        lock: imageRegionLock(box),
-                        polygon: box.polygon.map(fromAtlas),
-                    }));
-                boxes = buildPaddleRegions(
-                    await this.paddle.detect(bytes),
-                    width,
-                    height,
-                    minScore,
-                    locked
-                );
+                if (!state?.proposals && !state?.complete && !state?.detected) {
+                    const locked = activeBoxes
+                        .filter((box) => imageRegionLock(box) !== 'none')
+                        .map(toCrop);
+                    boxes = buildPaddleRegions(
+                        await this.paddle.detect(bytes),
+                        width,
+                        height,
+                        minScore,
+                        locked
+                    );
+                }
+                if (!signal.aborted && boxes.some(needsInitialOcr))
+                    boxes = await recognizeUnseededRegions(this.paddle, bytes, boxes, minScore);
                 if (signal.aborted) return;
-                if (boxes.length)
-                    this.saveRecord(store, key, {
-                        ...previous,
-                        imageReviewStage: undefined,
-                        spineSections: {
-                            ...previous.spineSections,
-                            [section.id]: { proposals: boxes },
-                        },
-                    });
-                stage(1, 'done');
             }
 
-            let reviewed = [];
-            if (boxes.length) {
-                if (boxes.some(needsInitialOcr)) {
-                    stage(1, 'active');
-                    const bytes = node('buffer').Buffer.from(
-                        canvas.toDataURL('image/png').split(',')[1],
-                        'base64'
-                    );
-                    boxes = await recognizeUnseededRegions(this.paddle, bytes, boxes, minScore);
-                    stage(1, 'done');
-                }
-                stage(2, 'active');
-                reviewed = await reviewImage(engine, canvas, boxes, signal, {
-                    removeNumberOnly,
-                    allowLlmSections,
-                    lockedThreshold,
-                });
-                stage(2, 'done');
-            } else stage(2, 'skipped');
+            const reviewed =
+                phase === 'detect' || !boxes.length
+                    ? boxes
+                    : await reviewImage(engine, canvas, boxes, signal, {
+                          removeNumberOnly,
+                          allowLlmSections,
+                          lockedThreshold,
+                      });
             if (signal.aborted) return;
 
-            const update = recordImageReview(previous, boxes, reviewed);
+            const update =
+                phase === 'detect'
+                    ? { boxes, confidenceStats: previous.confidenceStats }
+                    : recordImageReview(previous, boxes, reviewed ?? []);
             const unaffected = previous.boxes.filter((box) => !spineSectionBox(section, box));
             const existingIds = new Set(activeBoxes.map(({ id }) => id));
             let nextId = previous.boxes.reduce((maximum, box) => Math.max(maximum, box.id), 0) + 1;
@@ -957,13 +1013,12 @@ class ImageTranslationRuntime {
                     image.naturalWidth,
                     image.naturalHeight
                 ),
-                review: false,
+                review: phase === 'detect',
                 spineSection: section.id,
             }));
             const retained = previous.cached || store.cachedFiles?.has(key) || mapped.length > 0;
             if (retained && !previous.cached && !store.cachedFiles?.has(key))
                 await this.cacheImage(store, key, png);
-            this.indexRecord(store, { boxes: mapped }, true);
             const record = {
                 ...previous,
                 boxes: [...unaffected, ...mapped],
@@ -973,13 +1028,170 @@ class ImageTranslationRuntime {
                 cached: retained,
                 accepted: false,
                 imageReviewStage: undefined,
-                spineSections: { ...previous.spineSections, [section.id]: { complete: true } },
+                spineSections: {
+                    ...previous.spineSections,
+                    [section.id]:
+                        phase === 'detect' && mapped.length
+                            ? { detected: true }
+                            : { complete: true },
+                },
             };
+            const pending = Object.values(record.spineSections).some((state) => !state.complete);
+            record.reviewSources = pending ? [...this.imageSources(previous)] : undefined;
             this.saveRecord(store, key, record);
             this.removeUnusedImageKeys(store, previous, record);
         } finally {
             canvas.width = canvas.height = 0;
         }
+    }
+
+    commitImageReview(store, key, previous, record) {
+        const retain = Boolean(record.boxes.length || record.manuallyAdded || record.baseFromCache);
+        if (!retain && (previous?.cached || store.cachedFiles?.has(key))) {
+            ensureImageExporterRuntime().deleteCachedImages(
+                this.cachedImageRoots(store),
+                [key],
+                () => store.cachedFiles?.delete(key)
+            );
+        }
+        this.saveRecord(store, key, { ...record, cached: retain });
+        this.removeUnusedImageKeys(store, previous, record);
+    }
+
+    async processManualRegions(store, key, phase, engine, signal) {
+        let record = store.entries.get(key);
+        const needsWork = phase === 'detect' ? needsManualPaddle : needsManualLlm;
+        const pending = record?.boxes.filter(needsWork);
+        if (!pending?.length) return;
+        const png = this.readCachedImage(store, key);
+        const image = await loadImage('data:image/png;base64,' + png.toString('base64'));
+        for (const box of pending) {
+            if (signal.aborted) return;
+            const crop = manualRegionImage(image, box.polygon);
+            let detectedText;
+            if (phase === 'detect') {
+                const bytes = node('buffer').Buffer.from(crop.split(',')[1], 'base64');
+                const result = await this.paddle.detect(bytes);
+                detectedText = (result.texts ?? [])
+                    .map((text) => text.trim())
+                    .filter(Boolean)
+                    .join('\n');
+            } else {
+                detectedText = await readManualRegionWithLlm(engine, crop, signal);
+            }
+            if (signal.aborted) return;
+            const updated = {
+                ...box,
+                detectedText,
+                isUnreadable: !detectedText,
+                review: false,
+                manualOcr: !detectedText && phase === 'detect' ? 'llm' : 'done',
+            };
+            const next = {
+                ...record,
+                boxes: record.boxes.map((entry) => (entry.id === box.id ? updated : entry)),
+            };
+            this.indexRecord(store, { boxes: [updated] }, false, true);
+            this.saveRecord(store, key, next);
+            record = next;
+        }
+    }
+
+    async processImage(
+        store,
+        key,
+        { engine, signal, phase, minScore, removeNumberOnly, allowLlmSections, lockedThreshold }
+    ) {
+        const saved = store.entries.get(key);
+        const cached = saved?.cached || store.cachedFiles?.has(key);
+        const png = cached ? this.readCachedImage(store, key) : await this.decodeImage(key);
+        if (signal.aborted) return;
+        if (png.length < 24) throw new ImageDecodeError('Incomplete PNG data: ' + key);
+        const width = png.readUInt32BE(16);
+        const height = png.readUInt32BE(20);
+        const baseFromCache = saved?.baseFromCache ?? Boolean(cached && !saved?.provisional);
+        let boxes = saved?.boxes;
+        if (phase === 'detect') {
+            if (!saved || saved.imageReviewStage === 'detect')
+                boxes = buildPaddleRegions(
+                    await this.paddle.detect(png),
+                    width,
+                    height,
+                    minScore,
+                    boxes
+                );
+            if (!signal.aborted && boxes.some(needsInitialOcr))
+                boxes = await recognizeUnseededRegions(this.paddle, png, boxes, minScore);
+            if (signal.aborted) return;
+            if (boxes.length && !cached) await this.cacheImage(store, key, png);
+            const pending =
+                boxes.length || ((saved?.manuallyAdded || baseFromCache) && allowLlmSections);
+            this.commitImageReview(store, key, saved, {
+                ...saved,
+                width,
+                height,
+                boxes,
+                baseFromCache,
+                provisional: undefined,
+                imageReviewStage: pending ? 'llm' : undefined,
+                reviewSources: pending ? [...this.imageSources(saved)] : undefined,
+            });
+            return;
+        }
+        const image = await loadImage('data:image/png;base64,' + png.toString('base64'));
+        if (signal.aborted) return;
+        const reviewed = await reviewImage(engine, image, boxes, signal, {
+            removeNumberOnly,
+            allowLlmSections,
+            lockedThreshold,
+            animationSheet: imageTranslationFolder(key).toLowerCase() === 'animations',
+        });
+        if (signal.aborted) return;
+        if (reviewed === null) {
+            this.commitImageReview(store, key, saved, {
+                width,
+                height,
+                ...recordImageReview(saved, boxes, []),
+            });
+            return;
+        }
+        this.commitImageReview(store, key, saved, {
+            ...saved,
+            ...recordImageReview(saved, boxes, reviewed),
+            provisional: undefined,
+            imageReviewStage: undefined,
+            reviewSources: undefined,
+        });
+    }
+
+    collectImageTranslationItems(store, includeTranslated = false) {
+        const items = new Map();
+        const { runtime } = store;
+        for (const record of store.entries.values()) {
+            if (
+                !record.cached ||
+                (!record.accepted && (record.imageReviewStage || record.provisional))
+            )
+                continue;
+            for (const box of record.boxes) {
+                if (
+                    !box.detectedText?.trim() ||
+                    box.isUnreadable ||
+                    (!record.accepted && box.review)
+                )
+                    continue;
+                const cacheKey = this.imageCacheKey(runtime, box.detectedText);
+                if (!includeTranslated && runtime.hasUsableCacheValue(cacheKey)) continue;
+                if (!items.has(cacheKey))
+                    items.set(cacheKey, {
+                        type: 'images',
+                        id: 'image_' + items.size,
+                        value: box.detectedText,
+                        cacheKey,
+                    });
+            }
+        }
+        return [...items.values()];
     }
 
     stop() {
@@ -1005,8 +1217,6 @@ class ImageTranslationRuntime {
         if (this.status.running || this.resetting || blockTranslationForServerError(runtime))
             return;
         const store = this.store(runtime);
-        if (!node('fs').existsSync(python))
-            throw new Error('Select the Python executable from the PaddleOCR installation');
         const engine = runtime.engine;
         if (!engine?.requestChatCompletion || !runtime.aiSelectedModel)
             throw new Error(
@@ -1078,14 +1288,13 @@ class ImageTranslationRuntime {
                 .collectSourceImageFiles(exporter.getImageRootAbsolutePath())
                 .map(toLogicalRelativePath);
             const cachedKeys = this.listCachedImages(store);
-            const cached = new Set(cachedKeys);
             const sourceRoot = exporter.getImageRootAbsolutePath();
             const candidates = new Set([
                 ...cachedKeys,
                 ...sourceKeys.filter((key) => folders.includes(imageTranslationFolder(key))),
             ]);
             const atlases = discoverSpineAtlases(node('fs'), node('path'), sourceRoot, candidates);
-            const atlasTasks = buildSpineSectionTasks(atlases, store.entries);
+            const atlasTasks = buildSpineSectionTasks(atlases, store.entries, needsRegionReview);
             const atlasTaskKeys = new Map();
             for (const [taskKey, { key }] of atlasTasks) {
                 if (!atlasTaskKeys.has(key)) atlasTaskKeys.set(key, []);
@@ -1098,7 +1307,10 @@ class ImageTranslationRuntime {
                     cachedKeys,
                     folders,
                     store.entries
-                ).filter((key) => !atlasPages.has(key)),
+                ).filter(
+                    (key) =>
+                        !atlasPages.has(key) || store.entries.get(key)?.boxes.some(needsManualOcr)
+                ),
                 ...atlasTasks.keys(),
             ];
             this.activeBatch = { store, pending: new Set(queue), atlasTaskKeys };
@@ -1108,7 +1320,7 @@ class ImageTranslationRuntime {
                     const record = store.entries.get(task.key);
                     const state = record?.spineSections?.[task.section.id];
                     return (
-                        (!state?.complete && !state?.proposals) ||
+                        (!state?.complete && !state?.proposals && !state?.detected) ||
                         (
                             state?.proposals ??
                             record?.boxes.filter((box) => spineSectionBox(task.section, box))
@@ -1117,12 +1329,25 @@ class ImageTranslationRuntime {
                 }
                 const record = store.entries.get(key);
                 return (
-                    record?.imageReviewStage === 'detect' ||
-                    record?.boxes.some(needsInitialOcr) ||
-                    (!record?.cached && !record?.provisional)
+                    record?.boxes.some(needsManualPaddle) ||
+                    (!atlasPages.has(key) &&
+                        (record?.imageReviewStage === 'detect' ||
+                            record?.boxes.some(needsInitialOcr) ||
+                            !record))
                 );
             };
-            if (queue.some(needsDetection)) {
+            const detectionQueue = queue.filter((key) => {
+                if (needsDetection(key)) return true;
+                const task = atlasTasks.get(key);
+                const record = store.entries.get(task?.key ?? key);
+                return task
+                    ? !record?.cached &&
+                          Boolean(record?.spineSections?.[task.section.id]?.proposals)
+                    : Boolean(record?.provisional);
+            });
+            if (detectionQueue.some(needsDetection)) {
+                if (!python || !node('fs').existsSync(python))
+                    throw new Error('Select the Python executable from the PaddleOCR installation');
                 const reportLoading = (activeDevice) => {
                     const label =
                         activeDevice === 'auto'
@@ -1180,7 +1405,11 @@ class ImageTranslationRuntime {
                 const polygons = detection.polygons.filter(
                     (_, index) => detection.scores[index] >= minScore
                 );
-                const record = store.entries.get(key) || { cached: false, boxes: [] };
+                const record = store.entries.get(key) || {
+                    cached: store.cachedFiles?.has(key) || false,
+                    baseFromCache: store.cachedFiles?.has(key) || false,
+                    boxes: [],
+                };
                 const spineSections = { ...record.spineSections };
                 const rejected = [];
                 for (const taskKey of unselected) {
@@ -1199,117 +1428,82 @@ class ImageTranslationRuntime {
                 });
                 for (const taskKey of rejected) this.activeBatch.pending.delete(taskKey);
             }
-            const selectedQueue = queue.filter((key) => this.activeBatch.pending.has(key));
-            const attempt = async (key, { pass, index, total }) => {
+            const attempt = async (phase, key, { pass, index, total }) => {
                 const task = atlasTasks.get(key);
+                const stage = phase === 'detect' ? 0 : 1;
                 current = {
                     key: task ? task.name + ' - ' + task.section.name : key,
                     taskId: key,
                     pass,
                     index: index + 1,
                     total,
-                    stages: ['active', 'waiting', 'waiting'],
+                    stages: phase === 'detect' ? ['active', 'waiting'] : ['done', 'active'],
                 };
                 recent.unshift(current);
                 if (recent.length > 3) recent.pop();
-                const stage = (index, state) => {
-                    current.stages[index] = state;
-                    publish(pass > 1 ? 'Retry pass ' + pass : '');
-                };
+                publish(phase === 'detect' ? 'Paddle detection' : 'LLM cleanup');
                 showProgress(index + 1);
                 if (task) {
                     await this.processSpineSection(store, task, {
                         engine,
                         signal,
-                        stage,
+                        phase,
                         pageCache,
                         minScore,
-
                         removeNumberOnly,
                         allowLlmSections,
                         lockedThreshold,
                     });
-                    if (!signal.aborted) this.activeBatch.pending.delete(key);
-                    return;
-                }
-                const saved = store.entries.get(key);
-                const alreadyCached = cached.has(key);
-                const baseFromCache = saved?.cached ? saved.baseFromCache : alreadyCached;
-                const keepCachedImage = alreadyCached && !saved?.provisional;
-                stage(0, 'active');
-                const png = alreadyCached
-                    ? this.readCachedImage(store, key)
-                    : await this.decodeImage(key);
-                if (signal.aborted) return;
-                stage(0, 'done');
-                if (png.length < 24) throw new ImageDecodeError('Incomplete PNG data: ' + key);
-                const width = png.readUInt32BE(16);
-                const height = png.readUInt32BE(20);
-                const wholeImageReview = Boolean(saved?.imageReviewStage);
-                const reuseRegions =
-                    saved?.imageReviewStage !== 'detect' && (saved?.cached || saved?.provisional);
-                let boxes = reuseRegions ? saved.boxes : null;
-                if (!boxes) {
-                    stage(1, 'active');
-                    const detection = await this.paddle.detect(png);
-                    stage(1, 'done');
-                    boxes = buildPaddleRegions(detection, width, height, minScore, saved?.boxes);
-                    if ((boxes.length || wholeImageReview) && !signal.aborted) {
-                        this.saveRecord(store, key, {
-                            cached: alreadyCached,
-                            provisional: !keepCachedImage,
-                            ...(wholeImageReview ? { imageReviewStage: 'llm' } : {}),
-                            baseFromCache,
-                            width,
-                            height,
-                            boxes,
-                            confidenceStats: saved?.confidenceStats,
+                    if (!signal.aborted) {
+                        const record = store.entries.get(task.key);
+                        if (
+                            !record.boxes.length &&
+                            atlasTaskKeys
+                                .get(task.key)
+                                .every(
+                                    (taskKey) =>
+                                        record.spineSections?.[atlasTasks.get(taskKey).section.id]
+                                            ?.complete
+                                )
+                        )
+                            this.commitImageReview(store, task.key, record, record);
+                    }
+                } else {
+                    await this.processManualRegions(store, key, phase, engine, signal);
+                    const record = store.entries.get(key);
+                    if (
+                        !signal.aborted &&
+                        !atlasPages.has(key) &&
+                        (phase === 'detect'
+                            ? !record ||
+                              record.provisional ||
+                              record.imageReviewStage === 'detect' ||
+                              record.boxes.some(needsInitialOcr)
+                            : record?.provisional ||
+                              record?.imageReviewStage === 'llm' ||
+                              record?.boxes.some(needsRegionReview))
+                    ) {
+                        await this.processImage(store, key, {
+                            engine,
+                            signal,
+                            phase,
+                            minScore,
+                            removeNumberOnly,
+                            allowLlmSections,
+                            lockedThreshold,
                         });
                     }
                 }
-                if (reuseRegions) stage(1, 'reused');
-                if (signal.aborted) return;
-                const shouldReview = boxes.length > 0;
-                let reviewed = [];
-                if (shouldReview) {
-                    if (boxes.some(needsInitialOcr)) {
-                        stage(1, 'active');
-                        boxes = await recognizeUnseededRegions(this.paddle, png, boxes, minScore);
-                        stage(1, 'done');
-                    }
-                    stage(2, 'active');
-                    const image = await loadImage(
-                        'data:image/png;base64,' + png.toString('base64')
-                    );
-                    reviewed = await reviewImage(engine, image, boxes, signal, {
-                        removeNumberOnly,
-                        allowLlmSections,
-                        lockedThreshold,
-                        animationSheet: imageTranslationFolder(key).toLowerCase() === 'animations',
-                    });
-                    stage(2, 'done');
-                } else stage(2, 'skipped');
-                if (signal.aborted) return;
-                const review = recordImageReview(saved, boxes, reviewed);
-                const retainImage = Boolean(reviewed.length || keepCachedImage);
-                if (retainImage) await this.cacheImage(store, key, png);
-                this.indexRecord(store, review, true);
-                this.saveRecord(store, key, {
-                    cached: retainImage,
-                    width,
-                    height,
-                    ...review,
-                    baseFromCache,
-                });
-                this.removeUnusedImageKeys(store, saved, store.entries.get(key));
-                this.activeBatch.pending.delete(key);
+                current.stages[stage] = 'done';
+                publish(phase === 'detect' ? 'Paddle detection' : 'LLM cleanup');
+                if (!signal.aborted) this.activeBatch.pending.delete(key);
             };
-            const { completed, failed, undecodable } = await runImageTranslationPasses(
-                selectedQueue,
-                {
+            const runPhase = (phase, keys) => {
+                this.activeBatch.pending = new Set(keys);
+                return runImageTranslationPasses(keys, {
                     signal,
                     repeatUntilSuccess,
-                    attempt,
+                    attempt: (key, progress) => attempt(phase, key, progress),
                     beginPass: (total) => {
                         passTotal = total;
                         passStarted = Date.now();
@@ -1349,13 +1543,68 @@ class ImageTranslationRuntime {
                         );
                         await waitForRetry(signal);
                     },
-                }
+                });
+            };
+            const detection = await runPhase(
+                'detect',
+                detectionQueue.filter((key) => this.activeBatch.pending.has(key))
             );
+            this.paddle?.stop();
+            this.paddle = null;
+
+            const cleanupQueue = queue.filter((key) => {
+                const task = atlasTasks.get(key);
+                const record = store.entries.get(task?.key ?? key);
+                if (!record || record.accepted || needsDetection(key)) return false;
+                if (!task)
+                    return (
+                        record.cached &&
+                        (record.boxes.some(needsManualLlm) ||
+                            (!atlasPages.has(key) &&
+                                (record.provisional ||
+                                    record.imageReviewStage === 'llm' ||
+                                    (!record.imageReviewStage &&
+                                        record.boxes.some(needsRegionReview)))))
+                    );
+                const state = record.spineSections?.[task.section.id];
+                return (
+                    state?.detected ||
+                    state?.proposals ||
+                    (state?.complete &&
+                        record.boxes.some(
+                            (box) => needsRegionReview(box) && spineSectionBox(task.section, box)
+                        ))
+                );
+            });
+            const cleanup = await runPhase('cleanup', cleanupQueue);
+            let translated;
+            if (!signal.aborted && this.collectImageTranslationItems(store).length) {
+                publish('LLM translation');
+                hud?.hideProgressBox();
+                translated = await runtime.batchManager.runBatchedTranslation(
+                    [{ kind: 'images', repeatUntilSuccess }],
+                    {
+                        backgroundJob: false,
+                        showSummary: false,
+                        requestOptions: {
+                            signal,
+                            exclusiveOwner: true,
+                            recoverableConnectionError: true,
+                        },
+                    }
+                );
+            }
+            const failed = detection.failed + cleanup.failed + (translated?.failures.length || 0);
+            const undecodable = (detection.undecodable || 0) + (cleanup.undecodable || 0);
             publish(
                 (signal.aborted ? 'Stopped' : 'Complete') +
                     ' · ' +
-                    completed +
-                    (atlasTasks.size ? ' items processed' : ' images processed') +
+                    detection.completed +
+                    ' detected, ' +
+                    cleanup.completed +
+                    ' reviewed, ' +
+                    (translated?.successes.length || 0) +
+                    ' keys translated' +
                     (failed ? ' · ' + failed + ' failed, still pending' : '') +
                     (undecodable ? ' · ' + undecodable + ' skipped due to decoding errors' : ''),
                 false
@@ -1387,7 +1636,8 @@ class ImageTranslationRuntime {
         if (!runtime.translationCache || !runtime.setCacheValue) return;
         const changed = [];
         for (const box of record.boxes) {
-            if (!box.detectedText || (!box.translation && !includeEmpty) || box.isUnreadable)
+            const allowEmpty = includeEmpty || box.origin === 'human';
+            if (!box.detectedText?.trim() || (!box.translation && !allowEmpty) || box.isUnreadable)
                 continue;
             const translation = box.translation || '';
             const key = this.imageCacheKey(runtime, box.detectedText);
@@ -1399,7 +1649,7 @@ class ImageTranslationRuntime {
             runtime.setCacheValue(key, translation, {
                 persist: false,
                 notify: false,
-                allowEmpty: includeEmpty,
+                allowEmpty,
             });
             changed.push(key);
         }
@@ -1409,15 +1659,23 @@ class ImageTranslationRuntime {
         }
     }
 
+    imageSources(record) {
+        return new Set([
+            ...(record?.reviewSources || []),
+            ...(record?.boxes || []).map(({ detectedText }) => detectedText).filter(Boolean),
+        ]);
+    }
+
     removeUnusedImageKeys(store, previous, record) {
         const { runtime } = store;
-        if (!runtime.deleteCacheValue || !previous?.boxes?.length) return;
-        const sources = new Set(record.boxes.map(({ detectedText }) => detectedText));
-        const unused = new Set(previous.boxes.map(({ detectedText }) => detectedText));
+        if (!runtime.deleteCacheValue || !previous) return;
+        const sources = this.imageSources(record);
+        const unused = this.imageSources(previous);
         for (const source of sources) unused.delete(source);
-        for (const { boxes } of store.entries.values()) {
+        for (const current of store.entries.values()) {
             if (!unused.size) return;
-            for (const { detectedText } of boxes) unused.delete(detectedText);
+            for (const { detectedText } of current.boxes) unused.delete(detectedText);
+            for (const source of current.reviewSources || []) unused.delete(source);
         }
         for (const source of unused) {
             if (source)

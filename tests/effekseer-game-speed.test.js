@@ -35,6 +35,48 @@ afterEach(() => {
 });
 function frame() { manager.updateEffekseer?.(); manager.updateScene(); }
 
+it('holds the native message pause under C until the opening entrance finishes', () => {
+    const terminate = vi.fn();
+    class MessageWindow {
+        isTriggered() { return false; }
+        updateShowFast() {}
+        updateInput() {
+            if (this.pause && this.isTriggered()) {
+                this.pause = false;
+                terminate();
+            }
+            return this.pause;
+        }
+    }
+    vi.stubGlobal('Window_Message', MessageWindow);
+    for (const name of ['Window_ScrollText', 'Window_ChoiceList', 'Game_Message', 'Window_BattleLog'])
+        vi.stubGlobal(name, class {});
+
+    const entrance = { isMoveRouteForcing: () => false, isMoving: vi.fn(() => true) };
+    window.$dataSystem = { versionId: 7675405 };
+    window.$gameMap = {
+        _interpreter: { _eventId: 9, _mapId: 2 },
+        mapId: () => 2,
+        event: () => entrance,
+    };
+    MessageCheat.initialize();
+    MessageCheat.startSkip(1);
+    const message = new MessageWindow();
+    message.updateShowFast();
+    expect(message._showFast).toBe(true);
+    expect(message._pauseSkip).toBe(false);
+    message.pause = true;
+    message.updateInput();
+    expect(terminate).not.toHaveBeenCalled();
+    entrance.isMoving.mockReturnValue(false);
+    message.updateInput();
+    expect(terminate).toHaveBeenCalledOnce();
+
+    window.$gameMap._interpreter._eventId = 12;
+    message.updateShowFast();
+    expect(message._pauseSkip).toBe(true);
+});
+
 it('matches fractional game speed and skip, then restores the previous multiplier and native update', () => {
     const nativeUpdate = manager.updateEffekseer;
     GameSpeedCheat.setGameSpeed(1.5);

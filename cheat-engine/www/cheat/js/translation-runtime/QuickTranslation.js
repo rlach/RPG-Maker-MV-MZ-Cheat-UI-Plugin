@@ -32,6 +32,7 @@ export const getQuickTranslationState = () =>
         suspicions: null,
         nameSamples: [],
         nameSummary: null,
+        selectedPattern: null,
         continueAnyway: null,
         patternSelection: null,
     }));
@@ -43,6 +44,7 @@ export async function quickTranslate(runtime) {
     state.suspicions = null;
     state.nameSamples = [];
     state.nameSummary = null;
+    state.selectedPattern = null;
     state.continueAnyway = null;
 
     const update = (message, error = false) => {
@@ -170,8 +172,20 @@ export async function quickTranslate(runtime) {
         let generatedPattern = null;
         let selected = automaticPattern;
         let manualCandidates = [];
-        const useAiSelection =
+        let useAiSelection =
             !!automaticPattern || runtime.quickStartUseAiNamePatternSelection === true;
+        const evaluatePattern = (pattern) => {
+            const names = countNamesInCache(dialogueKeys, pattern, languagePrefix, {
+                includeActorReferences: true,
+            });
+            let actorReferences = 0;
+            for (const [name, count] of names) {
+                if (!/^\\N\[\d+\]$/i.test(name)) continue;
+                actorReferences += count;
+                names.delete(name);
+            }
+            return { pattern, names, actorReferences };
+        };
         if (skipNamePatterns) {
             // Disable a previously selected regex too: it must not collect names
             // or affect translation when built-in speakers are sufficient.
@@ -191,10 +205,7 @@ export async function quickTranslate(runtime) {
             for (const pattern of patterns) {
                 if (!pattern) continue;
                 try {
-                    candidates.push({
-                        pattern,
-                        names: countNamesInCache(dialogueKeys, pattern, languagePrefix),
-                    });
+                    candidates.push(evaluatePattern(pattern));
                 } catch (error) {
                     if (!(error instanceof SyntaxError)) throw error;
                 }
@@ -212,7 +223,15 @@ export async function quickTranslate(runtime) {
                 );
             }
             manualCandidates = rankedCandidates;
-            if (rankedCandidates.length) {
+            const actorPattern = candidates.reduce(
+                (best, candidate) =>
+                    candidate.actorReferences > (best?.actorReferences ?? 0) ? candidate : best,
+                null
+            );
+            if (actorPattern) {
+                selected = actorPattern;
+                useAiSelection = true;
+            } else if (rankedCandidates.length) {
                 update('Reviewing speaker-name pattern samples with AI');
                 selected = await reviewNamePatternCandidates(engine, rankedCandidates);
                 ensureCurrent();
@@ -251,15 +270,13 @@ export async function quickTranslate(runtime) {
                 }
                 let candidate = null;
                 try {
-                    candidate = chooseNamePattern(
-                        [
-                            {
-                                pattern: generated,
-                                names: countNamesInCache(dialogueKeys, generated, languagePrefix),
-                            },
-                        ],
-                        skillNames
-                    );
+                    const evaluated = evaluatePattern(generated);
+                    if (evaluated.actorReferences) {
+                        selected = evaluated;
+                        useAiSelection = true;
+                    } else {
+                        candidate = chooseNamePattern([evaluated], skillNames);
+                    }
                 } catch (error) {
                     if (!(error instanceof SyntaxError)) throw error;
                 }
@@ -284,6 +301,7 @@ export async function quickTranslate(runtime) {
         }
         const acceptPattern = (candidate) => {
             selected = candidate;
+            state.selectedPattern = candidate?.pattern ?? null;
             state.nameSamples = candidate
                 ? getNameFrequencySample(candidate.names, databaseNames)
                 : [];
@@ -325,8 +343,6 @@ export async function quickTranslate(runtime) {
             const repaired = repairPlan?.changes.length
                 ? applyNamePatternRepair(runtime, repairPlan)
                 : 0;
-            state.nameSamples = [];
-            state.nameSummary = null;
             state.suspicions = runtime
                 .getTranslationSuspicionStore()
                 .summarize(runtime.translationCache);
@@ -364,8 +380,6 @@ export async function quickTranslate(runtime) {
                 update(error.message || String(error), true);
             } finally {
                 if (acquired) {
-                    state.nameSamples = [];
-                    state.nameSummary = null;
                     runtime.batchManager = previousManager;
                     runtime.endNonOtfTranslationProcess();
                     state.active = false;
@@ -378,7 +392,7 @@ export async function quickTranslate(runtime) {
             picker = createQuickNamePatternSelection({
                 candidates: manualCandidates,
                 initialPattern: generatedPattern ?? runtime.namePatternForEnforcing,
-                recommendedPattern: selected?.pattern || null,
+                recommendedPattern: generatedPattern === null ? selected?.pattern || null : null,
                 preferOwn: generatedPattern !== null || !selected,
                 namePatternSample,
                 dialogueKeys,
@@ -423,9 +437,6 @@ export async function quickTranslate(runtime) {
                 },
                 notify: () => notifyRootWindowEvent(QUICK_TRANSLATION_EVENT),
             });
-            picker.skipLabel = canContinueWithNativeNames
-                ? 'Continue without a pattern'
-                : 'Continue anyway';
             state.patternSelection = picker;
             picker.test();
             update(
@@ -437,7 +448,7 @@ export async function quickTranslate(runtime) {
         if (warnings.length) {
             state.continueAnyway = async function resumePreparedTranslation() {
                 if (state.continueAnyway !== resumePreparedTranslation) return;
-                await resumePrepared();
+                await resumePrepared(() => acceptPattern(null));
             };
             update(warnings.join('\n'), true);
             return;
@@ -446,7 +457,7 @@ export async function quickTranslate(runtime) {
     } catch (error) {
         update(error.message || String(error), true);
     } finally {
-        if (!state.patternSelection) {
+        if (!state.patternSelection && !state.selectedPattern) {
             state.nameSamples = [];
             state.nameSummary = null;
         }

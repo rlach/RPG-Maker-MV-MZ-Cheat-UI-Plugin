@@ -1,8 +1,8 @@
 export function collectTextQuestionAnswers(list, index) {
     const input = list?.[index];
-    if (input?.code !== 303) return [];
+    if (input?.code !== 303 && input?.code !== 103) return [];
 
-    const [actorId] = input.parameters;
+    const [inputId, digits] = input.parameters;
     const answers = new Set();
 
     function scanChecks(start, indent) {
@@ -13,18 +13,24 @@ export function collectTextQuestionAnswers(list, index) {
                 next++;
                 continue;
             }
-            const [type, testedActor, property, answer] = condition.parameters || [];
-            if (
-                condition.code !== 111 ||
-                type !== 4 ||
-                testedActor !== actorId ||
-                property !== 1 ||
-                typeof answer !== 'string'
-            ) {
-                break;
-            }
+            const [type, testedId, property, answer, operator] = condition.parameters || [];
+            if (condition.code !== 111 || testedId !== inputId) break;
 
-            if (answer.trim()) answers.add(answer);
+            if (input.code === 103) {
+                if (
+                    type !== 1 ||
+                    property !== 0 ||
+                    operator !== 0 ||
+                    !Number.isSafeInteger(answer) ||
+                    answer < 0 ||
+                    answer >= 10 ** digits
+                )
+                    break;
+                answers.add(answer);
+            } else {
+                if (type !== 4 || property !== 1 || typeof answer !== 'string') break;
+                if (answer.trim()) answers.add(answer);
+            }
             do {
                 next++;
             } while (list[next]?.indent > indent);

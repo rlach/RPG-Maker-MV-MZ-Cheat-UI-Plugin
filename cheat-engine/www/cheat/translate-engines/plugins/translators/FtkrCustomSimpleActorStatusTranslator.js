@@ -11,6 +11,8 @@ import { TAG_TYPE, TAG_STYLE, TAG_BRACKET } from '../../ai-engine/constants.js';
  *
  * Plugin: FTKR_CustomSimpleActorStatus.js
  * Supported versions:
+ * - FTKR CSS CustomizeBattleResults v2.1.4 (MV): result title, commands and status layouts.
+ * - v3.4.3 (MV): TEXT layouts from CSS MenuStatus v2.1.2 and EquipStatus v2.1.3.
  * - v3.5.3 (MV): plugin parameter labels/formats and CSS custom gauge names.
  *
  * Notes:
@@ -23,6 +25,9 @@ import { TAG_TYPE, TAG_STYLE, TAG_BRACKET } from '../../ai-engine/constants.js';
  */
 
 const CACHE_TYPE = 'plugin_ftkr_custom_simple_actor_status';
+const CSS_LAYOUT_PLUGINS = ['FTKR_CSS_MenuStatus', 'FTKR_CSS_EquipStatus'];
+const BATTLE_RESULTS_PLUGIN = 'FTKR_CSS_CustomizeBattleResults';
+const BATTLE_RESULT_WINDOWS = new Set(['Window_BattleResultTitle', 'Window_BattleResultCommand']);
 
 // Parameter keys for new and old versions
 const SIMPLE_PARAMETER_KEYS_NEW = [
@@ -140,6 +145,18 @@ export class FtkrCustomSimpleActorStatusTranslator extends ExternBaseTranslator 
         }
         if ('SPARAM Name' in parameters) {
             this.collectStructLabelEntries(parameters, 'SPARAM Name', scope, output);
+        }
+    }
+
+    collectLayoutEntries(rawStatusList, scope, output) {
+        const statusList = parseJsonSafely(rawStatusList, []);
+        if (!Array.isArray(statusList)) return;
+        for (const [index, rawEntry] of statusList.entries()) {
+            const entry = parseJsonSafely(rawEntry, rawEntry);
+            if (typeof entry?.text !== 'string') continue;
+            const template = /^text\((.+)\)$/i.exec(entry.text)?.[1];
+            const text = template === '%1' ? entry.value : template;
+            this.appendTextEntry(text, { scope, field: 'statusList', index }, output);
         }
     }
 
@@ -276,7 +293,11 @@ export class FtkrCustomSimpleActorStatusTranslator extends ExternBaseTranslator 
         for (const method of ['drawText', 'drawTextEx']) {
             const original = windowBasePrototype[method];
             windowBasePrototype[method] = function (text, ...args) {
-                if (this.__ftkrCssTranslatedRender || !(Number(this.__ftkrCssTranslationDepth) > 0))
+                if (
+                    this.__ftkrCssTranslatedRender ||
+                    (!(Number(this.__ftkrCssTranslationDepth) > 0) &&
+                        !BATTLE_RESULT_WINDOWS.has(this.constructor?.name))
+                )
                     return original.call(this, text, ...args);
                 if (!ownsText(text)) return original.call(this, text, ...args);
                 const translated = translateCssText(text, getRuntime());
@@ -285,6 +306,30 @@ export class FtkrCustomSimpleActorStatusTranslator extends ExternBaseTranslator 
                     return original.call(this, translated, ...args);
                 } finally {
                     this.__ftkrCssTranslatedRender = false;
+                }
+            };
+        }
+
+        const drawBattleResultMessage = windowBasePrototype.drawCssActorMessageCBR;
+        if (typeof drawBattleResultMessage === 'function') {
+            windowBasePrototype.drawCssActorMessageCBR = function (...args) {
+                const settings = globalThis.FTKR?.CBR;
+                const message = settings?.message;
+                const runtime = getRuntime();
+                if (!message || !isRuntimeTranslationActive(runtime))
+                    return drawBattleResultMessage.apply(this, args);
+                settings.message = {
+                    ...message,
+                    levelUp: translateCssText(message.levelUp, runtime),
+                    newSkill: translateCssText(message.newSkill, runtime),
+                };
+                const previousRender = this.__ftkrCssTranslatedRender;
+                this.__ftkrCssTranslatedRender = true;
+                try {
+                    return drawBattleResultMessage.apply(this, args);
+                } finally {
+                    this.__ftkrCssTranslatedRender = previousRender;
+                    settings.message = message;
                 }
             };
         }
@@ -375,7 +420,35 @@ export class FtkrCustomSimpleActorStatusTranslator extends ExternBaseTranslator 
             });
             entries.push({ text: actor.profile, cacheType: 'actor_profile' });
         }
-        for (const plugin of await readOriginalUiPlugins([this.getPluginName()])) {
+        for (const plugin of await readOriginalUiPlugins([
+            this.getPluginName(),
+            ...CSS_LAYOUT_PLUGINS,
+            BATTLE_RESULTS_PLUGIN,
+        ])) {
+            const name = plugin.name.split('/').pop();
+            if (name === BATTLE_RESULTS_PLUGIN) {
+                for (const field of [
+                    'Title Text',
+                    'Command Display Status',
+                    'Command Display Item',
+                    'Command Finish',
+                    'Display LevelUp Message',
+                    'Display NewSkill Message',
+                ]) {
+                    this.appendTextEntry(
+                        plugin.parameters?.[field],
+                        { scope: name, field },
+                        entries
+                    );
+                }
+                for (const field of ['partyStatusList', 'actorStatusList'])
+                    this.collectLayoutEntries(plugin.parameters?.[field], name, entries);
+                continue;
+            }
+            if (CSS_LAYOUT_PLUGINS.includes(name)) {
+                this.collectLayoutEntries(plugin.parameters?.statusList, name, entries);
+                continue;
+            }
             this.collectParameterEntries(plugin.parameters, 'originalPluginParameter', entries);
             const response = await fetch(`js/plugins/${plugin.name}.js`);
             if (!response.ok) throw new Error('Cannot read FTKR item labels');

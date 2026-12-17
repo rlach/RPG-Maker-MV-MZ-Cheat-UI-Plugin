@@ -31,3 +31,29 @@ it('resolves new values after repeated stat changes and leaves source/save data 
     expect(actor._nickname).toBe('新称号');
     enabled=false; expect(actor.profile()).toBe('変更'); expect(actor.nickname()).toBe('新称号');
 });
+
+it('keeps already applied actor translations from becoming source keys', () => {
+    vi.stubGlobal('window', globalThis);
+    class Actor {
+        profile() { return 'Already translated'; }
+        nickname() { return ''; }
+        actor() { return { _translateOriginal: { profile: '元の紹介' } }; }
+    }
+    vi.stubGlobal('Game_Actor', Actor);
+    vi.spyOn(SourceTextCatalogTranslator.prototype, 'enablePluginTranslation').mockReturnValue(true);
+    const key = 'actor_profile:元の紹介';
+    const cache = new Map([[key, 'Already translated']]);
+    const runtime = {
+        isTranslationEnabled: () => true,
+        getCacheKey: (source, type) => type + ':' + source,
+        hasUsableCacheValue: (candidate) => cache.has(candidate),
+        translationCache: cache,
+        trackCacheKeyUsage: vi.fn(),
+    };
+    const translator = new LlMenuScreenStatusMvTranslator();
+    vi.spyOn(translator, 'getRuntime').mockReturnValue(runtime);
+    expect(translator.enablePluginTranslation()).toBe(true);
+    expect(new Actor().profile()).toBe('Already translated');
+    expect(runtime.trackCacheKeyUsage.mock.calls.map(([seen]) => seen)).toEqual([key]);
+    expect(translator.shouldScanEventData()).toBe(false);
+});

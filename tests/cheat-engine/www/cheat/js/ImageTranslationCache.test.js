@@ -1,4 +1,5 @@
 import { ImageDecodeError } from '../../../../../cheat-engine/www/cheat/js/ImageExporterRuntime.js';
+import { Images } from '../../../../../cheat-engine/www/cheat/translate-engines/translation-phases/Images.js';
 import { translateOnTheFlyCacheMethods } from '../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslateOnTheFlyCacheMethods.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -19,6 +20,100 @@ afterEach(() => {
 });
 
 describe('image cache tree', () => {
+    it('sends only unique reviewed or accepted regions to the Images mass translation phase', () => {
+        cache = mkdtempSync(join(tmpdir(), 'rpg-image-phase-'));
+        vi.stubGlobal('require', requireNode);
+        vi.stubGlobal('window', { require: requireNode });
+        const runtime = {
+            targetLang: 'en',
+            getSplitCacheDirectoryPath: () => cache,
+            getCacheKey: (value, type) => type + ':' + value,
+            hasUsableCacheValue: (key) => key === 'images:done',
+        };
+        const worker = ensureImageTranslationRuntime();
+        const store = worker.store(runtime);
+        const box = (detectedText, extra = {}) => ({ detectedText, ...extra });
+        worker.saveRecord(store, 'pictures/reviewed', {
+            cached: true,
+            boxes: [box('shared'), box('done'), box('skip', { isUnreadable: true })],
+        });
+        worker.saveRecord(store, 'pictures/accepted', worker.withAcceptance({
+            cached: true, imageReviewStage: 'detect', boxes: [box('shared'), box('accepted', { review: true })],
+        }, true));
+        worker.saveRecord(store, 'pictures/pending', {
+            cached: true, imageReviewStage: 'llm', boxes: [box('pending')],
+        });
+        worker.saveRecord(store, 'pictures/deleted', { cached: false, boxes: [box('deleted')] });
+        const phase = new Images();
+        expect(phase.countAmountSync({ runtime })).toMatchObject({ total: 3, left: 2 });
+        expect(phase.collectUntranslated({ runtime }).map(({ cacheKey }) => cacheKey))
+            .toEqual(['images:shared', 'images:accepted']);
+        expect(store.entries.get('pictures/accepted')).toMatchObject({
+            accepted: true,
+            boxes: [{ review: false }, { review: false }],
+        });
+        expect(store.entries.get('pictures/accepted').imageReviewStage).toBeUndefined();
+    });
+
+    it('keeps manually added images when cleanup leaves no regions and removes automatic copies', () => {
+        cache = mkdtempSync(join(tmpdir(), 'rpg-image-review-'));
+        vi.stubGlobal('require', requireNode);
+        vi.stubGlobal('window', { require: requireNode });
+        const runtime = { targetLang: 'en', getSplitCacheDirectoryPath: () => cache };
+        const worker = ensureImageTranslationRuntime();
+        const store = worker.store(runtime);
+        for (const manuallyAdded of [true, false]) {
+            const key = 'pictures/' + manuallyAdded;
+            const file = join(cache, 'img/en', key + '.png');
+            mkdirSync(dirname(file), { recursive: true });
+            writeFileSync(file, '');
+            const previous = { cached: true, manuallyAdded, boxes: [{ detectedText: 'rejected' }] };
+            const confidenceStats = { samples: [{ score: 0.6, outcome: 'rejected' }] };
+            worker.saveRecord(store, key, previous);
+            worker.commitImageReview(store, key, previous, { manuallyAdded, boxes: [], confidenceStats });
+            expect(existsSync(file)).toBe(manuallyAdded);
+            expect(store.entries.get(key)).toMatchObject({ cached: manuallyAdded, confidenceStats });
+        }
+    });
+
+    it('persists newly detected regions before cleanup and excludes them from translation until accepted', async () => {
+        cache = mkdtempSync(join(tmpdir(), 'rpg-image-detection-'));
+        vi.stubGlobal('require', requireNode);
+        vi.stubGlobal('window', { require: requireNode });
+        const runtime = {
+            targetLang: 'en',
+            getSplitCacheDirectoryPath: () => cache,
+            hasUsableCacheValue: () => false,
+        };
+        const worker = ensureImageTranslationRuntime();
+        const store = worker.store(runtime);
+        const key = 'pictures/new';
+        const png = Buffer.alloc(24);
+        png.writeUInt32BE(64, 16);
+        png.writeUInt32BE(64, 20);
+        vi.spyOn(worker, 'decodeImage').mockResolvedValue(png);
+        worker.paddle = {
+            detect: vi.fn().mockResolvedValue({
+                polygons: [[[1, 1], [41, 1], [41, 21], [1, 21]]],
+                scores: [0.95],
+                texts: ['Menu'],
+                textScores: [0.95],
+            }),
+        };
+        const engine = { requestChatCompletion: vi.fn() };
+        await worker.processImage(store, key, {
+            engine, phase: 'detect', minScore: 0.65, signal: new AbortController().signal,
+        });
+
+        expect(worker.listCachedImages(store)).toEqual([key]);
+        expect(store.entries.get(key)).toMatchObject({
+            cached: true, imageReviewStage: 'llm', boxes: [{ detectedText: 'Menu' }],
+        });
+        expect(engine.requestChatCompletion).not.toHaveBeenCalled();
+        expect(worker.collectImageTranslationItems(store)).toEqual([]);
+        worker.setImageAccepted(store, key, store.entries.get(key), true);
+        expect(worker.collectImageTranslationItems(store)).toMatchObject([{ value: 'Menu' }]);
+    });
     it('matches Windows runtime and dump paths to the existing cache spelling', () => {
         cache = mkdtempSync(join(tmpdir(), 'rpg-image-case-'));
         const key = 'titles2/command_1';
@@ -222,11 +317,16 @@ describe('whole-image cache actions', () => {
         const fresh = 'pictures/fresh';
         worker.saveRecord(store, previouslyScanned, { cached: false, boxes: [] });
         const exportImage = vi.spyOn(worker, 'cacheImage').mockResolvedValue();
+        vi.spyOn(worker, 'readCachedImage').mockReturnValue(Buffer.alloc(24));
         await worker.sendDumpImageToCache(runtime, previouslyScanned);
         await worker.sendDumpImageToCache(runtime, fresh);
         expect(exportImage).toHaveBeenCalledTimes(2);
         expect(store.entries.get(previouslyScanned)).toMatchObject({ imageReviewStage: 'detect' });
-        expect(store.entries.has(fresh)).toBe(false);
+        expect(store.entries.get(fresh)).toMatchObject({
+            cached: true,
+            manuallyAdded: true,
+            imageReviewStage: 'detect',
+        });
     });
 
     it('deletes cached copies and regions while keeping the source image marked complete', () => {
@@ -340,7 +440,7 @@ it('records painted image text as seen when live text translation is disabled', 
     expect(runtime.notifyCacheRuntime).toHaveBeenCalledWith('seen-updated', 'images:ja-en-menu');
 });
 
-it('runs image translation as one progress phase and releases the shared job on completion', async () => {
+it.each(['mixed', 'image-only'])('resumes cleanup without Paddle for %s images', async (type) => {
     cache = mkdtempSync(join(tmpdir(), 'rpg-image-progress-'));
     const imagePath = join(cache, 'img/en/pictures/menu.png');
     mkdirSync(dirname(imagePath), { recursive: true });
@@ -381,14 +481,21 @@ it('runs image translation as one progress phase and releases the shared job on 
         targetLang: 'en',
         aiSelectedModel: 'vision',
         getSplitCacheDirectoryPath: () => cache,
+        hasUsableCacheValue: () => false,
+        batchManager: {
+            runBatchedTranslation: vi.fn(async () => ({
+                successes: new Images().collectUntranslated({ runtime }),
+                failures: [],
+            })),
+        },
         engine: {
-            requestChatCompletion: vi.fn()
-                .mockResolvedValueOnce({ text: '{"kbase":[{"key":"1","translation":"Menu"}]}' })
-                .mockResolvedValueOnce({ text: '{"r1":{"action":"correct","text":"Menu"}}' })
-                .mockResolvedValueOnce({ text: '{"r2":{"action":"keep","text":""}}' }),
-            translateImageRegions: vi.fn(async (regions) =>
-                regions.map((region) => ({ ...region, translation: 'Menu' }))
-            ),
+            requestChatCompletion: vi.fn().mockResolvedValue({
+                text: JSON.stringify({ type, ...Object.fromEntries(Array.from({ length: 25 }, (_, index) => [
+                    'r' + (index + 1),
+                    index === 0 ? { action: 'correct', text: 'Menu' } : { action: 'remove', text: '' },
+                ])) }),
+            }),
+            translateImageRegions: vi.fn(),
         },
         showTranslationTaskbarProgress: true,
         flashTaskbarOnTranslationComplete: true,
@@ -400,35 +507,54 @@ it('runs image translation as one progress phase and releases the shared job on 
     const polygon = [[1, 1], [41, 1], [41, 21], [1, 21]];
     worker.store(runtime).entries.set('pictures/menu', {
         cached: true, imageReviewStage: 'llm',
+        manuallyAdded: true, baseFromCache: true,
         boxes: [
             { id: 1, polygon, detectedText: 'Manu', isUnreadable: true },
-            { id: 2, polygon, detectedText: '123', confidence: 0.95 },
+            ...Array.from({ length: 24 }, (_, index) => ({ id: index + 2, polygon, detectedText: 'Noise' })),
         ],
     });
 
     try {
-        await worker.start(runtime, { python: process.execPath, folders: [], minScore: 0.65 });
-        expect(worker.status.message).toContain('1 images processed');
-        expect(runtime.engine.requestChatCompletion).toHaveBeenCalledTimes(3);
-        expect(runtime.engine.requestChatCompletion.mock.calls[0][1].responseSchema).toMatchObject({
-            required: ['r1'], additionalProperties: false,
+        await worker.start(runtime, { python: '', folders: [], minScore: 0.65 });
+        expect(worker.status.message).toContain('Complete');
+        expect(runtime.engine.requestChatCompletion).toHaveBeenCalledOnce();
+        for (const [request] of runtime.engine.requestChatCompletion.mock.calls) {
+            expect(request.stream).toBe(true);
+            const content = request.messages[1].content;
+            expect(content.filter(({ type }) => type === 'image_url')).toEqual([
+                { type: 'image_url', image_url: { url: 'data:image/png;base64,fixture' } },
+            ]);
+            expect(content[0].text).toContain('normalized coordinates');
+            expect(content[0].text).not.toMatch(/second image|magnified crops/i);
+        }
+        expect(runtime.engine.requestChatCompletion.mock.calls[0][1].responseSchema.anyOf[1]).toMatchObject({
+            required: ['type', ...Array.from({ length: 25 }, (_, index) => 'r' + (index + 1))], additionalProperties: false,
         });
-        const [lastRequest, lastOptions] = runtime.engine.requestChatCompletion.mock.calls[2];
-        expect(lastOptions.responseSchema.required).toEqual(['r2']);
+        const [lastRequest] = runtime.engine.requestChatCompletion.mock.calls[0];
         expect(lastRequest.messages[1].content[0].text).not.toMatch(/\badd\b|missing words|xMin/);
-        expect(runtime.engine.translateImageRegions.mock.calls[0][1].every(({ content }) => typeof content === 'string')).toBe(true);
-        expect(runtime.engine.translateImageRegions.mock.calls[0][3]).toBe('data:image/png;base64,fixture');
-
-        expect(runtime.engine.translateImageRegions.mock.calls[0][0]).toMatchObject([
-            { id: 1, detectedText: 'Menu', isUnreadable: false },
-        ]);
+        expect(runtime.engine.translateImageRegions).not.toHaveBeenCalled();
+        if (type === 'image-only') {
+            expect(existsSync(imagePath)).toBe(false);
+            expect(worker.store(runtime).entries.get('pictures/menu')).toMatchObject({
+                cached: false,
+                boxes: [],
+            });
+            expect(runtime.batchManager.runBatchedTranslation).not.toHaveBeenCalled();
+            return;
+        }
+        expect(runtime.batchManager.runBatchedTranslation).toHaveBeenCalledWith(
+            [{ kind: 'images', repeatUntilSuccess: undefined }],
+            expect.objectContaining({ requestOptions: expect.objectContaining({ exclusiveOwner: true }) })
+        );
+        expect((await runtime.batchManager.runBatchedTranslation.mock.results[0].value).successes)
+            .toMatchObject([{ type: 'images', value: 'Menu' }]);
         expect(runtime.beginNonOtfTranslationProcess).toHaveBeenCalledWith(
             'image translation',
             expect.objectContaining({ exclusive: true })
         );
         expect(runtime.endNonOtfTranslationProcess).toHaveBeenCalledOnce();
         expect(progress.showSpinner).toHaveBeenCalledOnce();
-        expect(progress.hideProgressBox).toHaveBeenCalledOnce();
+        expect(progress.hideProgressBox).toHaveBeenCalled();
         expect(
             progress.updateProgressBox.mock.calls
                 .slice(1)
@@ -484,6 +610,21 @@ it('keeps shared image translations current without publishing stale values from
     const metadata = { ...record, boxes: record.boxes.map(({ translation, ...box }) => box) };
     worker.saveImageEdits(store, key, metadata);
     expect(store.entries.get(key)).toEqual(metadata);
+    const withManualKey = {
+        ...metadata,
+        boxes: [...metadata.boxes, { id: 3, detectedText: 'dupa', origin: 'human' }],
+    };
+    worker.saveImageEdits(store, key, withManualKey);
+    expect(translationCache.get('images:ja-en-dupa')).toBe('');
+    translationCache.set('images:ja-en-foobar', 'Existing translation');
+    worker.saveImageEdits(store, key, {
+        ...withManualKey,
+        boxes: withManualKey.boxes.map((box) =>
+            box.id === 3 ? { ...box, detectedText: 'foobar' } : box
+        ),
+    });
+    expect(translationCache.get('images:ja-en-foobar')).toBe('Existing translation');
+    worker.saveImageEdits(store, key, metadata);
     expect(JSON.parse(readFileSync(join(store.recordsDir, 'pictures', 'menu.json'), 'utf8'))).toEqual(metadata);
     translationCache.set('images:ja-en-menu', 'Talkie again');
     expect(worker.resolveImageBoxes(store, metadata).map(({ translation }) => translation))
@@ -590,4 +731,93 @@ it('checks new and existing image translations and remembers accepted warnings',
     runtime.setCacheValue(legacy, '正', { persist: false, notify: false });
     expect(reasonIds(legacy)).toContain('foreign-characters');
     expect(reasonIds(legacy)).not.toContain('identical-translation');
+});
+
+it('resumes manually drawn and pasted regions using only their individual crops', async () => {
+    cache = mkdtempSync(join(tmpdir(), 'rpg-image-manual-'));
+    const key = 'pictures/menu';
+    const imagePath = join(cache, 'img/en', key + '.png');
+    mkdirSync(dirname(imagePath), { recursive: true });
+    const data = Buffer.alloc(24);
+    data.writeUInt32BE(64, 16);
+    data.writeUInt32BE(64, 20);
+    writeFileSync(imagePath, data);
+    const drawImage = vi.fn();
+    const backgrounds = [];
+    vi.stubGlobal('require', requireNode);
+    vi.stubGlobal('window', {
+        require: requireNode,
+        document: {
+            createElement: () => ({
+                getContext: () => ({
+                    fillRect(...bounds) { backgrounds.push([this.fillStyle, ...bounds]); },
+                    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, drawImage,
+                }),
+                toDataURL() {
+                    return 'data:image/png;base64,' + Buffer.from(this.width + 'x' + this.height).toString('base64');
+                },
+            }),
+        },
+        Image: class {
+            set src(_value) { this.onload(); }
+        },
+    });
+    const translationCache = new Map();
+    const runtime = {
+        sourceLang: 'ja',
+        targetLang: 'en',
+        aiSelectedModel: 'vision',
+        getSplitCacheDirectoryPath: () => cache,
+        getCacheKey: (value, type) => type + ':' + value,
+        translationCache,
+        setCacheValue: (key, value) => translationCache.set(key, value),
+        hasUsableCacheValue: () => false,
+        engine: {
+            requestChatCompletion: vi.fn().mockResolvedValue({ text: '{"text":"LLM text"}' }),
+        },
+        beginNonOtfTranslationProcess: () => true,
+        endNonOtfTranslationProcess() {},
+        batchManager: {
+            runBatchedTranslation: vi.fn(async () => ({
+                successes: new Images().collectUntranslated({ runtime }),
+                failures: [],
+            })),
+        },
+    };
+    const worker = ensureImageTranslationRuntime();
+    const store = worker.store(runtime);
+    const rectangle = (x, y, w, h) => [[x,y], [x+w,y], [x+w,y+h], [x,y+h]];
+    const boxes = [
+        { id: 1, polygon: rectangle(4, 5, 15, 8), origin: 'human', lock: 'geometry' },
+        { id: 2, polygon: rectangle(20, 8, 24, 10), origin: 'human', lock: 'geometry', manualOcr: 'paddle' },
+        { id: 3, polygon: rectangle(8, 20, 20, 10), origin: 'human', lock: 'geometry', detectedText: 'Typed key', manualOcr: 'done' },
+    ];
+    worker.saveImageEdits(store, key, { cached: true, boxes });
+    expect(buildImageTranslationQueue([], [key], [], store.entries)).toEqual([key]);
+    const detect = vi.fn().mockResolvedValueOnce({ texts: ['First', 'Second'] }).mockResolvedValueOnce({ texts: [''] });
+    worker.paddle = { detect };
+    await worker.processManualRegions(store, key, 'detect', runtime.engine, new AbortController().signal);
+    worker.paddle = null;
+    expect(detect.mock.calls.map(([bytes]) => bytes.toString())).toEqual(['15x8', '24x10']);
+    expect(drawImage.mock.calls.map((args) => args.slice(1, 5))).toEqual([[4, 5, 15, 8], [20, 8, 24, 10]]);
+    expect(store.entries.get(key).boxes.map(({ manualOcr }) => manualOcr)).toEqual(['done', 'llm', 'done']);
+    expect(store.entries.get(key).imageReviewStage).toBeUndefined();
+    expect(runtime.engine.requestChatCompletion).not.toHaveBeenCalled();
+
+    await worker.start(runtime, { python: '', folders: [], minScore: 0.65 });
+    expect(worker.status.message).toContain('Complete');
+    expect(runtime.engine.requestChatCompletion).toHaveBeenCalledOnce();
+    const [request, options] = runtime.engine.requestChatCompletion.mock.calls[0];
+    expect(request.messages[0].content[1].image_url.url)
+        .toBe('data:image/png;base64,' + Buffer.from('24x10').toString('base64'));
+    expect(backgrounds).toEqual([
+        ['#ff00ff', 0, 0, 15, 8],
+        ['#ff00ff', 0, 0, 24, 10],
+        ['#ff00ff', 0, 0, 24, 10],
+    ]);
+    expect(Object.keys(options.responseSchema.properties)).toEqual(['text']);
+    expect(store.entries.get(key).boxes.map(({ polygon }) => polygon)).toEqual(boxes.map(({ polygon }) => polygon));
+    expect(buildImageTranslationQueue([], [key], [], store.entries)).toEqual([]);
+    const result = await runtime.batchManager.runBatchedTranslation.mock.results[0].value;
+    expect(result.successes.map(({ value }) => value)).toEqual(['First\nSecond', 'LLM text', 'Typed key']);
 });

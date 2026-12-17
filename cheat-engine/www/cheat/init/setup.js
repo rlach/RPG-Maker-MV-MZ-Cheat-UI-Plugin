@@ -1,5 +1,6 @@
 import { installImagePathCompatibility } from '../js/ImagePathCompatibility.js';
 import { installScreenDumpTracking } from '../js/ScreenDumpRuntime.js';
+import { installRj264923EventCompatibility } from '../js/Rj264923EventCompatibility.js';
 // RPG MV API : https://kinoar.github.io/rmmv-doc-web/index.html
 
 import { loadWindowUiLibraries, createWindowUiApp } from '../js/WindowUiLibraries.js';
@@ -132,6 +133,9 @@ async function bootstrapCheatUi() {
     await ensureEveryDependencyReadyWithRetry({ delayMs: 250, logEvery: 8 });
     installImagePathCompatibility();
     installScreenDumpTracking();
+    if (getRpgMakerName() === 'MV') installRj264923EventCompatibility();
+
+    ensureTranslateOnTheFlyRuntimeWithRetry({ maxAttempts: 30, delayMs: 500 });
 
     // initialize vue
     await loadWindowUiLibraries(window);
@@ -142,8 +146,6 @@ async function bootstrapCheatUi() {
     window.__CHEAT_APP__ = app.mount('#app');
     window.addEventListener('beforeunload', () => app.unmount(), { once: true });
 
-    // Boot translation runtime even if settings panel UI is never opened.
-    ensureTranslateOnTheFlyRuntimeWithRetry({ maxAttempts: 30, delayMs: 500 });
     ensureHacksRuntime();
 
     // Detection must start at bootstrap so runtime hooks mount early.

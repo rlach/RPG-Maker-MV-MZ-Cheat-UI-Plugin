@@ -25,6 +25,7 @@ import {
 } from '../js/ImageTranslationGeometry.js';
 
 const excludedFolders = new Set([
+    'animations',
     'characters',
     'enemies',
     'faces',
@@ -186,6 +187,9 @@ function imageTranslationPanel(cacheView) {
                 </div>
                 <p v-if="imageBusy" class="text-caption mt-2">This image is in the active translation queue.</p>
                 <div class="d-flex flex-wrap ga-2 my-2">
+                    <v-text-field v-model="newRegionId" label="New region ID" placeholder="Automatic"
+                        type="number" min="1" step="1" density="compact" hide-details
+                        :disabled="imageBusy" style="max-width: 9rem;" />
                     <v-btn size="small" :disabled="imageBusy" @click="addRectangle">Add rectangle</v-btn>
                     <v-btn size="small" :disabled="imageBusy" @click="beginPolygon">Add polygon</v-btn>
                     <v-btn v-if="polygonPoints" size="small" @click="cancelPolygon">Cancel polygon</v-btn>
@@ -206,9 +210,20 @@ function imageTranslationPanel(cacheView) {
                 </div>
                 <v-select :model-value="selectedId" :items="boxOptions" label="Region" @update:model-value="selectBox" />
                 <template v-if="selectedBox">
-                    <label class="d-block text-body-2 mb-1" for="image-cache-translation">Translation</label>
-                    <v-textarea id="image-cache-translation" v-model="translationDraft"
-                        variant="outlined" :disabled="imageBusy" auto-grow :rows="textRows(translationDraft)" @blur="saveTranslation" />
+                    <div class="d-flex ga-2 align-start">
+                        <v-textarea :model-value="editingRegionKey ? regionKeyDraft : selectedBox.detectedText"
+                            label="Key" variant="outlined" :readonly="!editingRegionKey" :disabled="imageBusy"
+                            auto-grow :rows="textRows(editingRegionKey ? regionKeyDraft : selectedBox.detectedText)"
+                            style="flex: 1; min-width: 0;" @update:model-value="regionKeyDraft = $event"
+                            @keydown.esc.stop="editingRegionKey = false" />
+                        <v-btn v-if="editingRegionKey" icon="mdi-check" color="success" variant="text"
+                            aria-label="Save key" title="Save key" :disabled="imageBusy" @click="saveRegionKey" />
+                        <v-btn v-else icon="mdi-pencil" variant="text" aria-label="Edit key" title="Edit key"
+                            :disabled="imageBusy" @click="editRegionKey" />
+                        <v-textarea id="image-cache-translation" v-model="translationDraft" label="Translation"
+                            variant="outlined" :disabled="imageBusy || !selectedBox.detectedText?.trim()"
+                            style="flex: 1; min-width: 0;" auto-grow :rows="textRows(translationDraft)" @blur="saveTranslation" />
+                    </div>
                     <p v-if="translationSaveError" role="alert" class="text-error text-caption">{{ translationSaveError }}</p>
                     <div class="d-flex flex-wrap ga-2 mb-2">
                         <v-btn size="small" color="error" variant="outlined" :disabled="imageBusy" @click="removeBox">Delete region</v-btn>
@@ -227,7 +242,7 @@ function imageTranslationPanel(cacheView) {
             return {
                 cacheView,
                 clearingCache: false,
-                progressStages: ['Decoding', 'Paddle OCR', 'LLM review and translation'],
+                progressStages: ['Paddle detection', 'LLM cleanup'],
                 stageSymbols: { done: '✓', skipped: '–', failed: '×', active: '…', waiting: '' },
                 imageSearch: '',
                 acceptanceFilter: 'all',
@@ -272,6 +287,9 @@ function imageTranslationPanel(cacheView) {
                 selectedKey: '',
                 selectedId: null,
                 translationDraft: '',
+                newRegionId: '',
+                regionKeyDraft: '',
+                editingRegionKey: false,
                 translationDraftBaseline: '',
                 sharedCacheRevision: 0,
                 translationSaveError: '',
@@ -631,7 +649,15 @@ function imageTranslationPanel(cacheView) {
                     const id = Math.max(0, ...boxes.map((box) => box.id)) + 1;
                     this.save([
                         ...boxes,
-                        { ...region, id, polygon, origin: 'human', lock: 'geometry' },
+                        {
+                            ...region,
+                            id,
+                            polygon,
+                            origin: 'human',
+                            lock: 'geometry',
+                            review: false,
+                            manualOcr: region.detectedText?.trim() ? 'done' : 'paddle',
+                        },
                     ]);
                     this.selectBox(id);
                     this.editorMessage = '';
@@ -753,6 +779,20 @@ function imageTranslationPanel(cacheView) {
                     return !this.searchCollapsed.has(row.key);
                 return this.expanded.has(row.key);
             },
+            findCacheImageParents(key, nodes = this.cacheTree) {
+                for (const node of nodes) {
+                    if (!node.folder && node.key === key) return [];
+                    const chain = node.children && this.findCacheImageParents(key, node.children);
+                    if (chain) return [node.key, ...chain];
+                }
+                return null;
+            },
+            expandCacheImageParents(parents) {
+                for (const key of parents || []) {
+                    this.expanded.add(key);
+                    this.searchCollapsed.delete(key);
+                }
+            },
             openRequestedImage() {
                 const request = this.imageRequest;
                 if (!request || request === this.handledImageRequest) return;
@@ -760,27 +800,16 @@ function imageTranslationPanel(cacheView) {
                 this.refreshCache();
                 if (!this.cachedKeys.includes(request.key)) return;
 
-                const find = (nodes) => {
-                    for (const node of nodes) {
-                        if (node.key === request.key) return [];
-                        const chain = node.children && find(node.children);
-                        if (chain) return [node.key, ...chain];
-                    }
-                    return null;
-                };
-                let parents = find(this.cacheTree);
+                let parents = this.findCacheImageParents(request.key);
                 if (!parents) {
                     this.imageSearch = '';
                     this.acceptanceFilter = 'all';
                     this.confidenceFilter = '';
                     this.unreadableOnly = false;
                     this.llmCreatedOnly = false;
-                    parents = find(this.cacheTree);
+                    parents = this.findCacheImageParents(request.key);
                 }
-                for (const key of parents || []) {
-                    this.expanded.add(key);
-                    this.searchCollapsed.delete(key);
-                }
+                this.expandCacheImageParents(parents);
                 this.selectRow({ key: request.key });
                 this.$nextTick(() => {
                     this.$refs.cacheTree
@@ -861,16 +890,19 @@ function imageTranslationPanel(cacheView) {
                 remove();
                 this.refreshCache();
 
-                const visible = new Set(
-                    this.rows.filter((row) => !row.folder).map(({ key }) => key)
-                );
-                const neighbor =
-                    images.slice(index + 1).find(({ key }) => visible.has(key)) ||
-                    images
-                        .slice(0, Math.max(0, index))
-                        .reverse()
-                        .find(({ key }) => visible.has(key));
-                if (!this.selectedKey && neighbor) this.selectRow(neighbor, undefined, true);
+                if (this.selectedKey) return;
+                const candidates = images
+                    .slice(index + 1)
+                    .concat(images.slice(0, Math.max(0, index)).reverse());
+                const cached = new Set(this.cachedKeys);
+                for (const row of candidates) {
+                    if (!cached.has(row.key)) continue;
+                    const parents = this.findCacheImageParents(row.key);
+                    if (!parents) continue;
+                    this.expandCacheImageParents(parents);
+                    this.selectRow(row, undefined, true);
+                    break;
+                }
             },
             isImageAccepted(key) {
                 this.revision;
@@ -984,24 +1016,33 @@ function imageTranslationPanel(cacheView) {
             confirmDeleteFolder(row) {
                 const store = this.worker.store(this.runtime);
                 const prefix = row.key + '/';
-                const keys = this.worker
+                const folderKeys = this.worker
                     .listCachedImages(store)
                     .filter((key) => key.startsWith(prefix));
-                if (!keys.length) return;
+                if (!folderKeys.length) return;
                 ConfirmDialog.show({
                     message:
-                        'Delete ' +
-                        keys.length +
-                        ' cached image(s) in ' +
+                        'Delete cached images in ' +
                         row.key +
-                        ', including subfolders and images hidden by filters? This cannot be undone.',
+                        ', including subfolders and images hidden by filters? Accepted images are kept by default. This cannot be undone.',
+                    checkboxLabel: 'Also remove accepted images',
                     actions: [
                         { label: 'No', action: ConfirmDialog.close },
                         {
                             label: 'Yes',
                             color: 'error',
-                            action: () => {
+                            action: (_event, removeAccepted = false) => {
                                 ConfirmDialog.close();
+                                if (this.runtime.targetLang !== store.language) return;
+                                const keys = removeAccepted
+                                    ? folderKeys
+                                    : folderKeys.filter(
+                                          (key) => store.entries.get(key)?.accepted !== true
+                                      );
+                                if (!keys.length) {
+                                    this.editorMessage = 'No unaccepted folder images to remove.';
+                                    return;
+                                }
                                 try {
                                     this.deleteAndSelectNeighbor(keys, () =>
                                         this.worker.deleteCachedImages(store, keys)
@@ -1010,7 +1051,10 @@ function imageTranslationPanel(cacheView) {
                                     this.undoHistory = this.undoHistory.filter(
                                         ({ key }) => !removed.has(key)
                                     );
-                                    this.editorMessage = 'Folder images removed from the cache.';
+                                    this.editorMessage =
+                                        'Removed ' +
+                                        keys.length +
+                                        ' cached image(s) from the folder.';
                                 } catch (error) {
                                     this.editorMessage = error.message;
                                 } finally {
@@ -1153,6 +1197,7 @@ function imageTranslationPanel(cacheView) {
             },
             selectBox(id) {
                 this.selectedId = id;
+                this.editingRegionKey = false;
                 this.translationSaveError = '';
                 this.setTranslationDraft(this.selectedTranslation);
                 this.draw();
@@ -1160,6 +1205,42 @@ function imageTranslationPanel(cacheView) {
             setTranslationDraft(text) {
                 this.translationDraft = text;
                 this.translationDraftBaseline = text;
+            },
+            editRegionKey() {
+                this.regionKeyDraft = this.selectedBox.detectedText || '';
+                this.editingRegionKey = true;
+            },
+            saveRegionKey() {
+                const box = this.selectedBox;
+                if (!box || this.imageBusy || !this.editingRegionKey) return;
+                const detectedText = this.regionKeyDraft.trim();
+                try {
+                    if (
+                        detectedText !== (box.detectedText || '') ||
+                        (detectedText &&
+                            !this.runtime.translationCache?.has(
+                                this.worker.imageCacheKey(this.runtime, detectedText)
+                            ))
+                    ) {
+                        this.save(
+                            this.current.boxes.map((region) =>
+                                region.id === box.id
+                                    ? {
+                                          ...region,
+                                          detectedText,
+                                          origin: 'human',
+                                          isUnreadable: !detectedText,
+                                          review: false,
+                                          manualOcr: detectedText ? 'done' : 'paddle',
+                                      }
+                                    : region
+                            )
+                        );
+                    }
+                    this.selectBox(box.id);
+                } catch (error) {
+                    this.editorMessage = error.message;
+                }
             },
             save(boxes, previousRegion = this.selectedId, translationRegion) {
                 if (this.imageBusy) return;
@@ -1214,13 +1295,20 @@ function imageTranslationPanel(cacheView) {
                     const { width, height, boxes } = this.current;
                     const polygon = imagePolygon(points, width, height);
                     const previousRegion = this.selectedId;
-                    this.selectedId = Math.max(0, ...boxes.map(({ id }) => id)) + 1;
+                    const requestedId = String(this.newRegionId ?? '').trim();
+                    const id = requestedId
+                        ? Number(requestedId)
+                        : Math.max(0, ...boxes.map(({ id }) => id)) + 1;
+                    if (!Number.isSafeInteger(id) || id < 1 || boxes.some((box) => box.id === id))
+                        throw new Error('Region ID must be a unique positive integer');
+                    this.selectedId = id;
                     this.save(
                         [
                             ...boxes,
                             {
                                 id: this.selectedId,
-                                review: true,
+                                review: false,
+                                manualOcr: 'paddle',
                                 lock: 'geometry',
                                 origin: 'human',
                                 shape,
@@ -1229,6 +1317,8 @@ function imageTranslationPanel(cacheView) {
                         ],
                         previousRegion
                     );
+                    this.newRegionId = '';
+                    this.selectBox(id);
                     this.editorMessage = '';
                 } catch (error) {
                     this.editorMessage = error.message;
@@ -1250,9 +1340,12 @@ function imageTranslationPanel(cacheView) {
             },
             markReview() {
                 this.save(
-                    this.current.boxes.map((box) =>
-                        box.id === this.selectedId ? { ...box, review: true } : box
-                    )
+                    this.current.boxes.map((box) => {
+                        if (box.id !== this.selectedId) return box;
+                        if (box.origin === 'human' && !box.detectedText?.trim())
+                            return { ...box, review: false, manualOcr: 'paddle' };
+                        return { ...box, review: true };
+                    })
                 );
             },
             changePolygon(polygon) {
@@ -1277,7 +1370,7 @@ function imageTranslationPanel(cacheView) {
             },
             saveTranslation() {
                 const box = this.selectedBox;
-                if (!box || this.imageBusy) return;
+                if (!box?.detectedText?.trim() || this.imageBusy) return;
                 const translation = this.translationDraft;
                 const hasText = Boolean(translation.trim());
                 if (translation === this.translationDraftBaseline) return;

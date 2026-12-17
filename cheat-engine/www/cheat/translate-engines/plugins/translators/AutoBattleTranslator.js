@@ -1,5 +1,5 @@
 import { SourceTextCatalogTranslator } from '../SourceTextCatalogTranslator.js';
-import { hookCatalogWindowNames } from '../ScopedCatalogDrawing.js';
+import { enableScopedCatalogDrawing } from '../ScopedCatalogDrawing.js';
 import { readOriginalPluginParameters } from './TranslatorHelpers.js';
 /** AutoBattle v1.03 (MV): idle/active shortcut captions. Key identifiers stay original. */
 export class AutoBattleTranslator extends SourceTextCatalogTranslator {
@@ -34,6 +34,6 @@ export class AutoBattleTranslator extends SourceTextCatalogTranslator {
         }
     }
     enablePluginTranslation() {
-        return hookCatalogWindowNames(this, ['Window_AutoBattle']);
+        return enableScopedCatalogDrawing(this, ['Window_AutoBattle']);
     }
 }

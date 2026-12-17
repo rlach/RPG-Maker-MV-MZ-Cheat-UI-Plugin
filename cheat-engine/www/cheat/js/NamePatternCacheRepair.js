@@ -1,4 +1,5 @@
 import { parseCacheKeyForLangPair } from './TranslateCacheRuntime.js';
+import { replaceSpeakerNameText, stripSpeakerNameColors } from './SpeakerNameColor.js';
 
 // Older NW.js lacks RegExp match indices. Insert a zero-width suffix capture
 // inside group 1 instead, preserving the original match and backreferences.
@@ -99,13 +100,11 @@ export function previewNamePatternRepair(runtime, pattern) {
             const captured = match[1];
             const range = matcher.range(match, before);
             if (!captured || !range) continue;
-            const name = captured.trim();
+            const visible = stripSpeakerNameColors(captured);
+            const name = visible.trim();
             const translated = names.get(name);
             if (!translated || translated === name) continue;
-            const replacement =
-                captured.slice(0, captured.indexOf(name)) +
-                translated +
-                captured.slice(captured.indexOf(name) + name.length);
+            const replacement = replaceSpeakerNameText(captured, visible, translated);
             if (edits.length && range[0] < edits[edits.length - 1].end) continue;
             edits.push({ start: range[0], end: range[1], replacement });
         }

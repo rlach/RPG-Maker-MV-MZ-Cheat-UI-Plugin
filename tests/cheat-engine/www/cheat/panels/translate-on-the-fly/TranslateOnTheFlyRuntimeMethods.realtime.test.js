@@ -350,6 +350,33 @@ describe('TranslateOnTheFly realtime flow', () => {
         vi.unstubAllGlobals();
     });
 
+    it.each([false, true])('recovers a title background loaded before hooks (scene left: %s)', (leftTitle) => {
+        installRpgMakerGlobals();
+        const runtime = createRuntime();
+        runtime.enableImageReplacement = true;
+        const original = { _url: 'img/titles1/Start.png' };
+        const variant = { addLoadListener: vi.fn() };
+        const scene = new Scene_Title();
+        scene._backSprite1 = { bitmap: original };
+        SceneManager._scene = scene;
+        const loadBitmap = vi.fn(() => original);
+        vi.stubGlobal('ImageManager', { loadBitmap });
+        const worker = ensureImageTranslationRuntime();
+        const cached = {};
+        const find = vi.spyOn(worker, 'findReplacement').mockReturnValue(cached);
+        const translate = vi.spyOn(worker, 'translatedBitmap').mockReturnValue(variant);
+
+        translateOnTheFlyRuntimeMethods.setupTranslationHook.call(runtime);
+
+        expect(find).toHaveBeenCalledWith(runtime, 'img/titles1/', 'Start');
+        expect(translate).toHaveBeenCalledWith(cached, 0, true, original);
+        expect(loadBitmap).not.toHaveBeenCalled();
+        expect(scene._backSprite1.bitmap).toBe(original);
+        if (leftTitle) SceneManager._scene = {};
+        variant.addLoadListener.mock.lastCall[0]();
+        expect(scene._backSprite1.bitmap).toBe(leftTitle ? original : variant);
+    });
+
     it('applies image replacement once for both direct MZ URLs and folder loads', () => {
         installRpgMakerGlobals();
         const runtime = createRuntime();

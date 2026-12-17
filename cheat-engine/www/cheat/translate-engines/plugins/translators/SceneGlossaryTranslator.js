@@ -668,14 +668,15 @@ function appendEntriesFromParameters(parameters, scope, output) {
 function resolveRuntimeTranslation(translator, text, cacheTypes) {
     const runtime = translator.getRuntime();
     if (!translator.isRuntimeTranslationActive(runtime)) return text;
-    return translator.resolveRuntimeTranslation(
-        normalizeGlossaryUiText(text),
-        runtime,
-        cacheTypes,
-        {
-            requireRuntimeTranslationActive: true,
-        }
-    );
+    const source = normalizeGlossaryUiText(text);
+    if (!translator.isUsableText(source)) return text;
+    const knownSource = translator._scanEntries.some((entry) => entry.text === source);
+    if (
+        !knownSource &&
+        !cacheTypes.some((type) => runtime.hasUsableCacheValue(runtime.getCacheKey(source, type)))
+    )
+        return text;
+    return translator.resolveRuntimeTranslation(source, runtime, cacheTypes);
 }
 
 function installGlossaryDescriptionHooks(translator, glossaryWindowPrototype) {

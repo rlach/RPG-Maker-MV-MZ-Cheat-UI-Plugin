@@ -58,3 +58,69 @@ it('collects static draw payloads, half-width katakana, multiline scripts and re
     expect([...translator.entries.keys()]).toEqual(expect.arrayContaining(['ﾋﾟｱｽ','ﾃﾞｨﾙﾄﾞ','催眠スキルツリー','パーティーの並び順を','変更してください。']));
     expect(translator.entries.has('Internal selector')).toBe(false);
 });
+
+it('collects external menu texts and uses original variable values before partial display translations', async () => {
+    const translator = new SceneCustomMenuTranslator();
+    const body = '一行目\n二行目';
+    const goal = '村にいよう';
+    const note = '貝殻の説明';
+    const multilineGoal = 'ダリオに５００Ｇを返済しよう\nお金を用意して彼の家に行こう';
+    const displayedGoal = multilineGoal.replace('\n', '\n　　　');
+    const raw = String.raw`\C[27]` + body + String.raw`\C[0]`;
+    const tables = {
+        'data/Hstatus.json': {
+            goalData: { current: goal, next: multilineGoal },
+            relationData: { current: { page2Title: '思い出', countTotal: '+1' } },
+        },
+        'data/RandomNPC_BodyTexts.json': { '1': { normal: { lip: [body], lipIcon: 'Icon' } } },
+    };
+    vi.stubGlobal('window', {
+        $plugins: ['VariableAutoUpdater', 'RandomNPCBehavior'].map((name) => ({ name, status: true })),
+        $gameVariables: { _translateOriginalValue: () => raw },
+    });
+    vi.stubGlobal('fetch', async (path) => ({ ok: path in tables, text: async () => JSON.stringify(tables[path]) }));
+    await translator.collectAdditionalTexts();
+    translator.entries.set(note, { text: note });
+    const goalTemplate = '目標：\\COT[0]';
+    translator.entries.set(goalTemplate, { text: goalTemplate, parts: ['目標：', ''] });
+    translator.compileSourceEntries();
+
+    const type = translator.getCacheType();
+    const cache = new Map([
+        [type + ':' + body, 'First line\nSecond line'],
+        [type + ':' + goal, 'Stay in the village'],
+        [type + ':' + multilineGoal, 'Repay 500G to Dario \nPrepare money and go to his house'],
+        [type + ':' + goalTemplate, 'Goal: \\COT[0]'],
+        [type + ':' + note, 'Shell description'],
+    ]);
+    const runtime = {
+        engine: {},
+        isTranslationEnabled: () => true,
+        getCacheKey: (text, kind) => kind + ':' + text,
+        hasUsableCacheValue: (key) => cache.has(key),
+        translationCache: cache,
+        trackCacheKeyUsage: vi.fn(),
+    };
+    translator.getRuntime = () => runtime;
+    expect(translator.entries.has('+1')).toBe(false);
+    expect(translator.entries.has('Icon')).toBe(false);
+    const target = {
+        convertEscapeCharacters(text) {
+            return text.replace(/\\V\[47\]/gi, 'Partially translated').replace(/\\/g, '\x1b');
+        },
+        drawTextEx(text) {
+            return this.convertEscapeCharacters(text);
+        },
+    };
+    translator._installCommandWindowHooks(target);
+    expect(target.drawTextEx(String.raw`\V[47]`)).toBe('\x1bC[27]First line\nSecond line\x1bC[0]');
+    expect(target.drawTextEx(String.raw`\V[47]`)).toBe('\x1bC[27]First line\nSecond line\x1bC[0]');
+    expect(target.drawTextEx('Goal: ' + goal)).toBe('Goal: Stay in the village');
+    expect(target.drawTextEx('目標：' + displayedGoal)).toBe(
+        'Goal: Repay 500G to Dario \n　　　Prepare money and go to his house'
+    );
+    expect(translator.entries.has(displayedGoal)).toBe(false);
+    expect(target.drawTextEx('\n' + note + '\n')).toBe('\nShell description\n');
+    expect(window.$gameVariables._translateOriginalValue()).toBe(raw);
+    expect(runtime.trackCacheKeyUsage.mock.calls.some(([key]) => key.includes('Partially translated'))).toBe(false);
+});

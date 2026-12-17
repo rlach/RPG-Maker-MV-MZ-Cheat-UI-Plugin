@@ -7,6 +7,7 @@ import { MESSAGE_LOG } from './MessageLogStore.js';
 import { OBJECT_TRANSLATION_SERVICE } from './translation-runtime/ObjectTranslationService.js';
 import { ensureTranslationRuntime } from './translation-runtime/TranslationRuntime.js';
 import { createEffekseerSpeedUpdate } from './EffekseerGameSpeed.js';
+import { getRj264923SkipEntrance } from './Rj264923EventCompatibility.js';
 import {
     ensureSettingsMigration,
     getUnifiedSetting,
@@ -730,17 +731,24 @@ export class MessageCheat {
             // 여기에 skip 키 입력 체크
             if (MessageCheat.skip) {
                 this._showFast = true;
-                this._pauseSkip = true;
+                this._pauseSkip = !getRj264923SkipEntrance();
             }
         };
 
         // Skip waiting for input after displaying text
         // It seems to always run every few ms
+        const _Window_Message_isTriggered = Window_Message.prototype.isTriggered;
+        Window_Message.prototype.isTriggered = function () {
+            const entrance = this.pause && MessageCheat.skip && getRj264923SkipEntrance();
+            if (entrance) return !entrance.isMoveRouteForcing() && !entrance.isMoving();
+            return _Window_Message_isTriggered.call(this);
+        };
         const _Window_Message_updateInput = Window_Message.prototype.updateInput;
         Window_Message.prototype.updateInput = function () {
+            const entrance = MessageCheat.skip && getRj264923SkipEntrance();
             const ret = _Window_Message_updateInput.call(this);
 
-            if (this.pause && MessageCheat.skip) {
+            if (this.pause && MessageCheat.skip && !entrance) {
                 this.pause = false;
 
                 if (!this._textState) {

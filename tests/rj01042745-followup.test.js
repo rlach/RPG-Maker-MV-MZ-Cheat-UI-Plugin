@@ -47,6 +47,24 @@ it.each([false,true])('finishes an asynchronous victory after one activation and
 it('preserves pre-input startup behavior and works when optional input windows are absent',()=>{
  const manager={_phase:'start',isInputting:()=>false,clearActor:vi.fn()};prepareForcedBattleVictory({},manager);expect(manager._phase).toBe('start');expect(manager.clearActor).not.toHaveBeenCalled();
 });
+it('releases native MZ actor input without requiring the MV clearActor method', () => {
+    const { scene, manager } = battle('input', true);
+    delete manager.clearActor;
+    const actor = { setActionState: vi.fn() };
+    manager._currentActor = actor;
+    manager.cancelActorInput = function () {
+        this._currentActor?.setActionState('undecided');
+    };
+
+    prepareForcedBattleVictory(scene, manager);
+    manager.processVictory();
+    scene.updateBattleProcess();
+
+    expect(actor.setActionState).toHaveBeenCalledWith('undecided');
+    expect(manager._currentActor).toBeNull();
+    expect(manager.isInputting()).toBe(false);
+    expect(manager.rewards).toBe(1);
+});
 it('follows a displayed quest stack back to the original variable pushed into its array',async()=>{
  vi.stubGlobal('window',globalThis);vi.stubGlobal('$plugins',[{name:'DTextPicture',status:true}]);const files={CommonEvents:[null,{list:[{code:122,parameters:[1496,1496,0,4,'$gameVariables.value(1497)[$gameVariables.value(1497).length-1]']},{code:355,parameters:['$gameVariables.value(1497).push($gameVariables.value(58));']},{code:122,parameters:[58,58,0,4,JSON.stringify('進行中のクエスト')]}]}],Troops:[],MapInfos:[]};vi.stubGlobal('fetch',async path=>({ok:true,text:async()=>JSON.stringify(files[path.slice(5,-5)])}));
  const t=new PluginDisplayVariables(new SceneGlossaryTranslator()),r=runtime(t);t.displayVariables.add(1496);await t.buildCatalog();expect(t.displayVariables.has(58)).toBe(true);expect(t.entries.has('進行中のクエスト')).toBe(true);r.translationCache.set('plugin_dtext:進行中のクエスト','Active Quest');vi.stubGlobal('$gameVariables',{value:()=> '進行中のクエスト'});expect(t.withDisplay(()=>$gameVariables.value(1496))).toBe('Active Quest');expect($gameVariables.value(1496)).toBe('進行中のクエスト');

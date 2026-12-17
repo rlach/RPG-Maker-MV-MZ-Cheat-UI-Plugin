@@ -4,8 +4,34 @@ import {readOriginalPluginParameters} from '../cheat-engine/www/cheat/translate-
 import {KaniUiTranslator} from '../cheat-engine/www/cheat/translate-engines/plugins/translators/KaniUiTranslator.js';
 import {SceneGlossaryTranslator} from '../cheat-engine/www/cheat/translate-engines/plugins/translators/SceneGlossaryTranslator.js';
 import {parseExternalGlossaryText} from '../cheat-engine/www/cheat/translate-engines/plugins/translators/GlossaryExternalTexts.js';
+import {extractJavaScriptTextCatalog} from '../cheat-engine/www/cheat/translate-engines/plugins/translators/JavaScriptTextCatalog.js';
 vi.mock('../cheat-engine/www/cheat/js/translation-runtime/ObjectTranslationModalMethods.js',()=>({loadMapDataById:vi.fn(async()=>({displayName:'桜屋敷'}))}));
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
+it('collects and translates evaluated picture labels without rewriting the scripts or harvesting their output as new keys', () => {
+    const t = new KaniUiTranslator();
+    t.extractCatalog = extractJavaScriptTextCatalog;
+    t.scriptLabels = new Set();
+    t.addScriptDisplayText(String.raw`caseLabel: { "桜くち\n???"; }`);
+    const text = String.raw`\I[96]脇差  \js<\v[135] != 0 ? "\c[24]強化済\c[0]" : "未強化">`;
+    t.collectInlinePictureScripts([{ list: [
+        { code: 357, parameters: ['picture/DTextPicture', 'dText', '', { text }] },
+    ] }]);
+    t.compileSourceEntries();
+    const values = new Map([['桜くち', 'Sakura'], ['強化済', 'Upgraded'], ['未強化', 'Not upgraded']]);
+    const runtime = {
+        isTranslationEnabled: () => true,
+        getCacheKey: (source) => source,
+        hasUsableCacheValue: (key) => values.has(key),
+        translationCache: values,
+        trackCacheKeyUsage: vi.fn(),
+    };
+    t.getRuntime = () => runtime;
+    expect(t.translateScriptOutput('桜くち\n???\n\x1bc[24]強化済\x1bc[0] / 未強化')).toBe(
+        'Sakura\n???\n\x1bc[24]Upgraded\x1bc[0] / Not upgraded'
+    );
+    expect([...t.scriptLabels]).toEqual([...values.keys()]);
+    expect(runtime.trackCacheKeyUsage.mock.calls.map(([key]) => key)).toEqual([...values.keys()]);
+});
 it('reads enabled plugin parameters in subfolders while preserving full manifest paths',async()=>{
 const plugins=[{name:'System_menu/QuestSystem',status:true,parameters:{Text:'original'}},{name:'QuestSystem',status:false,parameters:{Text:'disabled'}}];
 vi.stubGlobal('fetch',async()=>({ok:true,text:async()=>`var $plugins=${JSON.stringify(plugins)};`}));

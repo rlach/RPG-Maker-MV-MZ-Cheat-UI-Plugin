@@ -27,6 +27,14 @@ vi.mock(
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Quick translation', () => {
+    it('can count actor references as pattern evidence without harvesting them as names', () => {
+        const keys = new Set(['message:ja-en-\\n[12]\nHello', 'message:ja-en-\\N[13]\nHi']);
+        const pattern = String.raw`^(\\N\[\d+\])`;
+        expect(countNamesInCache(keys, pattern, 'ja-en-').size).toBe(0);
+        expect([
+            ...countNamesInCache(keys, pattern, 'ja-en-', { includeActorReferences: true }).keys(),
+        ]).toEqual(['\\n[12]', '\\N[13]']);
+    });
     it('keeps a reliable pattern with one stray sentence ahead of a broad match', () => {
         const speakers = Array.from({ length: 20 }, (_, i) => ['Speaker ' + i, 3]);
         const reliable = {

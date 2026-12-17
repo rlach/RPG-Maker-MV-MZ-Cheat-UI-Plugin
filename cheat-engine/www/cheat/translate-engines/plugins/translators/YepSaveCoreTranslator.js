@@ -301,6 +301,7 @@ export class YepSaveCoreTranslator extends ExternBaseTranslator {
         }
 
         const original = prototype.drawText;
+        const translator = this;
         const getRuntime = this.getRuntime.bind(this);
         const isRuntimeTranslationActive = this.isRuntimeTranslationActive.bind(this);
         const translateRenderedText = this._translateRenderedText.bind(this);
@@ -315,6 +316,17 @@ export class YepSaveCoreTranslator extends ExternBaseTranslator {
                 return original.call(this, text, x, y, maxWidth, align);
             }
 
+            const map = this._saveContents?.map;
+            if (
+                map &&
+                (align === 'right' || align === 'center') &&
+                translator.isUsableText(text) &&
+                (text === map.locationDisplayName ||
+                    text === window.$dataMapInfos?.[map._mapId]?.name)
+            ) {
+                const location = translator.resolveRuntimeTranslation(text, runtime, 'map_name');
+                return original.call(this, location, x, y, maxWidth, align);
+            }
             const renderedText = translateRenderedText(text, runtime, runtimeSource);
 
             return original.call(this, renderedText, x, y, maxWidth, align);

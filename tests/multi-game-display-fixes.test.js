@@ -75,6 +75,76 @@ it('translates parenthesized cooking categories while leaving category identity 
     expect(t.translateKnownPluginText(r, '(Unknown)')).toBe('(Unknown)');
 });
 
+it('draws the recipe title from the cache populated by the synthesis command scan', () => {
+    class Base {
+        drawText(text) {
+            return text;
+        }
+    }
+    class Window_Recipe extends Base {
+        _name = '製作';
+        refresh() {
+            return this.drawText(this._name, 4, 0, 300);
+        }
+    }
+    vi.stubGlobal('window', globalThis);
+    vi.stubGlobal('Window_Base', Base);
+    const translator = new CategorySynthesisTranslator();
+    const entries = [];
+    translator.collectPluginCommandsFromList(
+        [{ code: 356, parameters: ['カテゴリ合成呼び出し 名前:製作 カテゴリ:ブーケ'] }],
+        {},
+        entries
+    );
+    expect(entries).toContainEqual(expect.objectContaining({ text: '製作', cacheType: 'command' }));
+    const r = runtime([['command:製作', 'Crafting']]);
+    vi.spyOn(translator, 'getRuntime').mockReturnValue(r);
+    translator.patchSynthesisUiTextRuntime();
+    const recipe = new Window_Recipe();
+    expect(recipe.refresh()).toBe('Crafting');
+    expect(recipe.refresh()).toBe('Crafting');
+    expect(recipe.drawText('製作', 4, 28, 300)).toBe('製作');
+    expect(recipe._name).toBe('製作');
+    expect(r.trackCacheKeyUsage.mock.calls.map(([key]) => key)).toEqual(['command:製作', 'command:製作']);
+    r.enabled = false;
+    expect(recipe.refresh()).toBe('製作');
+});
+
+it('keeps recipe categories from the original note and translates only the tab label', () => {
+    class Base {
+        drawText(text) {
+            return text;
+        }
+    }
+    class Window_SynthesisCategory extends Base {
+        _categories = ['スープ', 'ブーケ'];
+    }
+    const item = {
+        note: '<Category:Soup>',
+        _translateOriginal: { note: '<分類:スープ>' },
+        _secondaryCategories: ['Soup'],
+    };
+    vi.stubGlobal('window', globalThis);
+    vi.stubGlobal('Window_Base', Base);
+    vi.stubGlobal('SceneManager', { _scene: { _recipeWindow: {}, _categoryWindow: {}, _synthesisWindow: {} } });
+    vi.stubGlobal('DataManager', { itemSecondaryCategories: (record) => record._secondaryCategories });
+    const translator = new CategorySynthesisTranslator();
+    const r = runtime([['command:スープ', 'Soup'], ['command:ブーケ', 'Bouquet']]);
+    vi.spyOn(translator, 'getRuntime').mockReturnValue(r);
+    translator.patchDataManagerSecondaryCategoriesRuntime();
+    translator.patchSynthesisUiTextRuntime();
+
+    expect(DataManager.itemSecondaryCategories(item)).toContain('スープ');
+    expect(item._secondaryCategories).toEqual(['Soup']);
+    const tabs = new Window_SynthesisCategory();
+    expect(tabs.drawText(tabs._categories[0])).toBe('Soup');
+    expect(tabs.drawText(tabs._categories[1])).toBe('Bouquet');
+    expect(tabs._categories).toEqual(['スープ', 'ブーケ']);
+    expect(r.trackCacheKeyUsage.mock.calls.some(([key]) => key === 'command:Soup')).toBe(false);
+    r.enabled = false;
+    expect(tabs.drawText(tabs._categories[0])).toBe('スープ');
+});
+
 it('translates saved location through map_name without changing save info or layout parameters', () => {
     class Base {
         nuun_DrawSaveContentsLcation(info, ...args) {

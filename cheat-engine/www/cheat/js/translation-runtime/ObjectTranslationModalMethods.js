@@ -71,9 +71,10 @@ const DEFAULT_OBJECT_TRANSLATION_TYPE_DEFS = Object.freeze([
     { id: 'troops', label: 'Troops' },
     { id: 'otherStrings', label: 'other strings' },
     { id: 'plugins', label: 'Plugins' },
+    { id: 'images', label: 'Images' },
     {
         id: 'cacheEmptyStrings',
-        label: 'Translate all empty strings in cache (including previous errors)',
+        label: 'Translate empty text cache entries (including previous errors)',
         noDragDrop: true,
     },
 ]);

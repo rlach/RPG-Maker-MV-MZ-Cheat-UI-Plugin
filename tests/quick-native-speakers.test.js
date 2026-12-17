@@ -245,7 +245,7 @@ it('retains the continuation while another translation owns the runtime', async 
 });
 
 it.each([false, true])(
-    'shows accepted names during translation and clears the sample on exit (failure: %s)',
+    'keeps accepted name samples visible after translation ends (failure: %s)',
     async (fail) => {
         const { runtime } = setup('MV', 0, 1, true);
         let observed;
@@ -256,7 +256,7 @@ it.each([false, true])(
         await quickTranslate(runtime);
         expect(observed).toEqual([{ name: 'Alice', count: 1, group: 'Most common' }]);
         expect(getQuickTranslationState().active).toBe(false);
-        expect(getQuickTranslationState().nameSamples).toEqual([]);
+        expect(getQuickTranslationState().nameSamples).toEqual(observed);
         expect(getQuickTranslationState().suspicions).toEqual(
             fail ? null : { total: 0, issues: [] }
         );
@@ -287,7 +287,7 @@ it('continues above 33 percent even if generated regex validation fails', async 
     expect(getQuickTranslationState().continueAnyway).toBeNull();
 });
 
-it('publishes summary counts with samples and clears them after Quick Start', async () => {
+it('retains the selected pattern summary after Quick Start', async () => {
     const { runtime } = setup('MV', 0, 1, true);
     window.$dataActors = [
         null,
@@ -308,7 +308,7 @@ it('publishes summary counts with samples and clears them after Quick Start', as
         databaseCoverage: 50,
     });
     expect(samples).toEqual([]);
-    expect(getQuickTranslationState().nameSummary).toBeNull();
+    expect(getQuickTranslationState().nameSummary).toEqual(summary);
 });
 
 it('counts native names when the regex phase is skipped', async () => {
@@ -324,6 +324,7 @@ it('counts native names when the regex phase is skipped', async () => {
         nativeCount: 1,
         databaseCoverage: null,
     });
+    expect(getQuickTranslationState().nameSummary).toBeNull();
 });
 
 it('defaults to human review, previews without harvesting, and resumes once after selection', async () => {
@@ -354,7 +355,8 @@ it('defaults to human review, previews without harvesting, and resumes once afte
     expect(runtime.engine.scanForUnknownTagsAsync).toHaveBeenCalledOnce();
     expect(runtime.endNonOtfTranslationProcess).toHaveBeenCalledTimes(2);
     expect(state.patternSelection).toBeNull();
-    expect(state.nameSummary).toBeNull();
+    expect(state.selectedPattern).toBe(picker.pattern);
+    expect(state.nameSummary.patternCount).toBe(2);
 });
 
 it('keeps manual selection available while another job owns the runtime', async () => {

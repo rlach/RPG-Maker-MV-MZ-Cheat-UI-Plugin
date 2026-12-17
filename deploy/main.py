@@ -4,6 +4,7 @@ from enum import Enum
 import zipfile
 import argparse
 import json
+from pathlib import Path, PurePosixPath
 
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -106,15 +107,87 @@ def read_default_version():
     return version.strip()
 
 
+def write_cheat_payload(archive, paths, version, web_root=PurePosixPath('.')):
+    for root, dirs, files in os.walk(paths.origin.get_cheat_source_path()):
+        dirs.sort()
+        for name in sorted(files):
+            source = os.path.join(root, name)
+            relative = Path(source).relative_to(paths.origin.root_dir)
+            archive.write(source, (web_root / relative.as_posix()).as_posix())
+    archive.writestr('www/cheat-settings/', '')
+    archive.writestr((web_root / 'cheat-version-description.json').as_posix(),
+                     json.dumps({'version': f'v{version}'}, indent=2))
+
+
+def build_nwjs_patch(paths, version, manifest_path):
+    original = manifest_path.read_bytes()
+    manifest = json.loads(original.decode('utf-8-sig'))
+    main = manifest.get('main')
+    if main not in ('index.html', 'www/index.html', './index.html', './www/index.html'):
+        raise ValueError('Expected a local NW.js manifest with main set to index.html or www/index.html')
+    entry = PurePosixPath(main)
+    if not (manifest_path.parent / entry.as_posix()).is_file():
+        raise ValueError(f'Game entry point does not exist: {entry}')
+
+    bootstrap = 'cheat/init/nwjs-end.js'
+    if manifest.get('inject_js_end') or manifest.get('inject-js-end'):
+        raise ValueError('This manifest already has an end injection hook. Use the existing loader integration.')
+    manifest['inject_js_end'] = bootstrap
+    install_start = not (manifest.get('inject_js_start') or manifest.get('inject-js-start'))
+    if install_start:
+        manifest['inject_js_start'] = 'cheat/init/nwjs-start.js'
+
+    output = os.path.join(paths.deploy_output_dir, f'rpg-mv-mz-cheat-{version}-nwjs-{manifest_path.parent.name}.zip')
+    end_script = Path(SCRIPT_DIR, 'epic-mod', 'CheatEngine.js').read_text(encoding='utf-8')
+    is_main = f"decodeURIComponent(location.pathname).endsWith({json.dumps('/' + entry.as_posix())})"
+    with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        write_cheat_payload(archive, paths, version, entry.parent)
+        archive.writestr('package.json', json.dumps(manifest, ensure_ascii=False, indent=4) + '\n')
+        archive.writestr('package.json.cheat-original', original)
+        archive.writestr(bootstrap, f'if ({is_main}) {{\n{end_script}\n}}\n')
+        if install_start:
+            archive.writestr(manifest['inject_js_start'],
+                             f'if ({is_main}) window.chromiumFetch ??= window.fetch.bind(window);\n')
+    return output
+
+
+def build_epic_mod(paths, version):
+    output = os.path.join(paths.deploy_output_dir, f'rpg-mz-cheat-{version}-epic-mod.zip')
+    with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        write_cheat_payload(archive, paths, version)
+        archive.writestr('mods/cheat-engine/mod.json', json.dumps({
+            'id': 'cheat-engine',
+            'name': 'Cheat Engine',
+            'version': version,
+            'autoReplacePlugins': False,
+            'plugins': [{'file': 'js/plugins/CheatEngine.js'}],
+        }, indent=2))
+        archive.write(os.path.join(SCRIPT_DIR, 'epic-mod', 'CheatEngine.js'),
+                      'mods/cheat-engine/js/plugins/CheatEngine.js')
+    return output
+
+
 if __name__ == '__main__':
     # parse args
     parser = argparse.ArgumentParser(description='RPG Maker MV/MZ cheat deploy maker')
     parser.add_argument('--version', required=False, type=str, help='version of deployment')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--epic-mod', action='store_true', help='build a ZIP for an existing Epic Mod Loader installation')
+    mode.add_argument('--nwjs-manifest', type=Path, help='build a patch ZIP from an MV/MZ game package.json')
     args = parser.parse_args()
     version = args.version or read_default_version()
 
     paths = Paths()
     os.makedirs(paths.deploy_output_dir, exist_ok=True)
+    if args.epic_mod:
+        print(build_epic_mod(paths, version))
+        raise SystemExit(0)
+    if args.nwjs_manifest:
+        try:
+            print(build_nwjs_patch(paths, version, args.nwjs_manifest.resolve()))
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        raise SystemExit(0)
 
     # Clean up temp directory at the start to avoid conflicts
     if os.path.exists(paths.temp_root_path):

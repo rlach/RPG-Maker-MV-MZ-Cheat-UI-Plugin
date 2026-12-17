@@ -187,7 +187,11 @@ declare interface Window {
     SceneCheat?: any;
     Scene_Base?: any;
     Scene_Options?: any;
+    Scene_FastTravel?: any;
     Scene_Menu?: any;
+    NovelEngine?: any;
+    ScenarioPack?: any;
+    Opening?: any;
     Scene_Shop?: any;
     Scene_Battle?: any;
     Scene_Equip?: any;
@@ -219,6 +223,12 @@ declare interface Window {
     Spriteset_Map?: any;
     DataManager?: any;
     Scene_Map?: any;
+    PluginManagerEx?: { convertEscapeCharactersEx(text: string, ...args: unknown[]): string };
+    Scene_Config?: { prototype: { create(): void; update(): void } };
+    InfoPopup?: { _renderPage(...args: unknown[]): void };
+    ConfirmDialog?: { show(...args: unknown[]): void };
+    TimeMachinePicker?: { show(...args: unknown[]): void };
+    ClosedRoomNotice?: { show(...args: unknown[]): void };
     Window_MenuEx?: any;
     Window_Base?: any;
     Window_Selectable?: any;
@@ -232,6 +242,7 @@ declare interface Window {
     Sprite_Character?: any;
     MUUI_Localization?: any;
     Window_SavefileList?: any;
+    Window_History?: any;
     Window_EroStaNPC?: any;
     Window_Options?: any;
     Window_MenuCommand?: any;
@@ -258,6 +269,7 @@ declare interface Window {
     Window_SoloStatus?: any;
     Window_SoloEquip?: any;
     Window_Help?: any;
+    Window_PictureGalleryList?: any;
     Window_CustomMenuCommand?: any;
     Window_CustomMenu?: any;
     Window_CustomMenuDataList?: any;
@@ -323,6 +335,7 @@ declare function RYBA_GetItemDescription(item: any): string;
 // FTKR CustomSimpleActorStatus presentation entry points (MV).
 interface Window_Base {
     drawCssActorEquip(actor: any, x: number, y: number, width: number, equipId: number): number;
+    drawGreedNeedText?(y: number, rate: number): number;
     drawCssProfile(actor: any, x: number, y: number, width: number): number;
 }
 

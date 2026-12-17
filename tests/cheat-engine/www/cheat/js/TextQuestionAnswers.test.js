@@ -9,6 +9,16 @@ import {
 const command = (code, indent, ...parameters) => ({ code, indent, parameters });
 
 describe('text question answers', () => {
+    it('recognizes numeric codes from equality checks on the input variable', () => {
+        const list = [
+            command(103, 0, 1, 4),
+            command(111, 0, 1, 1, 0, 905, 0),
+            command(412, 0),
+            command(111, 0, 1, 1, 0, 500, 1),
+            command(412, 0),
+        ];
+        expect(collectTextQuestionAnswers(list, 0)).toEqual([905]);
+    });
     it('collects original values from the paths checked by the event on every scan', () => {
         const list = [
             command(303, 0, 9, 4),
@@ -86,7 +96,16 @@ describe('text question answers', () => {
                 return true;
             }
         }
-        vi.stubGlobal('window', { Game_Interpreter: Interpreter, Scene_Name: SceneName });
+        const submit = { value: '' };
+        Interpreter.prototype._inputForm = function () {
+            submit.value = '\u6c7a\u5b9a';
+            return 'form opened';
+        };
+        vi.stubGlobal('window', {
+            Game_Interpreter: Interpreter,
+            Scene_Name: SceneName,
+            document: { getElementById: (id) => id === '_111_submit' ? submit : null },
+        });
         try {
             const { installTextQuestionInput } =
                 await import('../../../../../cheat-engine/www/cheat/js/translation-runtime/TextQuestionInput.js');
@@ -118,6 +137,8 @@ describe('text question answers', () => {
             }
             expect(trackCacheKeyUsage.mock.calls).toEqual([['choice:てんし'], ['choice:てんし']]);
             enabled = false;
+            expect(interpreter._inputForm()).toBe('form opened');
+            expect(submit.value).toBe('OK');
             interpreter.command303();
             expect(nextScene.maxLength).toBe(4);
             nextScene._editWindow = { _name: 'Angel' };

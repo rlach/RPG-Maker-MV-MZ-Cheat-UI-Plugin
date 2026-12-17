@@ -38,7 +38,7 @@ export default {
           class="font-weight-bold"
           :color="action.color"
           :disabled="action.requiresCheckbox && !checkboxChecked"
-          @click="action.action">
+          @click="action.action($event, checkboxChecked)">
           <v-icon
             v-if="!action.iconRight"
             class="mr-1">

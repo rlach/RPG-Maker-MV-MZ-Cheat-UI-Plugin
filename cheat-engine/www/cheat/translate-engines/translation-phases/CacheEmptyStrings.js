@@ -31,7 +31,7 @@ export class CacheEmptyStrings extends BasePhase {
                 runtime.sourceLang,
                 runtime.targetLang
             );
-            if (!parsed) {
+            if (!parsed || parsed.type === 'images') {
                 continue;
             }
 

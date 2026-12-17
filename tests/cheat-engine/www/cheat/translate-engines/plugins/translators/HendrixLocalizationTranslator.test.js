@@ -67,7 +67,10 @@ function fixture() {
         },
         engine: { addPluginTags: vi.fn() },
         translationCache: new Map(),
-        getCacheKey: (text, type) => `${type}:${text}`,
+        getCacheKey: (text, type) => {
+            if (typeof type !== 'string' || !type) throw new Error('Expected an explicit cache type');
+            return `${type}:${text}`;
+        },
         getMessageCacheKey: (text) => `message_portrait:${text}`,
         setCacheValue(key, value) {
             this.translationCache.set(key, value);

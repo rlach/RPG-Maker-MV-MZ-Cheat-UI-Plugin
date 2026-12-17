@@ -95,7 +95,7 @@ export function spineSectionBox(section, box) {
     );
 }
 
-export function buildSpineSectionTasks(atlases, entries) {
+export function buildSpineSectionTasks(atlases, entries, needsReview = (box) => box.review) {
     const tasks = new Map();
     const skipped = new Set(
         atlases
@@ -106,10 +106,11 @@ export function buildSpineSectionTasks(atlases, entries) {
         for (const { key, sections } of pages) {
             if (skipped.has(key)) continue;
             const record = entries.get(key);
+            if (record?.accepted) continue;
             for (const section of sections.values()) {
                 const state = record?.spineSections?.[section.id];
                 const dirty = record?.boxes.some(
-                    (box) => box.review && spineSectionBox(section, box)
+                    (box) => needsReview(box) && spineSectionBox(section, box)
                 );
                 if (state?.complete && !dirty && record.imageReviewStage !== 'detect') continue;
                 tasks.set('\0' + key + '\0' + section.id, { key, name, section });

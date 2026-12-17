@@ -314,6 +314,7 @@ export class TranslationBatchManager {
 
         return {
             translationPhaseLabel: request.translationPhaseLabel || options.translationPhaseLabel,
+            requestOptions: options.requestOptions,
             stepLabel: request.stepLabel || options.stepLabel,
             backgroundJob: hasOwn(request, 'backgroundJob')
                 ? !!request.backgroundJob
@@ -577,7 +578,7 @@ export class TranslationBatchManager {
             let interruptedForCurrentMap = false;
 
             for (let i = 0; i < batches.length; i++) {
-                if (this.isQueueAbortRequested()) {
+                if (entryOptions.requestOptions?.signal?.aborted || this.isQueueAbortRequested()) {
                     const skippedFailures = [];
                     for (let r = i; r < batches.length; r++) {
                         for (const skippedItem of batches[r]) {
@@ -593,7 +594,12 @@ export class TranslationBatchManager {
                     }
 
                     if (skippedFailures.length > 0) {
-                        this.applyBatchTranslationResults([], skippedFailures);
+                        const current = strategy?.filterResults?.(
+                            this.runtime,
+                            [],
+                            skippedFailures
+                        );
+                        this.applyBatchTranslationResults([], current?.failures ?? skippedFailures);
                         phaseFailures += skippedFailures.length;
                         this.progressTracker.addTotalErrors(skippedFailures.length);
                     }
@@ -642,6 +648,7 @@ export class TranslationBatchManager {
                               )
                             : await this.runtime.engine.batchTranslate(batch, {
                                   backgroundJob: false,
+                                  requestOptions: entryOptions.requestOptions,
                                   boxingMode: !!entryOptions.boxingMode,
                                   boxingSystemMessage: entryOptions.boxingSystemMessage || '',
                               });
@@ -667,6 +674,13 @@ export class TranslationBatchManager {
                             error.code === LLM_CONNECTION_ERROR ? LLM_CONNECTION_ERROR : null,
                     }));
                 }
+
+                if (strategy?.filterResults)
+                    ({ successes, failures } = strategy.filterResults(
+                        this.runtime,
+                        successes,
+                        failures
+                    ));
 
                 for (const success of successes) {
                     allSuccesses.push(success);
@@ -764,7 +778,12 @@ export class TranslationBatchManager {
                     }
 
                     if (skippedFailures.length > 0) {
-                        this.applyBatchTranslationResults([], skippedFailures);
+                        const current = strategy?.filterResults?.(
+                            this.runtime,
+                            [],
+                            skippedFailures
+                        );
+                        this.applyBatchTranslationResults([], current?.failures ?? skippedFailures);
                     }
 
                     phaseFailures += skippedFailuresCount;

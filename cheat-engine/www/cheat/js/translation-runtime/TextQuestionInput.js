@@ -17,7 +17,7 @@ function fillAnswer(edit, text) {
     edit.refresh();
 }
 
-function mountAnswerOverlay(document, scene, getOptions) {
+function mountAnswerOverlay(document, getOptions, selectAnswer) {
     const overlay = document.createElement('div');
     overlay.style.cssText =
         'position:fixed;bottom:8px;left:8px;z-index:1001;display:flex;flex-wrap:wrap;gap:6px;max-width:90vw';
@@ -51,7 +51,7 @@ function mountAnswerOverlay(document, scene, getOptions) {
         });
         if (expanded) {
             for (const { label } of getOptions()) {
-                button(label, () => fillAnswer(scene._editWindow, label));
+                button(label, () => selectAnswer(label));
             }
         }
     };
@@ -67,11 +67,72 @@ function mountAnswerOverlay(document, scene, getOptions) {
     };
 }
 
+function installNumberQuestionInput(root, interpreter) {
+    const numberInput = root.Window_NumberInput?.prototype;
+    if (!numberInput || !interpreter.setupNumInput) return;
+
+    const pending = new WeakMap();
+    const overlays = new WeakMap();
+    const removeOverlay = (window) => {
+        overlays.get(window)?.remove();
+        overlays.delete(window);
+    };
+    const setup = interpreter.setupNumInput;
+    interpreter.setupNumInput = function (...args) {
+        const result = setup.apply(this, args);
+        pending.set(root.$gameMessage, collectTextQuestionAnswers(this._list, this._index));
+        return result;
+    };
+    const start = numberInput.start;
+    numberInput.start = function (...args) {
+        const result = start.apply(this, args);
+        removeOverlay(this);
+        const answers = pending.get(root.$gameMessage);
+        pending.delete(root.$gameMessage);
+        if (answers?.length) {
+            overlays.set(
+                this,
+                mountAnswerOverlay(
+                    root.document,
+                    () =>
+                        answers.map((answer) => ({
+                            label: String(answer).padStart(this._maxDigits, '0'),
+                        })),
+                    (label) => {
+                        if (!this.active) return;
+                        this._number = Number(label);
+                        this.refresh();
+                    }
+                )
+            );
+        }
+        return result;
+    };
+    for (const method of ['close', 'destroy']) {
+        const original = numberInput[method];
+        if (!original) continue;
+        numberInput[method] = function (...args) {
+            removeOverlay(this);
+            return original.apply(this, args);
+        };
+    }
+}
+
 export function installTextQuestionInput(runtime) {
     const root = getRootWindow();
     const interpreter = root.Game_Interpreter?.prototype;
     const scene = root.Scene_Name?.prototype;
     if (!interpreter || !scene || !shouldApplyHook('CHEAT_TEXT_QUESTION_INPUT')) return;
+    installNumberQuestionInput(root, interpreter);
+    const inputForm = interpreter._inputForm;
+    if (typeof inputForm === 'function') {
+        interpreter._inputForm = function (...args) {
+            const result = inputForm.apply(this, args);
+            const submit = root.document.getElementById('_111_submit');
+            if (submit?.value === '\u6c7a\u5b9a') submit.value = 'OK';
+            return result;
+        };
+    }
 
     const questions = new WeakMap();
     const translationActive = () => isTranslationActive(runtime, { includeBackground: false });
@@ -129,8 +190,10 @@ export function installTextQuestionInput(runtime) {
         if (!question) return result;
 
         question.active = translationActive();
-        question.overlay = mountAnswerOverlay(root.document, this, () =>
-            question.active ? question.translated : question.source
+        question.overlay = mountAnswerOverlay(
+            root.document,
+            () => (question.active ? question.translated : question.source),
+            (label) => fillAnswer(this._editWindow, label)
         );
         return result;
     };

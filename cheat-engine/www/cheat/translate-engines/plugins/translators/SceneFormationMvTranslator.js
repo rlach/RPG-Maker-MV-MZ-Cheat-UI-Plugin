@@ -1,7 +1,7 @@
 import { SourceTextCatalogTranslator } from '../SourceTextCatalogTranslator.js';
-import { hookCatalogWindowNames } from '../ScopedCatalogDrawing.js';
+import { enableScopedCatalogDrawing } from '../ScopedCatalogDrawing.js';
 import { readOriginalPluginParameters } from './TranslatorHelpers.js';
-/** SceneFormation (MV): party/reserve headers and formation command. */
+/** SceneFormation v1.097 (MV): party/reserve headers and formation command. */
 export class SceneFormationMvTranslator extends SourceTextCatalogTranslator {
     getPluginName() {
         return 'SceneFormation';
@@ -34,6 +34,6 @@ export class SceneFormationMvTranslator extends SourceTextCatalogTranslator {
         }
     }
     enablePluginTranslation() {
-        return hookCatalogWindowNames(this, ['Window_FormationName', 'Window_FormationStatus']);
+        return enableScopedCatalogDrawing(this, ['Window_FormationName', 'Window_FormationStatus']);
     }
 }

@@ -82,6 +82,21 @@ it('uses official profile precedence and leaves concurrently edited values untou
     expect(() => applyNamePatternRepair(runtime, plan)).toThrow('Language pair changed');
 });
 
+it('repairs names using plain cache keys while preserving color tags and dialogue', () => {
+    runtime.translationCache.set('actor_name:ja-en-受付嬢', 'Receptionist');
+    const key = 'message:ja-en-colored';
+    const before = String.raw`\N<  \C[6]受付嬢\c[0]  >\C[3]Welcome! 受付嬢`;
+    const after = String.raw`\N<  \C[6]Receptionist\c[0]  >\C[3]Welcome! 受付嬢`;
+    runtime.translationCache.set(key, before);
+    runtime.translationCache.set('message:ja-en-inline-color', String.raw`\n<受\c[6]付嬢>Welcome!`);
+
+    const plan = previewNamePatternRepair(runtime, pattern);
+    expect(plan.changes.find((change) => change.cacheKey === key)).toMatchObject({ before, after });
+    expect(plan.changes.at(-1).after).toBe(String.raw`\n<R\c[6]eceptionist>Welcome!`);
+    applyNamePatternRepair(runtime, plan);
+    expect(previewNamePatternRepair(runtime, pattern).changes).toEqual([]);
+});
+
 it('opens an accurate confirmation without writes and applies only through the confirm action', async () => {
     const panel = (await import('../cheat-engine/www/cheat/panels/TranslateNamesPanel.js')).default;
     const context = { namePattern: pattern, refresh: vi.fn() };
@@ -145,9 +160,17 @@ it('rerandomizes the highlighted name repair example without changing the plan o
     const initial = context.nameRepairPreview.before;
     panel.methods.recycleNameRepairExample.call(context);
     expect(context.nameRepairPreview.before).not.toBe(initial);
-    expect(context.nameRepairPreview.beforeParts.map(part => part.text).join('')).toBe(context.nameRepairPreview.before);
-    expect(context.nameRepairPreview.afterParts.map(part => part.text).join('')).toBe(context.nameRepairPreview.after);
-    expect(context.nameRepairPreview.beforeParts.filter(part => part.changed).map(part => part.text)).toEqual(['ユージン']);
+    expect(context.nameRepairPreview.beforeParts.map((part) => part.text).join('')).toBe(
+        context.nameRepairPreview.before
+    );
+    expect(context.nameRepairPreview.afterParts.map((part) => part.text).join('')).toBe(
+        context.nameRepairPreview.after
+    );
+    expect(
+        context.nameRepairPreview.beforeParts
+            .filter((part) => part.changed)
+            .map((part) => part.text)
+    ).toEqual(['ユージン']);
     expect(context._namePatternRepairPlan).toBe(plan);
     expect(runtime.translationCache).toEqual(before);
     expect(runtime.persistCache).not.toHaveBeenCalled();

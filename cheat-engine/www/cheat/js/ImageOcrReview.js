@@ -87,6 +87,9 @@ export function applyImageOcrCorrections(
                 ...region,
                 lock,
                 detectedText,
+                ...(typeof correction === 'string' && detectedText !== box.detectedText?.trim()
+                    ? { origin: 'llm' }
+                    : {}),
                 review: false,
                 isUnreadable:
                     correction === null ||
@@ -98,41 +101,6 @@ export function applyImageOcrCorrections(
     });
 }
 
-export function renderOcrReviewSheet(document, image, boxes) {
-    const columns = Math.min(3, boxes.length);
-    const cellWidth = 304;
-    const cellHeight = 118;
-    const canvas = document.createElement('canvas');
-    canvas.width = columns * cellWidth;
-    canvas.height = Math.ceil(boxes.length / columns) * cellHeight;
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#eeeeee';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.font = 'bold 16px sans-serif';
-    const width = image.naturalWidth || image.width;
-    const height = image.naturalHeight || image.height;
-    boxes.forEach(({ id, polygon }, index) => {
-        const xs = polygon.map(([x]) => x);
-        const ys = polygon.map(([, y]) => y);
-        const left = Math.max(0, Math.floor(Math.min(...xs)) - 4);
-        const top = Math.max(0, Math.floor(Math.min(...ys)) - 4);
-        const w = Math.min(width, Math.ceil(Math.max(...xs)) + 4) - left;
-        const h = Math.min(height, Math.ceil(Math.max(...ys)) + 4) - top;
-        const x = (index % columns) * cellWidth + 4;
-        const y = Math.floor(index / columns) * cellHeight;
-        const scale = Math.min((cellWidth - 8) / w, (cellHeight - 24) / h);
-        context.fillStyle = '#111111';
-        context.fillText('Region ' + id, x, y + 18);
-        context.fillStyle = '#ff00ff';
-        context.fillRect(x, y + 23, w * scale, h * scale);
-        context.drawImage(image, left, top, w, h, x, y + 23, w * scale, h * scale);
-    });
-    try {
-        return canvas.toDataURL('image/png');
-    } finally {
-        canvas.width = canvas.height = 0;
-    }
-}
 export function imageCorrectionSchema(ids, allowAdditions) {
     const decision = {
         type: 'object',
@@ -143,9 +111,10 @@ export function imageCorrectionSchema(ids, allowAdditions) {
             text: { type: 'string' },
         },
     };
-    return {
+    const withText = {
         type: 'object',
         properties: {
+            type: { type: 'string', enum: ['text', 'mixed'] },
             ...Object.fromEntries(ids.map((id) => ['r' + id, decision])),
             ...(allowAdditions
                 ? {
@@ -169,8 +138,19 @@ export function imageCorrectionSchema(ids, allowAdditions) {
                   }
                 : {}),
         },
-        required: [...ids.map((id) => 'r' + id), ...(allowAdditions ? ['add'] : [])],
+        required: ['type', ...ids.map((id) => 'r' + id), ...(allowAdditions ? ['add'] : [])],
         additionalProperties: false,
+    };
+    return {
+        anyOf: [
+            {
+                type: 'object',
+                properties: { type: { type: 'string', const: 'image-only' } },
+                required: ['type'],
+                additionalProperties: false,
+            },
+            withText,
+        ],
     };
 }
 
@@ -178,14 +158,18 @@ export function parseImageCorrection(text, ids, allowAdditions) {
     const response = StreamJsonParser.parseObjectStrict(
         text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')
     );
+    if (response.type === 'image-only') return { type: 'image-only' };
+    if (response.type !== 'text' && response.type !== 'mixed')
+        throw new Error('Invalid OCR image type');
     const expected = new Set(ids.map((id) => 'r' + id));
     const unexpected = Object.keys(response).filter(
-        (key) => !(allowAdditions && key === 'add') && !expected.has(key)
+        (key) => key !== 'type' && !(allowAdditions && key === 'add') && !expected.has(key)
     );
     if (unexpected.length)
         throw new Error('Unexpected OCR response keys: ' + unexpected.join(', '));
     if (allowAdditions && !Array.isArray(response.add)) throw new Error('Invalid OCR add array');
     const result = {
+        type: response.type,
         keep: [],
         unreadable: [],
         remove: [],

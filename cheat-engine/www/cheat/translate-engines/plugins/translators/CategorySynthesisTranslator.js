@@ -1017,7 +1017,7 @@ export class CategorySynthesisTranslator extends ExternBaseTranslator {
 
         DataManager.itemSecondaryCategories = function (item) {
             const categories = originalItemSecondaryCategories.apply(this, arguments);
-            if (!Array.isArray(categories) || categories.length === 0) {
+            if (!Array.isArray(categories)) {
                 return categories;
             }
 
@@ -1051,8 +1051,20 @@ export class CategorySynthesisTranslator extends ExternBaseTranslator {
                 merged.push(key);
             };
 
-            for (const category of categories) {
+            const originalNote = item?._translateOriginal?.note || '';
+            const originalCategories = Array.from(
+                originalNote.matchAll(/<(?:分類|Category):([^>\r\n]+)>/g),
+                (match) => match[1]
+            );
+            const translatedOriginals = new Set(
+                originalCategories.map((category) =>
+                    runtime.translationCache.get(runtime.getCacheKey(category, COMMAND_CACHE_TYPE))
+                )
+            );
+            for (const category of new Set([...originalCategories, ...categories])) {
                 pushUnique(category);
+                if (!originalCategories.includes(category) && translatedOriginals.has(category))
+                    continue;
 
                 const canonical = toCanonicalCategoryKey(category);
                 // Keep non-builtin categories untouched (e.g. Cooking) to preserve
@@ -1513,7 +1525,19 @@ export class CategorySynthesisTranslator extends ExternBaseTranslator {
             if (translator.isRuntimeTranslationActive(runtime) && typeof text === 'string') {
                 const ctorName = this?.constructor?.name || '';
                 if (targetWindowNames.has(ctorName)) {
-                    const translated = translator.translateKnownPluginText(runtime, text);
+                    const isTitle = ctorName === 'Window_Recipe' && y === 0 && text === this._name;
+                    const isTab =
+                        ctorName === 'Window_SynthesisCategory' && this._categories?.includes(text);
+                    const title =
+                        isTitle || isTab
+                            ? translator.resolveRuntimeTranslation(
+                                  text,
+                                  runtime,
+                                  COMMAND_CACHE_TYPE
+                              )
+                            : text;
+                    const translated =
+                        title === text ? translator.translateKnownPluginText(runtime, text) : title;
                     if (translated !== text) {
                         arguments[0] = translated;
                     }

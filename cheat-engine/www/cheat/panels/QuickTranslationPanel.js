@@ -96,7 +96,7 @@ export default {
                 </div>
                 <v-btn v-if="status.continueAnyway" class="mt-2" color="warning"
                     :disabled="status.active || !!status.patternSelection" @click="status.continueAnyway()">
-                    Continue anyway
+                    Continue without pattern
                 </v-btn>
                 <div v-if="status.patternSelection" class="mt-3">
                     <div class="d-flex align-center ga-2">
@@ -106,26 +106,29 @@ export default {
                         <v-btn size="small" variant="text" aria-label="Next pattern"
                             :disabled="status.patternSelection.busy" @click="status.patternSelection.move(1)">›</v-btn>
                     </div>
-                    <div v-if="status.patternSelection.recommendedPattern && status.patternSelection.pattern === status.patternSelection.recommendedPattern" class="text-caption text-primary">AI suggestion</div>
-                    <div v-if="!status.patternSelection.recommendedPattern" class="text-caption">AI did not recommend a usable pattern. Review the candidates or test your own.</div>
+                    <div v-if="!status.patternSelection.isOwn && status.patternSelection.recommendedPattern && status.patternSelection.pattern === status.patternSelection.recommendedPattern" class="text-caption text-primary">Best existing option according to AI</div>
                     <template v-if="status.patternSelection.isOwn">
-                        <v-text-field :model-value="status.patternSelection.pattern"
-                            label="Name pattern (capture group 1)" variant="outlined" density="compact"
-                            :disabled="status.patternSelection.busy" @keydown.stop
-                            @update:model-value="status.patternSelection.edit($event)" />
-                        <v-btn size="small" :disabled="status.patternSelection.busy" @click="patternPickerOpen = true">Select starting pattern</v-btn>
-                        <v-btn size="small" :disabled="status.patternSelection.busy" @click="status.patternSelection.test()">Test</v-btn>
-                        <v-btn size="small" @click="examplesOpen = true">Show message examples</v-btn>
-                        <v-btn size="small" :loading="status.patternSelection.busy" :disabled="status.active"
-                            @click="status.patternSelection.suggest()">Ask AI for a suggestion</v-btn>
+                        <div class="d-flex align-center ga-2">
+                            <v-text-field :model-value="status.patternSelection.pattern"
+                                label="Name pattern (capture group 1)" variant="outlined" density="compact"
+                                hide-details :disabled="status.patternSelection.busy" @keydown.stop
+                                @update:model-value="status.patternSelection.edit($event)" />
+                            <v-btn size="small" :disabled="status.patternSelection.busy" @click="patternPickerOpen = true">Select starting pattern</v-btn>
+                        </div>
+                        <div class="d-flex flex-wrap ga-2 mt-2">
+                            <v-btn size="small" :disabled="status.patternSelection.busy" @click="status.patternSelection.test()">Test</v-btn>
+                            <v-btn size="small" :loading="status.patternSelection.busy" :disabled="status.active"
+                                @click="status.patternSelection.suggest()">Let AI create pattern</v-btn>
+                        </div>
                     </template>
                     <pre v-else class="text-caption" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ status.patternSelection.pattern }}</pre>
                     <div v-if="status.patternSelection.error" class="text-error" role="alert">{{ status.patternSelection.error }}</div>
-                    <div class="mt-2">
+                    <div class="d-flex flex-wrap ga-2 mt-2">
                         <v-btn color="primary" size="small" :disabled="status.patternSelection.busy || !status.patternSelection.canSelect"
                             @click="status.patternSelection.select()">Select this pattern</v-btn>
                         <v-btn variant="text" size="small" :disabled="status.patternSelection.busy"
-                            @click="status.patternSelection.skip()">{{ status.patternSelection.skipLabel }}</v-btn>
+                            @click="status.patternSelection.skip()">Continue without pattern</v-btn>
+                        <v-btn variant="text" size="small" @click="examplesOpen = true">Show message examples</v-btn>
                         <v-btn variant="text" size="small" @click="status.patternSelection.cancel()">Cancel</v-btn>
                     </div>
                 </div>
@@ -150,13 +153,14 @@ export default {
                         </v-card-actions>
                     </v-card>
                 </v-dialog>
-                <div v-if="(status.active || status.patternSelection) && status.nameSummary" class="mt-3">
+                <div v-if="(status.active || status.patternSelection || status.selectedPattern) && status.nameSummary" class="mt-3">
+                    <div v-if="status.selectedPattern" style="overflow-wrap: anywhere">Selected pattern: <code>{{ status.selectedPattern }}</code></div>
                     <div>Names found by selected pattern: {{ status.nameSummary.patternCount ?? '—' }}</div>
                     <div>Database names: {{ status.nameSummary.databaseCount }}</div>
                     <div>Built-in MZ names: {{ status.nameSummary.nativeCount }}</div>
                     <div>Database name coverage by pattern: {{ status.nameSummary.databaseCoverage == null ? '—' : status.nameSummary.databaseCoverage.toFixed(1) + '%' }}</div>
                 </div>
-                <v-table v-if="(status.active || status.patternSelection) && status.nameSummary?.patternCount != null" density="compact" class="mt-3">
+                <v-table v-if="(status.active || status.patternSelection || status.selectedPattern) && status.nameSummary?.patternCount != null" density="compact" class="mt-3">
                     <caption class="text-left">Detected speaker-name samples</caption>
                     <thead><tr><th scope="col">Frequency</th><th scope="col">Name</th><th scope="col">Occurrences</th></tr></thead>
                     <tbody>

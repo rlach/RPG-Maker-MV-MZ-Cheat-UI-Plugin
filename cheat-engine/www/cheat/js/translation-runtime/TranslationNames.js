@@ -1,5 +1,6 @@
 import { nameIsTag } from '../EventCommandTraversal.js';
 import { getRootWindow } from '../RootWindowState.js';
+import { stripSpeakerNameColors } from '../SpeakerNameColor.js';
 import { PLUGIN_TRANSLATOR_REGISTRY } from '../../translate-engines/plugins/PluginTranslatorRegistry.js';
 
 export function getTranslationNames(runtime) {
@@ -28,7 +29,12 @@ export function findNamesInCache(cache, pattern, languagePrefix = '') {
     return new Set(countNamesInCache(cache, pattern, languagePrefix).keys());
 }
 
-export function countNamesInCache(cache, pattern, languagePrefix = '') {
+export function countNamesInCache(
+    cache,
+    pattern,
+    languagePrefix = '',
+    { includeActorReferences = false } = {}
+) {
     const regex = new RegExp(pattern, 'gi');
     const names = new Map();
     for (const key of cache.keys()) {
@@ -42,8 +48,12 @@ export function countNamesInCache(cache, pattern, languagePrefix = '') {
             : payload.replace(/^[a-z]{2}(?:-[A-Za-z]{2})?-[a-z]{2}(?:-[A-Za-z]{2})?-/, '');
         const namesInEntry = new Set();
         for (const match of text.matchAll(regex)) {
-            const name = match[1]?.replace(/\\c\[\d+\]/gi, '').trim();
-            if (name && !nameIsTag(name)) namesInEntry.add(name);
+            const name = stripSpeakerNameColors(match[1] ?? '').trim();
+            if (
+                name &&
+                (!nameIsTag(name) || (includeActorReferences && /^\\N\[\d+\]$/i.test(name)))
+            )
+                namesInEntry.add(name);
         }
         for (const name of namesInEntry) names.set(name, (names.get(name) || 0) + 1);
     }

@@ -56,7 +56,7 @@ vi.mock('../../../../../cheat-engine/www/cheat/js/TranslateCacheRuntime.js', () 
 }));
 vi.mock('../../../../../cheat-engine/www/cheat/js/ScreenDumpRuntime.js', () => ({
     ensureScreenDumpRuntime: () => ({
-        listImageFolders: () => ['pictures', 'system', 'battlebacks1'],
+        listImageFolders: () => ['pictures', 'system', 'battlebacks1', 'animations'],
     }),
 }));
 
@@ -185,10 +185,10 @@ describe('image cache lifecycle', () => {
 
         const translation = mount(ImageTranslationPanel);
         expect(translation.panel.selectedFolders).toEqual(['pictures', '']);
-        translation.panel.saveFolderSelection(['system']);
+        translation.panel.saveFolderSelection(['animations']);
         translation.app.unmount();
         const restored = mount(ImageTranslationPanel);
-        expect(restored.panel.selectedFolders).toEqual(['system']);
+        expect(restored.panel.selectedFolders).toEqual(['animations']);
         restored.panel.saveFolderSelection([]);
         restored.app.unmount();
         const empty = mount(ImageTranslationPanel);
@@ -297,6 +297,8 @@ it('copies a region and pastes its natural size onto a different image', () => {
             ],
             origin: 'human',
             lock: 'geometry',
+            review: false,
+            manualOcr: 'done',
         },
     ]);
     expect(editor.selectBox).toHaveBeenCalledWith(8);
@@ -308,6 +310,13 @@ it('copies a region and pastes its natural size onto a different image', () => {
         [60, 45],
         [40, 45],
     ]);
+    worker.regionClipboard = { polygon: source.polygon, shape: 'rectangle' };
+    methods.handleRegionShortcut.call(editor, event('v'));
+    expect(editor.save.mock.calls.at(-1)[0][1]).toMatchObject({
+        origin: 'human',
+        review: false,
+        manualOcr: 'paddle',
+    });
 });
 
 it('confirms bulk actions with the full selection and clears it after success', () => {
@@ -351,6 +360,50 @@ it('confirms bulk actions with the full selection and clears it after success', 
     }
 });
 
+it.each([false, true])(
+    'deletes folder images with include accepted set to %s',
+    (includeAccepted) => {
+        const pending = 'pictures/nested/pending';
+        const accepted = 'pictures/accepted';
+        const outside = 'system/outside';
+        const store = {
+            language: 'en',
+            entries: new Map([
+                [pending, {}],
+                [accepted, { accepted: true }],
+                [outside, {}],
+            ]),
+        };
+        const panel = {
+            runtime: { targetLang: 'en' },
+            worker: {
+                store: () => store,
+                listCachedImages: () => [...store.entries.keys()],
+                deleteCachedImages: vi.fn(),
+            },
+            undoHistory: [pending, accepted, outside].map((key) => ({ key })),
+            deleteAndSelectNeighbor: (_keys, remove) => remove(),
+            refreshCache: vi.fn(),
+        };
+        const show = vi.spyOn(ConfirmDialog, 'show').mockImplementation(() => {});
+        try {
+            ImageCachePanel.methods.confirmDeleteFolder.call(panel, { key: 'pictures' });
+            const dialog = show.mock.lastCall[0];
+            expect(dialog.checkboxLabel).toBe('Also remove accepted images');
+            dialog.actions[1].action(undefined, includeAccepted);
+            expect(panel.worker.deleteCachedImages).toHaveBeenCalledWith(
+                store,
+                includeAccepted ? [pending, accepted] : [pending]
+            );
+            expect(panel.undoHistory.map(({ key }) => key)).toEqual(
+                includeAccepted ? [outside] : [accepted, outside]
+            );
+        } finally {
+            show.mockRestore();
+        }
+    }
+);
+
 it.each([
     [['current'], 'next'],
     [['current', 'next'], 'previous'],
@@ -358,6 +411,15 @@ it.each([
     [['next'], 'current'],
 ])('selects the nearest surviving visible image after deleting %j', (keys, expected) => {
     const panel = {
+        ...ImageCachePanel.methods,
+        expanded: new Set(),
+        searchCollapsed: new Set(),
+        get cacheTree() {
+            return this.rows;
+        },
+        get cachedKeys() {
+            return this.rows.filter(({ folder }) => !folder).map(({ key }) => key);
+        },
         rows: [
             { key: 'previous' },
             { key: 'current' },
@@ -376,6 +438,39 @@ it.each([
         if (keys.includes(panel.selectedKey)) panel.selectedKey = '';
     });
     expect(panel.selectedKey).toBe(expected);
+});
+
+it('reopens the renamed range and selects its new first image after deletion', () => {
+    const panel = {
+        ...ImageCachePanel.methods,
+        cachedKeys: [
+            ...Array.from({ length: 52 }, (_, index) => 'pictures/Jinh' + (index + 2)),
+            'titles/title01',
+        ],
+        expanded: new Set(['pictures', '\0pictures/Jinh2', 'titles']),
+        searchCollapsed: new Set(),
+        selectedKey: 'pictures/Jinh2',
+        get cacheTree() {
+            return buildImageCacheTree(this.cachedKeys);
+        },
+        get rows() {
+            return ImageCachePanel.computed.rows.call(this);
+        },
+        refreshCache() {
+            this.selectedKey = '';
+        },
+        selectRow({ key }) {
+            this.selectedKey = key;
+        },
+    };
+
+    panel.deleteAndSelectNeighbor([panel.selectedKey], () => {
+        panel.cachedKeys.shift();
+    });
+
+    expect(panel.selectedKey).toBe('pictures/Jinh3');
+    expect(panel.expanded.has('\0pictures/Jinh3')).toBe(true);
+    expect(panel.rows.some(({ key }) => key === panel.selectedKey)).toBe(true);
 });
 
 it('zooms around the pointer and resets to fit instead of natural size', () => {

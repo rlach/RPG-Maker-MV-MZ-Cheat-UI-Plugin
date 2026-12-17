@@ -27,14 +27,23 @@ import { OtakuAdvTranslator } from './translators/OtakuAdvTranslator.js';
 import { VisuTutorialPanelTranslator } from './translators/VisuTutorialPanelTranslator.js';
 import { VisuCommonEventMenuTranslator } from './translators/VisuCommonEventMenuTranslator.js';
 import { SvrUiTranslator } from './translators/SvrUiTranslator.js';
+import {
+    CustomHpTextTranslator,
+    CustomMpTextTranslator,
+} from './translators/CustomResourceTextTranslator.js';
 import { ExpandStatusSceneTranslator } from './translators/ExpandStatusSceneTranslator.js';
 import { SceneFormationMvTranslator } from './translators/SceneFormationMvTranslator.js';
 import { AutoBattleTranslator } from './translators/AutoBattleTranslator.js';
+import { TmGreedShopTranslator } from './translators/TmGreedShopTranslator.js';
+import { TmSecondNameTranslator } from './translators/TmSecondNameTranslator.js';
+import { TentaMessageTablesTranslator } from './translators/TentaMessageTablesTranslator.js';
+import { FramelessChoiceListTranslator } from './translators/FramelessChoiceListTranslator.js';
 import { AnTaresTranslator } from './translators/AnTaresTranslator.js';
 import { AltWindowTextMoveTranslator } from './translators/AltWindowTextMoveTranslator.js';
 import { VisuProximityMessagesTranslator } from './translators/VisuProximityMessagesTranslator.js';
 import { VisuEventLabelsTranslator } from './translators/VisuEventLabelsTranslator.js';
 import { NuunOptionExTranslator } from './translators/NuunOptionExTranslator.js';
+import { GfKatyHistoryTranslator } from './translators/GfKatyHistoryTranslator.js';
 import { SaveFileExtrasTranslator } from './translators/SaveFileExtrasTranslator.js';
 import { TatsuBlackJackTranslator } from './translators/TatsuBlackJackTranslator.js';
 import { TatsuPokerGamesTranslator } from './translators/TatsuPokerGamesTranslator.js';
@@ -139,6 +148,7 @@ import { MapTravelSelectTranslator } from './translators/MapTravelSelectTranslat
 import { SoloPortraitMenuTranslator } from './translators/SoloPortraitMenuTranslator.js';
 import { NYAInfoMenuWindowTranslator } from './translators/NYAInfoMenuWindowTranslator.js';
 import { VitsunoDifficultyTranslator } from './translators/VitsunoDifficultyTranslator.js';
+import { VitsunoPictureGalleryTranslator } from './translators/VitsunoPictureGalleryTranslator.js';
 import { AnimationMapNameTranslator } from './translators/AnimationMapNameTranslator.js';
 import { Inn15DayUiTranslator } from './translators/Inn15DayUiTranslator.js';
 import { CeliaDungeonUiTranslator } from './translators/CeliaDungeonUiTranslator.js';
@@ -228,6 +238,11 @@ import { DarkPlasmaCharacterTextTranslator } from './translators/DarkPlasmaChara
 import { DescriptionExtendTranslator } from './translators/DescriptionExtendTranslator.js';
 import { DTextPictureTranslator } from './translators/DTextPictureTranslator.js';
 import { DynamicDatabaseTranslator } from './translators/DynamicDatabaseTranslator.js';
+import {
+    SkmEquipinfoWindowTranslator,
+    SceneSkillLearningListTranslator,
+    SealActorCommandTranslator,
+} from './translators/EquipmentAndSkillDisplayTranslators.js';
 import { EquipInfoAllViewTranslator } from './translators/EquipInfoAllViewTranslator.js';
 import { EquipAndShopStatusRTranslator } from './translators/EquipAndShopStatusRTranslator.js';
 import { EventLabelTranslator } from './translators/EventLabelTranslator.js';
@@ -292,6 +307,7 @@ import { RecollectionModeTranslator } from './translators/RecollectionModeTransl
 import { RecollectionModeMZTranslator } from './translators/RecollectionModeMZTranslator.js';
 import { EquipSceneExtensionTranslator } from './translators/EquipScene_ExtensionTranslator.js';
 import { SceneCustomMenuTranslator } from './translators/SceneCustomMenuTranslator.js';
+import { FastTravelSystemTranslator } from './translators/FastTravelSystemTranslator.js';
 import { SeedPresserUITranslator } from './translators/SeedPresserUITranslator.js';
 import { GraphicalDesignModeTranslator } from './translators/GraphicalDesignModeTranslator.js';
 import { RJ01716681UITranslator } from './translators/RJ01716681UITranslator.js';
@@ -378,6 +394,10 @@ import { ProfileExtendTranslator } from './translators/ProfileExtendTranslator.j
 import { ResidentWindowTranslator } from './translators/ResidentWindowTranslator.js';
 import { TrapWindowTranslator } from './translators/TrapWindowTranslator.js';
 import { TarPkTranslator } from './translators/TarPkTranslator.js';
+import { NovelEngineSpeakerTranslator } from './translators/NovelEngineSpeakerTranslator.js';
+import { SummerVacationUiTranslator } from './translators/SummerVacationUiTranslator.js';
+import { SophiaMenuRecordTranslator } from './translators/SophiaMenuRecordTranslator.js';
+import { AltMenuScreen2MzTranslator } from './translators/AltMenuScreen2MzTranslator.js';
 import { SaveNameInputTranslator } from './translators/SaveNameInputTranslator.js';
 import { MiniInformationWindowTranslator } from './translators/MiniInformationWindowTranslator.js';
 import { SRDHUDMakerTranslator } from './translators/SRDHUDMakerTranslator.js';
@@ -431,6 +451,7 @@ class PluginTranslatorRegistry {
             SoloPortraitMenuTranslator,
             MapTravelSelectTranslator,
             VitsunoDifficultyTranslator,
+            VitsunoPictureGalleryTranslator,
             DarkPlasmaAutoLineBreakTranslator,
             AltWindowTextMoveTranslator,
             MessagePlusTranslator,
@@ -504,9 +525,15 @@ class PluginTranslatorRegistry {
             TMLogWindowTranslator,
             TMCardTranslator,
             AnTaresTranslator,
+            CustomHpTextTranslator,
+            CustomMpTextTranslator,
             ExpandStatusSceneTranslator,
             SceneFormationMvTranslator,
             AutoBattleTranslator,
+            TmGreedShopTranslator,
+            TmSecondNameTranslator,
+            TentaMessageTablesTranslator,
+            FramelessChoiceListTranslator,
             TMBunnyTouchTranslator,
             TrpCustomWindowTranslator,
             GachaTranslator,
@@ -608,6 +635,9 @@ class PluginTranslatorRegistry {
             BbTextExTranslator,
             DTextPictureTranslator,
             DynamicDatabaseTranslator,
+            SkmEquipinfoWindowTranslator,
+            SceneSkillLearningListTranslator,
+            SealActorCommandTranslator,
             EquipInfoAllViewTranslator,
             EquipAndShopStatusRTranslator,
             EventLabelTranslator,
@@ -635,6 +665,7 @@ class PluginTranslatorRegistry {
             EquipSceneExtensionTranslator,
             KanjiPartyChangeTranslator,
             KOriginalMenuScreenTranslator,
+            GfKatyHistoryTranslator,
             SaveFileExtrasTranslator,
             KmsMapActiveMessageTranslator,
             KmsQuickNotificationTranslator,
@@ -708,6 +739,10 @@ class PluginTranslatorRegistry {
             ResidentWindowTranslator,
             TrapWindowTranslator,
             TarPkTranslator,
+            NovelEngineSpeakerTranslator,
+            SummerVacationUiTranslator,
+            SophiaMenuRecordTranslator,
+            AltMenuScreen2MzTranslator,
             RecollectionForMZTranslator,
             RecollectionModeTranslator,
             RecollectionModeMZTranslator,
@@ -717,6 +752,7 @@ class PluginTranslatorRegistry {
             SaveNameInputTranslator,
             SaveLoadConfirmTranslator,
             SceneCustomMenuTranslator,
+            FastTravelSystemTranslator,
             SeedPresserUITranslator,
             GraphicalDesignModeTranslator,
             RJ01716681UITranslator,

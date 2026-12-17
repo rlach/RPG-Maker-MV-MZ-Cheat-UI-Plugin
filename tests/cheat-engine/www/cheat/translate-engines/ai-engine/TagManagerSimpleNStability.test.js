@@ -3,6 +3,20 @@ import { TagManager } from '../../../../../../cheat-engine/www/cheat/translate-e
 import { TAG_TYPE } from '../../../../../../cheat-engine/www/cheat/translate-engines/ai-engine/constants.js';
 
 describe('TagManager simpleN stability', () => {
+    it('accepts a description heading with fewer newlines when consistency is disabled', () => {
+        const manager = new TagManager(null);
+        manager.setSimpleNConfig({ consistencyMode: 'none' });
+        const { tagCounts, caseMap } = manager.preprocessTags('Heading\nFirst line\nSecond line');
+
+        const result = manager.postprocessTags(
+            'Description Tag:⟪TAG:sn⟫First and second line',
+            tagCounts,
+            caseMap
+        );
+
+        expect(result.valid).toBe(true);
+        expect(result.text).toBe('Description Tag:\nFirst and second line');
+    });
     it('keeps newline tag id fixed as sn even when another tag prefers sn', () => {
         const tagManager = new TagManager(null);
 

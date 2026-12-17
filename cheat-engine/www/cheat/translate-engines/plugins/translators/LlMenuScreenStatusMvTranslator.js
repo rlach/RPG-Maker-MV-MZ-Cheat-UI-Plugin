@@ -1,5 +1,6 @@
 import { SourceTextCatalogTranslator } from '../SourceTextCatalogTranslator.js';
 import { readJavaScriptLiteralData } from './JavaScriptTextCatalog.js';
+import { readOriginalPluginEventLists } from './TranslatorHelpers.js';
 
 /** LL_MenuScreenStatusMV (MV): drawn status labels and event-updated actor profiles/nicknames.
  * Resolve presentation at every read; never replace the actor's saved source fields.
@@ -14,6 +15,14 @@ export class LlMenuScreenStatusMvTranslator extends SourceTextCatalogTranslator 
     getCacheType() {
         return 'plugin_ll_menu_screen_status_mv';
     }
+    shouldScanEventData() {
+        return false;
+    }
+
+    async collectAdditionalTexts() {
+        for (const list of await readOriginalPluginEventLists()) this.collectCommandTexts(list);
+    }
+
     collectCommandTexts(list = []) {
         super.collectCommandTexts(list);
         for (const command of list) {
@@ -49,14 +58,18 @@ export class LlMenuScreenStatusMvTranslator extends SourceTextCatalogTranslator 
             const original = actor[method];
             actor[method] = function (...args) {
                 const source = original.apply(this, args);
-                return translator.resolveRuntimeTranslation(
-                    source,
-                    translator.getRuntime(),
-                    [type, translator.getCacheType()],
-                    {
-                        requireRuntimeTranslationActive: true,
-                    }
-                );
+                const runtime = translator.getRuntime();
+                if (!translator.isRuntimeTranslationActive(runtime)) return source;
+                const authored = this.actor?.()?._translateOriginal?.[method];
+                const canonical =
+                    translator.isUsableText(authored) &&
+                    runtime.translationCache.get(runtime.getCacheKey(authored, type)) === source
+                        ? authored
+                        : source;
+                return translator.resolveRuntimeTranslation(canonical, runtime, [
+                    type,
+                    translator.getCacheType(),
+                ]);
             };
         }
         return true;

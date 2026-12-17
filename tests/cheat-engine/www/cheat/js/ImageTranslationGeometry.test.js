@@ -204,7 +204,7 @@ it('applies corrections by fixed ID while enforcing each lock and removing prote
     const options = { lockedThreshold: 0.9, removeNumberOnly: false };
     const result = applyImageOcrCorrections(boxes, { 6: null, 5: null, 3: 'wrong', 2: 'fixed', 1: null }, options);
     expect(result.map(({ id }) => id)).toEqual([2, 3, 5, 6]);
-    expect(result[0]).toMatchObject({ polygon, lock: 'geometry', detectedText: 'fixed', isUnreadable: false });
+    expect(result[0]).toMatchObject({ polygon, lock: 'geometry', detectedText: 'fixed', isUnreadable: false, origin: 'llm' });
     expect(result[1].detectedText).toBe('confirmed');
     expect(result[2].isUnreadable).toBe(true);
     expect(result[3]).toMatchObject({ lock: 'none', isUnreadable: true });
@@ -231,17 +231,22 @@ it('adds missed OCR regions only in free space or where a region was removed', (
     expect(addMissingOcrRegions(original.slice(0, 1), adds, original, 100, 100)
         .map(({ id, detectedText }) => [id, detectedText]))
         .toEqual([[4, undefined], [10, 'replaces removed region'], [11, 'touching edge'], [12, '火'], [13, '水！']]);
-    expect(() => parseImageCorrection('{"kbase":[]}', [4], true)).toThrow('Unexpected OCR response keys: kbase');
+    expect(() => parseImageCorrection('{"type":"mixed","kbase":[]}', [4], true)).toThrow('Unexpected OCR response keys: kbase');
 });
 
 it('requires a decision for every OCR region and drops empty unlocked results', () => {
-    const empty = '{}';
-    expect(imageCorrectionSchema([17], false).properties).not.toHaveProperty('add');
-    expect(imageCorrectionSchema([17], true).required).toContain('add');
-    expect(() => parseImageCorrection('{"add":[]}', [17], false)).toThrow('Unexpected OCR response keys: add');
+    const empty = '{"type":"text"}';
+    const [imageOnly, withText] = imageCorrectionSchema([17], false).anyOf;
+    expect(Object.keys(imageOnly.properties)).toEqual(['type']);
+    expect(imageOnly.properties.type.const).toBe('image-only');
+    expect(Object.keys(withText.properties)).toEqual(['type', 'r17']);
+    expect(imageCorrectionSchema([17], true).anyOf[1].required).toEqual(['type', 'r17', 'add']);
+    expect(parseImageCorrection('{"type":"image-only","r17":{},"add":[]}', [17], true)).toEqual({ type: 'image-only' });
+    expect(() => parseImageCorrection('{"type":"unknown"}', [17], false)).toThrow('Invalid OCR image type');
+    expect(() => parseImageCorrection('{"type":"mixed","add":[]}', [17], false)).toThrow('Unexpected OCR response keys: add');
     expect(() => parseImageCorrection(empty, [17], false)).toThrow('omitted region 17');
-    expect(parseImageCorrection('{"r17":{"action":"remove","text":""}}', [17], false).remove).toEqual([17]);
-    expect(() => parseImageCorrection('{"r17":{"action":"keep","text":""},"r17":{"action":"remove","text":""}}', [17], false))
+    expect(parseImageCorrection('{"type":"text","r17":{"action":"remove","text":""}}', [17], false).remove).toEqual([17]);
+    expect(() => parseImageCorrection('{"type":"mixed","r17":{"action":"keep","text":""},"r17":{"action":"remove","text":""}}', [17], false))
         .toThrow('duplicate_key');
     const boxes = [
         { id: 17, lock: 'none', detectedText: ' ', confidence: 0.75 },
