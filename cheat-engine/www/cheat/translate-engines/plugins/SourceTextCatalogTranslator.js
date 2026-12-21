@@ -1,9 +1,11 @@
+import { isIdentifierFragment } from './DisplaySourceText.js';
 import { escapeCatalogPattern } from './translators/JavaScriptTextCatalog.js';
 import {
     getCatalogDrawingContext,
     withCatalogDrawing,
     resolveOtherCatalogSource,
     resolveNormalizedCatalogSource,
+    resolveDecoratedLabels,
 } from './CatalogDrawingContext.js';
 import { preserveNativeBitmapText } from './BitmapTextCompatibility.js';
 import { BasePluginTranslator } from './BasePluginTranslator.js';
@@ -36,7 +38,10 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
 
     async precomputeCounts() {
         if (this.scanPromise) return this.scanPromise;
-        this.scanPromise = this.buildCatalog();
+        this.scanPromise = this.buildCatalog().catch((error) => {
+            this.scanPromise = null;
+            throw error;
+        });
         return this.scanPromise;
     }
 
@@ -205,7 +210,9 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
     resolveEscapeConvertedText(converted, runtime) {
         const escape = String.fromCharCode(27);
         const source = converted.split(escape).join('\\');
-        const translated = this.resolveText(source, runtime);
+        const resolved = this.resolveText(source, runtime);
+        const translated =
+            resolved === source ? resolveDecoratedLabels(this, source, runtime) : resolved;
         return translated === source ? converted : translated.split('\\').join(escape);
     }
 
@@ -257,9 +264,14 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
             if (normalized !== text) return normalized;
         }
         if (allowFragments && this.fragmentPattern)
-            return text.replace(this.fragmentPattern, (source) =>
-                this.resolveRuntimeTranslation(source, runtime, this.getTextCacheTypes(source))
-            );
+            return text.replace(this.fragmentPattern, (source, index) => {
+                if (isIdentifierFragment(text, index, source)) return source;
+                return this.resolveRuntimeTranslation(
+                    source,
+                    runtime,
+                    this.getTextCacheTypes(source)
+                );
+            });
         return text;
     }
 
@@ -369,11 +381,19 @@ export class SourceTextCatalogTranslator extends BasePluginTranslator {
         window.Window_Message.prototype.startMessage = function (...args) {
             const message = window.$gameMessage;
             const sourceTexts = message._texts;
-            const source = sourceTexts.join('\n');
-            const translated = translator.isCatalogMessageSource(source)
-                ? translator.resolveText(source, translator.getRuntime(), 0, false)
-                : source;
-            if (translated !== source) message._texts = translated.split('\n');
+            if (translator.isComposedMessage?.(sourceTexts)) {
+                const runtime = translator.getRuntime();
+                if (translator.isRuntimeTranslationActive(runtime))
+                    message._texts = sourceTexts.map((line) =>
+                        line.trim() ? translator.resolveText(line, runtime, 0, false) : line
+                    );
+            } else {
+                const source = sourceTexts.join('\n');
+                const translated = translator.isCatalogMessageSource(source)
+                    ? translator.resolveText(source, translator.getRuntime(), 0, false)
+                    : source;
+                if (translated !== source) message._texts = translated.split('\n');
+            }
             try {
                 return start.apply(this, args);
             } finally {

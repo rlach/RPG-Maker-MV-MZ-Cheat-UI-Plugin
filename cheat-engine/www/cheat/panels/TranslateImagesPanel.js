@@ -1,3 +1,8 @@
+import {
+    ensureImageTranslationRuntime,
+    IMAGE_TRANSLATION_EVENT,
+} from '../js/ImageTranslationRuntime.js';
+import { subscribeRootWindowEvent } from '../js/RootWindowState.js';
 import { Alert } from '../js/AlertHelper.js';
 import { ensureTranslationRuntime } from '../js/translation-runtime/TranslationRuntime.js';
 import {
@@ -19,7 +24,7 @@ export default {
 
     <v-card-text class="pt-0 pb-2">
         <div class="text-caption mb-2">
-            Select folders or images from the game image directory and export decoded PNG files to translation cache.
+            Select images to register in Image Cache or export as physical PNG files.
         </div>
 
 
@@ -35,6 +40,7 @@ export default {
                 @keydown.stop>
             </v-select>
 
+            <v-select v-model="exportMode" :items="[{title:'To cache',value:'cache'},{title:'To files',value:'files'}]" label="Destination" density="compact" hide-details :disabled="isExportInProgress" />
             <v-btn
                 color="primary"
                 :disabled="isExportButtonDisabled()"
@@ -81,6 +87,7 @@ export default {
         return {
             languageOptions: [],
             selectedTargetLang: 'en',
+            exportMode: 'cache',
             sourceImageRootDisplay: '',
             sourceFiles: Object.freeze([]),
             selectedFiles: new Set(),
@@ -175,6 +182,9 @@ export default {
                 this.appliedFilter = value;
             }, 180);
         },
+        exportMode() {
+            this.refreshExportedFiles();
+        },
         selectedTargetLang() {
             this.refreshExportedFiles();
         },
@@ -207,6 +217,9 @@ export default {
             if (['image-sent', 'image-removed', 'completed', 'failed'].includes(reason))
                 this.refreshExportedFiles();
         });
+        this.unsubscribeRegistry = subscribeRootWindowEvent(IMAGE_TRANSLATION_EVENT, () =>
+            this.refreshExportedFiles()
+        );
         this.refreshFolderTree();
         this.refreshExportStatus();
         this._progressPollIntervalId = setInterval(() => {
@@ -216,6 +229,7 @@ export default {
 
     beforeUnmount() {
         this.unsubscribeExporter();
+        this.unsubscribeRegistry();
         clearTimeout(this._filterTimeout);
         if (this._progressPollIntervalId) {
             clearInterval(this._progressPollIntervalId);
@@ -261,12 +275,18 @@ export default {
         },
         refreshExportedFiles() {
             if (!this._imageExporterRuntime) return;
+            const worker = ensureImageTranslationRuntime();
+            const store = worker.store(this._runtime, this.selectedTargetLang);
+            if (this.exportMode === 'cache') {
+                this.exportedFiles = new Set(worker.listCachedImages(store));
+                return;
+            }
             const root = this.getCacheRoot();
             this.exportedFiles = new Set(
                 root
                     ? this._imageExporterRuntime
                           .collectSourceImageFiles(root)
-                          .filter((file) => /\.png$/i.test(file))
+                          .filter((file) => /\.(?:png|webp)$/i.test(file))
                           .map(toLogicalRelativePath)
                     : []
             );
@@ -309,7 +329,7 @@ export default {
         exportButtonLabel() {
             return this.isExportInProgress
                 ? `Exporting. Progress: ${this.exportProcessedCount} of ${this.exportTotalCount}`
-                : `Decompress images to png (${this.selectedExportFiles.length})`;
+                : `${this.exportMode === 'cache' ? 'Add to cache' : 'Export PNG files'} (${this.selectedExportFiles.length})`;
         },
 
         refreshExportStatus() {
@@ -340,6 +360,19 @@ export default {
             const cacheRoot = this.getCacheRoot();
 
             try {
+                const worker = ensureImageTranslationRuntime();
+                if (worker.resetting) throw new Error('Image cache maintenance is running');
+                worker.store(this._runtime, this.selectedTargetLang);
+                if (this.exportMode === 'cache') {
+                    worker.addImagesToCache(
+                        this._runtime,
+                        selectedFiles.map(toLogicalRelativePath),
+                        this.selectedTargetLang
+                    );
+                    this.refreshExportedFiles();
+                    Alert.info('Images registered in cache without copying files', null, 2200);
+                    return;
+                }
                 const exportPromise = this._imageExporterRuntime.startExport({
                     sourceRoot,
                     cacheRoot,

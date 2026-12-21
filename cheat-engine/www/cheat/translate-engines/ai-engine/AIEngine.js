@@ -6,6 +6,7 @@ import {
     getForeignScriptPattern,
     isCutOffTranslation,
 } from './TranslationSuspicions.js';
+import { compactJsonKeyParts } from './CompactJsonKeys.js';
 import { TagSyntax } from './TagSyntax.js';
 import { translationTaskbarFor } from '../../js/TranslationTaskbar.js';
 import { LlmConnectionError, LLM_CONNECTION_ERROR } from './LlmConnectionError.js';
@@ -367,12 +368,12 @@ class AIEngine extends BaseTranslationEngine {
         }
 
         if (
-            config.translationMode === 'rubyBase' &&
+            (config.translationMode === 'rubyBase' || config.translationMode === 'rubyBaseFirst') &&
             normalized.type === 'withCustomParameter' &&
             normalized.style === 'escape' &&
             normalized.bracket === '['
         ) {
-            normalized.translationMode = 'rubyBase';
+            normalized.translationMode = config.translationMode;
         }
         normalized.alwaysTranslate = config.alwaysTranslate === true;
         normalized.alwaysAddToKnowledgeBase = config.alwaysAddToKnowledgeBase === true;
@@ -801,49 +802,12 @@ class AIEngine extends BaseTranslationEngine {
         const safeItem = item || {};
         const rawType = String(safeItem.type || '').toLowerCase();
 
-        // Keep message/speaker/choice compact and sequential as before.
-        if (
-            rawType === 'message' ||
-            rawType === 'message_portrait' ||
-            rawType === 'scroll_text' ||
-            rawType === 'speaker' ||
-            rawType === 'choice'
-        ) {
+        const parts = compactJsonKeyParts(rawType);
+        if (!parts) {
             return `${TYPE_TO_TAG[rawType] || 'm'}${fallbackIndex}`;
         }
 
-        const match = rawType.match(/^([a-z0-9]+)_(.+)$/);
-        if (!match) {
-            return `${TYPE_TO_TAG[rawType] || 'm'}${fallbackIndex}`;
-        }
-
-        const baseType = match[1];
-        const field = match[2];
-
-        const baseMap = {
-            item: 'i',
-            skill: 's',
-            armor: 'a',
-            weapon: 'w',
-            class: 'c',
-            enemy: 'e',
-            actor: 'r',
-            map: 'mp',
-            state: 'st',
-        };
-
-        const fieldMap = {
-            name: 'n',
-            description: 'd',
-            note: 't',
-            nickname: 'nn',
-            profile: 'p',
-            message1: 'm1',
-            message2: 'm2',
-        };
-
-        const shortBase = baseMap[baseType] || baseType.slice(0, 1) || 'x';
-        const shortField = fieldMap[field] || field.slice(0, 2) || 'v';
+        const { baseType, field, shortBase, shortField } = parts;
 
         if (!this._jsonObjectIndexByType) {
             this._jsonObjectIndexByType = new Map();

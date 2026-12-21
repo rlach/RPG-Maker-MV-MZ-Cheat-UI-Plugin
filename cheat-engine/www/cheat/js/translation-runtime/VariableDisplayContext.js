@@ -2,6 +2,11 @@ import { isTranslationActive } from '../CommandTranslationManager.js';
 import { resolveReferenceName, resolveInsertedReferences } from './VariableEscapeText.js';
 let depth = 0;
 const wrapped = new WeakSet();
+const displayRewriters = new Set();
+
+export function registerVariableDisplayRewriter(rewrite) {
+    displayRewriters.add(rewrite);
+}
 
 export function isVariableDisplayContext() {
     return depth > 0;
@@ -21,6 +26,9 @@ function wrapDisplayContextMethod(prototype, method, runtime) {
     if (typeof original !== 'function' || wrapped.has(original)) return;
     const replacement = function (...args) {
         return withVariableDisplayContext(() => {
+            if (method === 'convertEscapeCharacters' && typeof args[0] === 'string') {
+                for (const rewrite of displayRewriters) args[0] = rewrite(args[0]);
+            }
             const result = original.apply(this, args);
             if (method !== 'convertEscapeCharacters' || !runtime || !isTranslationActive(runtime))
                 return result;

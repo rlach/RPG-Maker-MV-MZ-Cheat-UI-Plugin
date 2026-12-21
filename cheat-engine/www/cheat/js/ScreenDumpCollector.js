@@ -81,9 +81,13 @@ function buildExternalExportRelativePath(displayPath) {
     return `_external/${safeSegments.join('/')}.png`;
 }
 
+function imageResourcePath(value) {
+    return /^(?:[a-z]:\\|\\\\)/i.test(value) ? value.split('?')[0] : value.split(/[?#]/)[0];
+}
+
 export function originalImagePathFromCache(rawUrl) {
     if (typeof rawUrl !== 'string') return null;
-    const pathname = decodeRelativePath(toPosixPath(rawUrl.split(/[?#]/)[0]));
+    const pathname = decodeRelativePath(toPosixPath(imageResourcePath(rawUrl)));
     const translated =
         /(?:^|\/)cheat-settings\/translate-cache\/(?:img\/[^/]+\/|image-translation\/[^/]+\/assets\/|[^/]+\/)(.+)$/i.exec(
             pathname
@@ -110,7 +114,7 @@ export function normalizeImageResourceUrl(rawUrl) {
         return null;
     }
 
-    const withoutQuery = trimmed.split(/[?#]/)[0];
+    const withoutQuery = imageResourcePath(trimmed);
     if (!withoutQuery) {
         return null;
     }
@@ -153,7 +157,9 @@ export function normalizeImageResourceUrl(rawUrl) {
             key: `img/${logicalRelativePath}`,
             displayPath,
             logicalRelativePath,
-            exportRelativePath: `${logicalRelativePath}.png`,
+            exportRelativePath: /\.webp$/i.test(relativeUnderImg)
+                ? relativeUnderImg
+                : logicalRelativePath + '.png',
             rawUrl: trimmed,
         };
     }

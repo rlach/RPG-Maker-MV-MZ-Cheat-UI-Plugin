@@ -143,6 +143,28 @@ it('keeps the name visible when v1.1.0 parses names after conversion in startMes
     expect(message._nameWindow.name).toBe('ボク');
 });
 
+it('resolves actor references in name boxes even with a stale literal cache entry', () => {
+    const { Message, translator, runtime } = setup();
+    vi.stubGlobal('$gameMessage', { _translateOriginalText: '\\N<\\N[1]>Hello' });
+    runtime.translationCache.set('actor_name:\\N[1]', '\\N[1]');
+    runtime.hasUsableCacheValue = (key) => runtime.translationCache.has(key);
+    translator.enablePluginTranslation();
+    const message = new Message();
+    message.createSubWindows();
+    message._nameWindow.actorName = vi.fn(() => 'Lily');
+    expect(message.convertEscapeCharacters('\\N<\\N[1]>Hello')).toBe('Hello');
+    expect(message._nameWindow.name).toBe('Lily');
+    expect(message._nameWindow.actorName).toHaveBeenCalledWith(1);
+    expect(runtime.trackCacheKeyUsage).not.toHaveBeenCalled();
+    const entries = [];
+    translator.collectNamesFromCommandList(
+        [{ code: 401, parameters: ['\\N<\\N[1]>Hello'] }],
+        {},
+        entries
+    );
+    expect(entries).toEqual([]);
+});
+
 it('keeps name escape expansion, ESC inputs, multiple tags and original OFF behavior', () => {
     const { Message, translator, runtime } = setup();
     translator.enablePluginTranslation();

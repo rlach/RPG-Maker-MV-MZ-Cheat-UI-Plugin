@@ -11,7 +11,7 @@ import {
 const cacheStore = vi.hoisted(() => ({
     settings: {},
     entries: new Map([
-        ['pictures/menu', { cached: true, boxes: [{ id: 1 }, { id: 2, translation: 'Selected' }] }],
+        ['pictures/menu', { inCache: true, width: 100, height: 100, boxes: [{ id: 1 }, { id: 2, translation: 'Selected' }] }],
     ]),
 }));
 
@@ -25,6 +25,12 @@ vi.mock('../../../../../cheat-engine/www/cheat/js/ImageTranslationRuntime.js', (
     IMAGE_TRANSLATION_EVENT: 'image-translation',
     DEFAULT_IMAGE_LOCKED_THRESHOLD: 0.9,
     ensureImageTranslationRuntime: () => ({
+        status: { running: false },
+        pendingImageCounts: () => ({
+            byFolder: new Map([['pictures', 4], ['animations', 2], ['', 1]]),
+            selectable: new Map([['pictures', 3], ['animations', 2], ['', 1]]),
+            alwaysIncluded: 1,
+        }),
         store: () => cacheStore,
         saveSettings: (store, settings) => {
             store.settings = settings;
@@ -84,6 +90,46 @@ describe('image cache lifecycle', () => {
         expect(first.panel.selectedBox).toBeUndefined();
         first.panel.selectRow({ folder: true, key: 'pictures' });
         first.panel.selectRow({ key: 'pictures/menu' });
+        expect(first.panel.selectedId).toBe(1);
+        first.panel.swipeMode = true;
+        first.panel.selectRow({ key: 'pictures/menu' });
+        expect(first.panel.selectedId).toBeNull();
+        expect(first.panel.group).toEqual([]);
+        first.panel.selectBox(2);
+        expect(first.panel.selectedId).toBe(2);
+        first.panel.swipeMode = false;
+        first.panel.selectRow({ key: 'pictures/menu' });
+        expect(first.panel.selectedId).toBe(1);
+        const states = [];
+        const stop = context.Vue.watchEffect(() => {
+            states.push([Boolean(first.panel.sourcePreview), first.panel.drag?.polygon[1][0]]);
+        });
+        first.panel.sourcePreview = {};
+        await context.Vue.nextTick();
+        first.panel.drag = {
+            draft: 'rectangle',
+            polygon: [
+                [0, 0],
+                [10, 0],
+            ],
+        };
+        await context.Vue.nextTick();
+        first.panel.drag.polygon = [
+            [0, 0],
+            [60, 0],
+        ];
+        await context.Vue.nextTick();
+        first.panel.drag = null;
+        await context.Vue.nextTick();
+        stop();
+        expect(states).toEqual([
+            [false, undefined],
+            [true, undefined],
+            [true, 10],
+            [true, 60],
+            [true, undefined],
+        ]);
+        first.panel.sourcePreview = null;
         first.panel.selectBox(2);
         first.panel.viewMode = 'preview';
         first.panel.warningThreshold = '0,75';
@@ -185,7 +231,12 @@ describe('image cache lifecycle', () => {
 
         const translation = mount(ImageTranslationPanel);
         expect(translation.panel.selectedFolders).toEqual(['pictures', '']);
+        await vi.waitFor(() => expect(translation.panel.pendingTotal).toBe(5));
+        expect(translation.panel.countedFolders.map(({ title }) => title)).toEqual([
+            'pictures (4)', 'system (0)', 'battlebacks1 (0)', 'animations (2)', 'Images directly in img (1)',
+        ]);
         translation.panel.saveFolderSelection(['animations']);
+        expect(translation.panel.pendingTotal).toBe(3);
         translation.app.unmount();
         const restored = mount(ImageTranslationPanel);
         expect(restored.panel.selectedFolders).toEqual(['animations']);
@@ -224,6 +275,39 @@ it('renders large flat folders as collapsed name ranges and expands one range at
     expanded.add(groups[0].key);
     expect(rows().filter(({ folder }) => !folder)).toHaveLength(51);
     expect(rows().some(({ key }) => key === 'pictures/FLAG_51')).toBe(false);
+});
+
+it('handles Ctrl+Z in every editor tool and after deleting the last image', () => {
+    const undo = vi.fn();
+    const panel = { undo, undoHistory: [{}], imageBusy: false, tool: 'p', current: null };
+    const trigger = (overrides = {}) => {
+        const event = {
+            key: 'z',
+            ctrlKey: true,
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+            ...overrides,
+        };
+        ImageCachePanel.methods.handleRegionShortcut.call(panel, event);
+        return event;
+    };
+    const event = trigger();
+    expect(undo).toHaveBeenCalledOnce();
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(event.stopPropagation).toHaveBeenCalledOnce();
+
+    trigger({ repeat: true });
+    trigger({ ctrlKey: false });
+    trigger({ shiftKey: true });
+    trigger({ altKey: true });
+    trigger({ target: { closest: () => ({}) } });
+    trigger({ target: { isContentEditable: true } });
+    panel.imageBusy = true;
+    trigger();
+    panel.imageBusy = false;
+    panel.undoHistory = [];
+    trigger();
+    expect(undo).toHaveBeenCalledOnce();
 });
 
 it('copies a region and pastes its natural size onto a different image', () => {
@@ -355,6 +439,20 @@ it('confirms bulk actions with the full selection and clears it after success', 
         expect(panel.worker.deleteCachedImages).toHaveBeenCalledWith(store, keys);
         expect(panel.bulkSelection.size).toBe(0);
         expect(panel.undoHistory).toEqual([{ key: 'pictures/other' }]);
+        panel.swipeGroups = { correct: [keys[0]], incorrect: [keys[1]] };
+        confirm.call(panel, 'accept', panel.swipeGroups.correct);
+        expect(panel.worker.acceptCachedImages).toHaveBeenCalledTimes(1);
+        show.mock.lastCall[0].actions[1].action();
+        expect(panel.worker.acceptCachedImages).toHaveBeenLastCalledWith(store, [keys[0]]);
+        confirm.call(panel, 'delete', panel.swipeGroups.incorrect);
+        const pending = show.mock.lastCall[0];
+        panel.swipeGroups.incorrect = [];
+        pending.actions[1].action();
+        expect(panel.worker.deleteCachedImages).toHaveBeenCalledTimes(1);
+        panel.swipeGroups.incorrect = [keys[1]];
+        confirm.call(panel, 'delete', panel.swipeGroups.incorrect);
+        show.mock.lastCall[0].actions[1].action();
+        expect(panel.worker.deleteCachedImages).toHaveBeenLastCalledWith(store, [keys[1]]);
     } finally {
         show.mockRestore();
     }
@@ -409,7 +507,7 @@ it.each([
     [['current', 'next'], 'previous'],
     [['previous', 'current', 'next'], ''],
     [['next'], 'current'],
-])('selects the nearest surviving visible image after deleting %j', (keys, expected) => {
+])('selects the nearest surviving image after deleting %j', (keys, expected) => {
     const panel = {
         ...ImageCachePanel.methods,
         expanded: new Set(),
@@ -438,6 +536,47 @@ it.each([
         if (keys.includes(panel.selectedKey)) panel.selectedKey = '';
     });
     expect(panel.selectedKey).toBe(expected);
+});
+
+it('keeps collapsed folders in image order and reveals the selected neighbor', () => {
+    const scrollIntoView = vi.fn();
+    const panel = {
+        ...ImageCachePanel.methods,
+        cachedKeys: ['icons/TOOL_A', 'pictures/event/C13', 'pictures/event/D01'],
+        expanded: new Set(),
+        searchCollapsed: new Set(),
+        selectedKey: 'pictures/event/C13',
+        get cacheTree() {
+            return buildImageCacheTree(this.cachedKeys);
+        },
+        get rows() {
+            return ImageCachePanel.computed.rows.call(this);
+        },
+        refreshCache() {
+            this.selectedKey = '';
+        },
+        selectRow({ key }) {
+            this.selectedKey = key;
+        },
+        $nextTick: (callback) => callback(),
+        $refs: { cacheTree: { querySelector: () => ({ scrollIntoView }) } },
+    };
+
+    expect(panel.rows.every(({ folder }) => folder)).toBe(true);
+    panel.deleteAndSelectNeighbor([panel.selectedKey], () => {
+        panel.cachedKeys.splice(1, 1);
+    });
+    expect(panel.selectedKey).toBe('pictures/event/D01');
+    expect([...panel.expanded]).toEqual(['pictures', 'pictures/event']);
+
+    panel.expanded.clear();
+    panel.selectNeighbor(-1);
+    expect(panel.selectedKey).toBe('icons/TOOL_A');
+    expect(panel.expanded.has('icons')).toBe(true);
+    panel.selectNeighbor(1);
+    expect(panel.selectedKey).toBe('pictures/event/D01');
+    expect(panel.rows.some(({ key }) => key === panel.selectedKey)).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
 });
 
 it('reopens the renamed range and selects its new first image after deletion', () => {
@@ -489,4 +628,213 @@ it('zooms around the pointer and resets to fit instead of natural size', () => {
     methods.resetPreviewZoom.call(viewer);
     expect(viewer.imagePan).toEqual([0, 0]);
     expect(computed.zoomPercent.call(viewer)).toBe(50);
+});
+
+it('pastes, moves and deletes a whole selection with one undo per action', async () => {
+    const current = { boxes: [], width: 200, height: 200 };
+    const panel = {
+        ...ImageCachePanel.methods,
+        current,
+        $refs: {},
+        group: [],
+        selectedId: null,
+        undoHistory: [],
+        revision: 0,
+        selectedKey: 'menu',
+        worker: {
+            store: () => ({}),
+            resolveImageBoxes: (_, r) => r.boxes,
+            saveImageEdits: (_, key, record) => {
+                panel.current = record;
+            },
+        },
+    };
+    const polygon = [
+        [20, 20],
+        [60, 20],
+        [60, 60],
+        [20, 60],
+    ];
+    panel.pasteRegion([{ polygon }, { polygon: polygon.map(([x, y]) => [x + 50, y]) }]);
+    expect(panel.group).toEqual([1, 2]);
+    const boxes = panel.current.boxes;
+    expect(boxes[1].polygon[0][0] - boxes[0].polygon[0][0]).toBe(50);
+    panel.selection = panel.group;
+    Object.assign(panel, {
+        tool: 'v',
+        unit: 1,
+        pointer: (e) => e.point,
+        hit: () => ({ box: panel.current.boxes[1] }),
+    });
+    const currentTarget = { ownerDocument: {}, setPointerCapture: vi.fn() };
+    panel.beginDrag({ button: 0, currentTarget, point: [125, 100] });
+    panel.moveDrag({ point: [135, 115] });
+    expect(panel.previewPolygon(boxes[0])[0]).toEqual([65, 95]);
+    expect(panel.previewPolygon(boxes[1])[0]).toEqual([115, 95]);
+    panel.endDrag({ point: [300, 100] });
+    expect(panel.current.boxes.map((b) => b.polygon[1][0])).toEqual([150, 200]);
+    expect(panel.group).toEqual([1, 2]);
+    expect(panel.undoHistory).toHaveLength(2);
+    await panel.undo();
+    expect(panel.current.boxes).toEqual(boxes);
+    expect(panel.group).toEqual([1, 2]);
+    panel.removeBox();
+    expect(panel.current.boxes).toEqual([]);
+    await panel.undo();
+    expect(panel.current.boxes).toEqual(boxes);
+    expect(panel.group).toEqual([1, 2]);
+    await panel.undo();
+    expect(panel.current.boxes).toEqual([]);
+});
+it('keeps polygon drawing active after completion and clears unfinished points on tool change', () => {
+    const panel = {
+        ...ImageCachePanel.methods,
+        tool: 'p',
+        current: { width: 100, height: 100 },
+        $refs: {},
+        pointer: (e) => e.point,
+        addBox: vi.fn(),
+    };
+    const click = (point) =>
+        panel.beginDrag({ point, button: 0, currentTarget: { ownerDocument: {} } });
+    for (const p of [
+        [0, 0],
+        [20, 0],
+        [20, 20],
+        [0, 20],
+        [40, 40],
+    ])
+        click(p);
+    expect(panel.addBox).toHaveBeenCalledOnce();
+    expect(panel.polygonPoints).toEqual([[40, 40]]);
+    panel.chooseTool('v');
+    expect(panel.polygonPoints).toBeNull();
+});
+
+it('translates only one image key and respects locked text', async () => {
+    const box = { id: 4, detectedText: 'Menu' };
+    const batchTranslate = vi.fn().mockResolvedValue({ successes: [{ translated: 'Options' }] });
+    const panel = {
+        ...ImageCachePanel.methods,
+        current: { boxes: [box] },
+        runtime: { engine: { batchTranslate } },
+        worker: { imageCacheKey: () => 'images:Menu' },
+        updateText: vi.fn(),
+    };
+    await panel.runRegion(box, false);
+    expect(batchTranslate).toHaveBeenCalledWith([
+        { type: 'images', value: 'Menu', id: 'image_0', cacheKey: 'images:Menu' },
+    ]);
+    expect(panel.updateText).toHaveBeenCalledWith(box, 'Options');
+    await panel.runRegion({ ...box, lockedText: '' }, false);
+    expect(batchTranslate).toHaveBeenCalledOnce();
+});
+
+it('swipes through undecided images, skips, backtracks, and revises decisions after the last image', () => {
+    const store = {
+        swipes: new Map([
+            ['a', 'incorrect'],
+            ['c', 'correct'],
+        ]),
+    };
+    const panel = {
+        ...ImageCachePanel.methods,
+        cachedKeys: ['a', 'b', 'c', 'd', 'e'],
+        selectedKey: 'c',
+        bulkMode: true,
+        bulkSelection: new Set(['b']),
+        worker: {
+            store: () => store,
+            swipeImage: (_, key, decision) => store.swipes.set(key, decision),
+        },
+        get swipeDecisions() {
+            return store.swipes;
+        },
+        get cacheTree() {
+            return buildImageCacheTree(this.cachedKeys);
+        },
+        navigateToImage(row) {
+            if (row) this.selectedKey = row.key;
+        },
+        isImageAccepted: (key) => key === 'c',
+    };
+    const press = (key, options = {}) => {
+        const event = { key, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...options };
+        panel.handleRegionShortcut(event);
+        return event.preventDefault.mock.calls.length;
+    };
+    panel.toggleSwipeMode();
+    expect(panel.bulkMode).toBe(false);
+    expect(panel.selectedKey).toBe('b');
+    expect(press('ArrowRight', { target: { isContentEditable: true } })).toBe(0);
+    press('ArrowRight', { repeat: true });
+    expect(store.swipes.has('b')).toBe(false);
+    expect(press('ArrowRight')).toBe(1);
+    expect(panel.selectedKey).toBe('d');
+    press('ArrowDown');
+    expect(panel.selectedKey).toBe('e');
+    expect(store.swipes.has('d')).toBe(false);
+    press('ArrowLeft');
+    expect(panel.swipeNotice).toBe(false);
+    expect(panel.selectedKey).toBe('d');
+    panel.toggleSwipeMode();
+    expect(press('ArrowLeft')).toBe(0);
+    expect(store.swipes.has('d')).toBe(false);
+    panel.toggleSwipeMode();
+    expect(panel.selectedKey).toBe('d');
+    press('ArrowLeft');
+    expect(panel.swipeNotice).toBe(true);
+    press('ArrowUp');
+    expect(panel.selectedKey).toBe('c');
+    press('ArrowDown');
+    press('ArrowDown');
+    expect(panel.selectedKey).toBe('e');
+    press('ArrowRight');
+    expect(ImageCachePanel.computed.swipeGroups.call(panel)).toEqual({
+        correct: ['b', 'e'],
+        incorrect: ['a', 'd'],
+    });
+    panel.toggleBulkMode();
+    expect(panel.swipeMode).toBe(false);
+});
+
+it('counts all swiped cached images, including accepted ones and those hidden by filters', () => {
+    const panel = {
+        cachedKeys: ['a', 'b', 'c', 'd'],
+        swipeDecisions: new Map([['a', 'correct'], ['b', 'incorrect'], ['removed', 'correct']]),
+        rows: [{ key: 'd' }],
+        isImageAccepted: (key) => key === 'a',
+    };
+    const progress = () => ImageCachePanel.computed.swipeProgress.call(panel);
+    expect(progress()).toEqual({ swiped: 2, total: 4, value: 50, percent: 50 });
+    panel.swipeDecisions.set('c', 'correct');
+    expect(progress()).toEqual({ swiped: 3, total: 4, value: 75, percent: 75 });
+    panel.swipeDecisions.set('a', 'incorrect');
+    expect(progress().swiped).toBe(3);
+    panel.cachedKeys = ['a', 'c'];
+    expect(progress()).toEqual({ swiped: 2, total: 2, value: 100, percent: 100 });
+    panel.cachedKeys = [];
+    expect(progress()).toEqual({ swiped: 0, total: 0, value: 0, percent: 0 });
+});
+
+it('wraps from the last image to the first undecided one before announcing completion', () => {
+    const panel = {
+        ...ImageCachePanel.methods,
+        cachedKeys: ['a', 'b', 'c'],
+        selectedKey: 'c',
+        swipeDecisions: new Map([['a', 'correct']]),
+        bulkSelection: new Set(),
+        cacheImageFiles: () => ['a', 'b', 'c'].map((key) => ({ key })),
+        navigateToImage(row) {
+            this.selectedKey = row.key;
+        },
+    };
+    panel.toggleSwipeMode();
+    panel.swipeDecisions.set('c', 'incorrect');
+    panel.advanceSwipe(true);
+    expect(panel.selectedKey).toBe('b');
+    expect(panel.swipeNotice).toBe(false);
+    panel.swipeDecisions.set('b', 'correct');
+    panel.advanceSwipe(true);
+    expect(panel.swipeNotice).toBe(true);
 });

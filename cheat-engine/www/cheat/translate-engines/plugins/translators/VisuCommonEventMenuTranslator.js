@@ -1,3 +1,5 @@
+import { displayLabelRuns } from '../DisplaySourceText.js';
+import { readExtendedNotes } from './SoRExtendedNotes.js';
 import { DisplayVariableCatalogTranslator } from '../DisplayVariableCatalogTranslator.js';
 import { createDisplayReferenceCatalogEntry, parseJsonSafely } from './TranslatorHelpers.js';
 
@@ -41,13 +43,32 @@ export class VisuCommonEventMenuTranslator extends DisplayVariableCatalogTransla
         this.profileReferences = new Map();
         const response = await fetch('data/CommonEvents.json');
         if (!response.ok) throw new Error(`Cannot read CommonEvents: ${response.status}`);
+        const annotations = new Map(
+            (await readExtendedNotes(this, 'CommonEventsAnnotation')).map(({ id, text }) => [
+                id,
+                text,
+            ])
+        );
         for (const event of parseJsonSafely(await response.text(), [])) {
             this.collectCommandTexts(event?.list);
-            const comments = (event?.list || [])
-                .filter((c) => [108, 408].includes(c.code))
-                .map((c) => c.parameters[0])
-                .join('\n');
+            const comments =
+                annotations.get(event?.id) ??
+                (event?.list || [])
+                    .filter((c) => [108, 408].includes(c.code))
+                    .map((c) => c.parameters[0])
+                    .join('\n');
             if (!/<(?:Name:|Help|Sub|Extra Description)/i.test(comments)) continue;
+            if (annotations.has(event.id)) {
+                for (const match of comments.matchAll(
+                    /<Name:\s*([^\n]*)>|<(Help|Sub|Extra Description \d+)>([\s\S]*?)<\/\2>/gi
+                )) {
+                    const content = match[1] ?? match[3];
+                    for (const [, text] of displayLabelRuns(content)) {
+                        if (this.isUsableText(text)) this.entries.set(text, { text });
+                    }
+                }
+                continue;
+            }
             this.addDisplayText(event.name);
             for (const match of comments.matchAll(/<Name:\s*([^\n]*)>/gi))
                 this.addDisplayText(match[1]);

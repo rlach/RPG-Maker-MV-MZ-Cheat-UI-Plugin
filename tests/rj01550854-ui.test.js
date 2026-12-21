@@ -78,6 +78,10 @@ function setup(translator, parameters = {}, source = '') {
 }
 
 it('keeps QuestSystem scans original and prevents nested English/glyph/command harvesting', async () => {
+    vi.stubGlobal('$dataMapInfos', []);
+    vi.stubGlobal('$dataCommonEvents', [null, { list: [
+        { code: 357, parameters: ['QuestSystem', 'ChangeDetail', '', { Detail: '更新後' }] },
+    ] }]);
     const translator = new QuestSystemTranslator();
     const { runtime, Base, plugin } = setup(translator, {
         Text: JSON.stringify({
@@ -101,6 +105,7 @@ it('keeps QuestSystem scans original and prevents nested English/glyph/command h
         expect.arrayContaining([
             '【難易度】：',
             '救出',
+            '更新後',
             '受付',
             '一行目\n二行目',
             '隠れた詳細',

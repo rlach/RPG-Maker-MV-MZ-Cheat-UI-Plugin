@@ -377,6 +377,82 @@ describe('TranslateOnTheFly realtime flow', () => {
         expect(scene._backSprite1.bitmap).toBe(leftTitle ? original : variant);
     });
 
+    it('renders KANI upgrades from MT labels without harvesting combined messages', async () => {
+        const { KaniUiTranslator } =
+            await import('../../../../../../cheat-engine/www/cheat/translate-engines/plugins/translators/KaniUiTranslator.js');
+        installRpgMakerGlobals({ messageLines: [], speaker: '' });
+        vi.stubGlobal('__CHEAT_CATALOG_DRAWING__', undefined);
+        vi.stubGlobal(
+            'Window_Base',
+            class {
+                drawText() {}
+                drawTextEx() {}
+            }
+        );
+        vi.stubGlobal(
+            'Bitmap',
+            class {
+                drawText() {}
+            }
+        );
+        Game_Message.prototype.add = function (text) {
+            this._texts.push(text);
+        };
+        Window_Message.prototype.startMessage = () => $gameMessage.allText();
+        const runtime = createRuntime();
+        runtime.setupTranslationHook();
+        const t = new KaniUiTranslator();
+        t.getRuntime = () => runtime;
+        t.precomputeCounts = async () => {};
+        t.registerPluginCustomTags = vi.fn();
+        const label = '【現在の体力Lv】：';
+        const question = '強化ポイントを使用して能力を強化しますか？';
+        const cost = '[所持強化ポイント]：\\c[24]\\V[127]\\c[0]　/　消費ポイント：\\c[17]';
+        for (const [text, value] of [
+            [label, 'Health:'],
+            [question, 'Upgrade?'],
+            [cost, 'Held \\V[127] / Cost: \\c[17]'],
+        ]) {
+            t.entries.set(text, { text });
+            runtime.translationCache.set(runtime.getCacheKey(text, t.getCacheType()), value);
+        }
+        expect(t.enablePluginTranslation()).toBe(true);
+        const staleKey = runtime.getMessageCacheKey(
+            [label + '\\c[2]0\\c[0]', question, ' ', cost + '2\\c[0]'].join('\n'),
+            { hasPortrait: false }
+        );
+        runtime.translationCache.set(staleKey, 'Stale message');
+        const pluginKeys = [...runtime.translationCache.keys()].filter((key) => key !== staleKey);
+        for (const level of [0, 3, 4]) {
+            if (level === 4)
+                runtime.translationCache.delete(runtime.getCacheKey(label, t.getCacheType()));
+            const suffix = '\\c[2]' + level + '\\c[0]';
+            const amount = level + 2 + '\\c[0]';
+            $gameMessage._texts = [];
+            delete $gameMessage._translateOriginalText;
+            for (const line of [label + suffix, question, ' ', cost + amount])
+                Game_Message.prototype.add.call($gameMessage, line);
+            const original = $gameMessage._texts;
+            const win = new Window_Message();
+            expect(win.canStart()).toBe(true);
+            expect(win.startMessage()).toBe(
+                [
+                    (level === 4 ? label : 'Health:') + suffix,
+                    'Upgrade?',
+                    ' ',
+                    'Held \\V[127] / Cost: \\c[17]' + amount,
+                ].join('\n')
+            );
+            expect($gameMessage._texts).toBe(original);
+            win.startInput();
+        }
+        expect(runtime.requestForegroundDialogBatch).not.toHaveBeenCalled();
+        expect([...runtime.lastSeenByCacheKey.keys()].sort()).toEqual(pluginKeys.sort());
+        expect(runtime.translationCache.get(staleKey)).toBe('Stale message');
+        expect(
+            [...runtime.translationCache.keys()].filter((key) => key.startsWith('message:'))
+        ).toEqual([staleKey]);
+    });
     it('applies image replacement once for both direct MZ URLs and folder loads', () => {
         installRpgMakerGlobals();
         const runtime = createRuntime();
@@ -410,6 +486,42 @@ describe('TranslateOnTheFly realtime flow', () => {
         expect(originalFromUrl).toHaveBeenCalledTimes(3);
         expect(manager.loadBitmapFromUrl('https://example.test/img/menus/list/CD-list_bg.png')).toBe(original);
         expect(find).toHaveBeenCalledTimes(2);
+    });
+
+    it('replaces direct Bitmap.load image URLs once without double-replacing internal calls', () => {
+        installRpgMakerGlobals();
+        const runtime = createRuntime();
+        const original = {};
+        const variant = {};
+        const originalBitmapLoad = vi.fn(() => original);
+        class Bitmap {}
+        Bitmap.load = originalBitmapLoad;
+        const originalFromUrl = vi.fn((url) => Bitmap.load(url));
+        const manager = {
+            loadBitmap(folder, filename) {
+                return this.loadBitmapFromUrl(folder + encodeURIComponent(filename) + '.png');
+            },
+            loadBitmapFromUrl: originalFromUrl,
+        };
+        vi.stubGlobal('Bitmap', Bitmap);
+        vi.stubGlobal('ImageManager', manager);
+        runtime.enableImageReplacement = true;
+        const worker = ensureImageTranslationRuntime();
+        const find = vi.spyOn(worker, 'findReplacement').mockReturnValue({});
+        const translate = vi.spyOn(worker, 'translatedBitmap').mockReturnValue(variant);
+        translateOnTheFlyRuntimeMethods.setupTranslationHook.call(runtime);
+
+        const url = 'img/pictures/pl_system/pl_load_bg.png';
+        expect(Bitmap.load(url)).toBe(variant);
+        expect(find).toHaveBeenLastCalledWith(runtime, 'img/pictures/pl_system/', 'pl_load_bg');
+        expect(originalBitmapImageUrl(variant)).toBe(url);
+        expect(manager.loadBitmapFromUrl(url)).toBe(variant);
+        expect(manager.loadBitmap('img/pictures/pl_system/', 'pl_load_bg')).toBe(variant);
+        expect(find).toHaveBeenCalledTimes(3);
+        expect(translate).toHaveBeenCalledTimes(3);
+        expect(originalBitmapLoad).toHaveBeenCalledTimes(3);
+        expect(Bitmap._translateOriginalLoad(url)).toBe(original);
+        expect(find).toHaveBeenCalledTimes(3);
     });
 
 

@@ -1,3 +1,19 @@
+import { TAG_TYPE, TAG_STYLE, TAG_BRACKET } from '../../ai-engine/constants.js';
+
+export function rubyBaseTag(plugin, tagSymbol, translationMode = 'rubyBase') {
+    return {
+        description: plugin + ' base text without phonetic reading',
+        type: TAG_TYPE.WITH_CUSTOM_PARAMETER,
+        tagSymbol,
+        bracket: TAG_BRACKET.SQUARE,
+        style: TAG_STYLE.ESCAPE,
+        maskValue: false,
+        requiredConsistency: false,
+        consistencyMode: 'none',
+        translationMode,
+    };
+}
+
 /**
  * Safely parse JSON with fallback support.
  * If value is not a string, returns value when non-nullish, otherwise fallback.

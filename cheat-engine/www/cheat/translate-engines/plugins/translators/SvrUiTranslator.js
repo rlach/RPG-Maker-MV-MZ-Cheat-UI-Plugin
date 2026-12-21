@@ -1,13 +1,16 @@
+import { displayLabelRuns } from '../DisplaySourceText.js';
 import { SourceTextCatalogTranslator } from '../SourceTextCatalogTranslator.js';
 import {
     readOriginalPluginParameters,
+    readOriginalPluginEventLists,
+    createPositionalFormatCatalogEntry,
     parseJsonSafely,
     walkNestedJsonLike,
 } from './TranslatorHelpers.js';
 import { extractJavaScriptTextCatalog } from './JavaScriptTextCatalog.js';
 import { TAG_TYPE, TAG_STYLE, TAG_BRACKET } from '../../ai-engine/constants.js';
 
-/** Studio VR Svr_* presentation family (MZ, RJ01332139/25.02.07).
+/** Studio VR Svr_* presentation family (MZ, RJ01332139/25.02.07 and d_586735).
  * Scan original UI literals and random dialogue; histories, symbols and conditions stay original.
  */
 export class SvrUiTranslator extends SourceTextCatalogTranslator {
@@ -21,6 +24,9 @@ export class SvrUiTranslator extends SourceTextCatalogTranslator {
             'Svr_VariableArithmetic',
             'Svr_NovelGameUI',
             'Svr_SkillDrawRate',
+            'Svr_WeaponEnhanceSystem',
+            'Svr_CommonEventValidator',
+            'Svr_ActorProfile',
         ];
     }
     getSourcePluginNames() {
@@ -50,14 +56,53 @@ export class SvrUiTranslator extends SourceTextCatalogTranslator {
             }
         }
         await this.collectCharacterEventCaptions();
+        if (this.findPluginEntry('Svr_WeaponEnhanceSystem')?.status) {
+            const settings = await readOriginalPluginParameters(['Svr_WeaponEnhanceSystem']);
+            for (const [key, value] of Object.entries(settings)) {
+                if (!key.endsWith('Text')) continue;
+                this.addCaption(parseJsonSafely(value, value));
+            }
+            for (const list of await readOriginalPluginEventLists()) {
+                for (const cmd of list || []) {
+                    if (cmd.code !== 357 || cmd.parameters[0] !== 'Svr_WeaponEnhanceSystem')
+                        continue;
+                    for (const [key, value] of Object.entries(cmd.parameters[3] || {}))
+                        if (/^blacksmith\w*Message$/.test(key)) this.addCaption(value);
+                }
+            }
+        }
         const tooltip = await readOriginalPluginParameters(['Svr_OptionsTooltip']);
         walkNestedJsonLike(tooltip, (value, { path }) => {
             if (
                 ['Text', 'Tooltip', 'Description'].includes(path.slice(-1)[0]) &&
                 this.isUsableText(value)
-            )
-                this.entries.set(value, { text: value });
+            ) {
+                for (const text of [value, ...value.split(/\\n|\r?\n/)])
+                    if (this.isUsableText(text)) this.entries.set(text, { text });
+            }
         });
+    }
+    addCaption(value) {
+        if (!this.isUsableText(value)) return;
+        const entry = createPositionalFormatCatalogEntry(value);
+        this.entries.set(entry.text, entry);
+    }
+    collectEventCaption(command) {
+        const [name, action, , args] = command.parameters;
+        if (
+            command.code === 357 &&
+            name === 'Svr_CommonEventValidator' &&
+            action === 'setDefaultEventSettings' &&
+            this.findPluginEntry(name)?.status
+        ) {
+            for (const [literal] of (args.defaultPreScript || '').matchAll(/"(?:\\.|[^"\\])*"/g)) {
+                const value = parseJsonSafely(literal, '');
+                if (!value.includes('\\')) continue;
+                for (const [, text] of displayLabelRuns(value)) {
+                    if (text && !['F', 'の'].includes(text)) this.addCaption(text);
+                }
+            }
+        }
     }
     async collectCharacterEventCaptions() {
         // Studio VR builds the character-selection event panel in display variables
@@ -67,6 +112,7 @@ export class SvrUiTranslator extends SourceTextCatalogTranslator {
         for (const event of parseJsonSafely(await response.text(), [])) {
             const commands = event?.list || [];
             for (let index = 0; index < commands.length; index++) {
+                this.collectEventCaption(commands[index]);
                 if (commands[index].code !== 355) continue;
                 const lines = [commands[index].parameters[0]];
                 while (commands[index + 1]?.code === 655)

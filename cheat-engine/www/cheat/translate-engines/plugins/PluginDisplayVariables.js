@@ -1,7 +1,11 @@
 import { collectScriptVariableAssignments } from './ScriptVariableAssignments.js';
 import { DisplayVariableCatalogTranslator } from './DisplayVariableCatalogTranslator.js';
 import { readOriginalPluginEventLists } from './translators/TranslatorHelpers.js';
-import { normalizeDisplaySourceText, hasDisplayTextContent } from './DisplaySourceText.js';
+import {
+    isIdentifierFragment,
+    normalizeDisplaySourceText,
+    hasDisplayTextContent,
+} from './DisplaySourceText.js';
 
 /** Original variable expressions, resolved only inside a plugin's text renderer. */
 export class PluginDisplayVariables extends DisplayVariableCatalogTranslator {
@@ -97,7 +101,10 @@ export class PluginDisplayVariables extends DisplayVariableCatalogTranslator {
                 { harvestMissing: false }
             );
             if (translated !== entry.text)
-                source = source.split(plain).join(translated.replace(/^\\I\[\d+\]/i, ''));
+                source = source.replaceAll(plain, (match, index) => {
+                    if (isIdentifierFragment(source, index, match)) return match;
+                    return translated.replace(/^\\I\[\d+\]/i, '');
+                });
         }
         return source !== text ? source : super.resolveText(text, runtime, depth, allowFragments);
     }

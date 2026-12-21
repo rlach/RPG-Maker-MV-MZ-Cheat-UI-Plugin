@@ -1,4 +1,27 @@
-export function createTranslatedImagePathResolver({ ttl = 1000, maxEntries = 2048 } = {}) {
+const paintedBitmaps = new WeakSet();
+const hookedBitmapPrototypes = new WeakSet();
+
+export function usePaintedBitmapForComposition(Bitmap, bitmap) {
+    const prototype = Bitmap.prototype;
+    if (typeof prototype.bltImage !== 'function' || typeof prototype.blt !== 'function') return;
+    paintedBitmaps.add(bitmap);
+    if (hookedBitmapPrototypes.has(prototype)) return;
+
+    const bltImage = prototype.bltImage;
+    prototype.bltImage = function (source, ...args) {
+        // MV bltImage reads the decoded image. blt reads the canvas with the translation.
+        return paintedBitmaps.has(source)
+            ? this.blt(source, ...args)
+            : bltImage.call(this, source, ...args);
+    };
+    hookedBitmapPrototypes.add(prototype);
+}
+
+export function createTranslatedImagePathResolver({
+    ttl = 1000,
+    maxEntries = 2048,
+    extensions,
+} = {}) {
     const cache = new Map();
     let fs;
     let path;
@@ -9,15 +32,21 @@ export function createTranslatedImagePathResolver({ ttl = 1000, maxEntries = 204
         if (cached && now - cached.time < ttl) return cached.value;
         fs ??= globalThis.require('fs');
         path ??= globalThis.require('path');
-        const value = findTranslatedImagePath(fs, path, directory, basename);
+        const value = findTranslatedImagePath(fs, path, directory, basename, extensions);
         if (cache.size >= maxEntries) cache.delete(cache.keys().next().value);
         cache.set(key, { time: now, value });
         return value;
     };
 }
 
-export function findTranslatedImagePath(fs, path, directory, basename) {
-    for (const extension of ['.png', '.rpgmvp']) {
+export function findTranslatedImagePath(
+    fs,
+    path,
+    directory,
+    basename,
+    extensions = ['.png', '.webp', '.rpgmvp']
+) {
+    for (const extension of extensions) {
         const candidate = path.resolve(directory, `${basename}${extension}`);
         if (fs.existsSync(candidate)) return candidate;
     }

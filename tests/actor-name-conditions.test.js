@@ -53,3 +53,49 @@ it.each(['MV', 'MZ'])(
         expect(interpreter.result).toBe(false);
     }
 );
+
+it('matches actor-name conditions against translated command and skillType cache entries', () => {
+    let name = 'Attack';
+    class Interpreter {
+        command111(params = this._params) {
+            this.result = params[0] === 4 && params[2] === 1 && name === params[3];
+            return true;
+        }
+    }
+    vi.stubGlobal('window', {
+        Game_Interpreter: Interpreter,
+        $gameActors: { actor: (id) => (id === 122 ? { name: () => name } : null) },
+    });
+    const cache = new Map([
+        ['command:攻撃', 'Attack'],
+        ['skillType:特殊', 'Special'],
+    ]);
+    const runtime = {
+        isTranslationEnabled: () => true,
+        getCacheKey: (text, type) => `${type}:${text}`,
+        hasUsableCacheValue: (key) => cache.has(key),
+        translationCache: cache,
+    };
+    installActorNameConditionTranslation(runtime);
+    const interpreter = new Interpreter();
+
+    const attackParams = [4, 122, 1, '攻撃'];
+    interpreter._params = attackParams;
+    interpreter.command111(attackParams);
+    expect(interpreter.result).toBe(true);
+    expect(attackParams).toEqual([4, 122, 1, '攻撃']);
+
+    name = 'Special';
+    const specialParams = [4, 122, 1, '特殊'];
+    interpreter._params = specialParams;
+    interpreter.command111(specialParams);
+    expect(interpreter.result).toBe(true);
+
+    name = 'Manual rename';
+    interpreter.command111(specialParams);
+    expect(interpreter.result).toBe(false);
+
+    name = 'Other';
+    interpreter.command111(attackParams);
+    expect(interpreter.result).toBe(false);
+});

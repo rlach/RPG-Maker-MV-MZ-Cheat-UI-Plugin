@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslationRuntime.js', () => ({ ensureTranslationRuntime: vi.fn() }));
+const registry = vi.hoisted(() => ({ store: vi.fn(() => ({})), addImagesToCache: vi.fn(), listCachedImages: vi.fn(() => []) }));
+vi.mock('../../../../../cheat-engine/www/cheat/js/ImageTranslationRuntime.js', () => ({ ensureImageTranslationRuntime: () => registry, IMAGE_TRANSLATION_EVENT: 'registry' }));
+vi.mock('../../../../../cheat-engine/www/cheat/js/AlertHelper.js', () => ({ Alert: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 import panel from '../../../../../cheat-engine/www/cheat/panels/TranslateImagesPanel.js';
 
 function model(files) {
@@ -59,4 +62,26 @@ it('initially expands parent folders and the selected pictures subtree, but coll
     state.refreshFolderTree();
     expect([...state.expanded].sort()).toEqual(['other', 'pictures', 'pictures/portraits']);
     expect(state.selectedExportFiles).toEqual(['pictures/base.png', 'pictures/portraits/hero.png']);
+});
+
+
+it('registers images by default and only decodes them in the explicit file export mode', async () => {
+    const state = model(['pictures/menu.png_', 'pictures/hud.webp']);
+    state.selectedFiles = new Set(state.sourceFiles);
+    state.getNodeRequire = () => () => {};
+    state._runtime = { targetLang: 'en', getSplitCacheDirectoryPath: () => '/cache' };
+    const startExport = vi.fn().mockResolvedValue({ started: true, processedCount: 2, failedCount: 0 });
+    state._imageExporterRuntime = {
+        getImageRootAbsolutePath: () => '/img', getCacheRoot: () => '/cache/img/en',
+        isExportInProgress: () => false, startExport, collectSourceImageFiles: () => [], getStatus: () => ({}),
+    };
+    expect(state.exportMode).toBe('cache');
+    await state.decompressSelectedImagesToPng();
+    expect(registry.addImagesToCache).toHaveBeenCalledOnce();
+    expect(registry.addImagesToCache).toHaveBeenCalledWith(state._runtime, ['pictures/menu', 'pictures/hud'], 'en');
+    expect(startExport).not.toHaveBeenCalled();
+    state.exportMode = 'files';
+    await state.decompressSelectedImagesToPng();
+    expect(startExport).toHaveBeenCalledOnce();
+    expect(registry.addImagesToCache).toHaveBeenCalledOnce();
 });

@@ -1,3 +1,4 @@
+import { QuestSystemTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/QuestSystemTranslator.js';
 import {afterEach,expect,it,vi} from 'vitest';
 import {readOriginalUiPlugins} from '../cheat-engine/www/cheat/translate-engines/plugins/translators/MyGameTextCatalog.js';
 import {readOriginalPluginParameters} from '../cheat-engine/www/cheat/translate-engines/plugins/translators/TranslatorHelpers.js';
@@ -69,4 +70,29 @@ expect(view._itemData.note).toBe(note);expect(view._itemData.meta.SG説明).toBe
 expect(rt.trackCacheKeyUsage.mock.calls.some(([key,options])=>key.startsWith('item_note:')&&options?.harvestMissing!==false)).toBe(false);
 expect(rt.trackCacheKeyUsage.mock.calls.some(([key])=>key.includes('Weapon story')||key===`plugin_scene_glossary:${raw}`)).toBe(false);
 rt.enabled=false;expect(view.getDescription(0)).toBe('Restores HP\n武器物語\n');
+});
+it('keeps changed quest details and rewards separate from the initial description', () => {
+    const translator = new QuestSystemTranslator();
+    const update = (command,args,plugin='System_menu/QuestSystem') => ({code:357,parameters:[plugin,command,'',args]});
+    translator.collectCommandTexts([
+        update('ChangeDetail',{DetailNote:JSON.stringify('  更新\n\\c[2]店'),Detail:'unused'}),
+        update('ChangeDetail',{Detail:'旧形式'}),
+        update('ChangeRewards',{Rewards:JSON.stringify([JSON.stringify({Text:'報酬'})])}),
+        update('ChangeDetail',{Detail:'ignored'},'Other'),
+    ]);
+    expect([...translator.entries.keys()]).toEqual(['  更新\n\\c[2]店','旧形式','報酬']);
+});
+it('resolves upgrade lines using original labels and preserves changing values', () => {
+    const translator = new KaniUiTranslator();
+    const cost = '[所持強化ポイント]：\\c[24]\\V[127]\\c[0]　/　消費ポイント：\\c[17]';
+    const values = new Map([['【現在の力Lv】：','Power:'],[cost,'Held \\V[127] / Cost: \\c[17]']]);
+    const runtime = { isTranslationEnabled:()=>true, getCacheKey:key=>key, hasUsableCacheValue:key=>values.has(key),translationCache:values,trackCacheKeyUsage:vi.fn() };
+    for(const text of values.keys()) translator.entries.set(text,{text});
+    for(const [label,display] of values){
+        const suffix = (label===cost?'':'\\c[2]')+'12\\c[0]';
+        expect(translator.isCatalogMessageSource(label+suffix)).toBe(true);
+        expect(translator.resolveText(label+suffix,runtime,0,false)).toBe(display+suffix);
+        expect(translator.isCatalogMessageSource(display+suffix)).toBe(false);
+    }
+    expect(runtime.trackCacheKeyUsage.mock.calls.map(([key])=>key)).toEqual([...values.keys()]);
 });

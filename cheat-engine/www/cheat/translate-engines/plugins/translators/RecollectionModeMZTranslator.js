@@ -1,7 +1,7 @@
 /**
  * RecollectionModeMZTranslator
  *
- * Translator for RecollectionModeMZ.js v1.0.0
+ * Translator for RecollectionModeMZ.js v1.0.0 and the d_586735 dynamic common-event title variant
  * Target engine: MZ
  *
  * RecollectionModeMZ stores most user-facing strings in plugin parameters,
@@ -14,7 +14,11 @@
  */
 
 import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
-import { defineHookFlag, parseJsonSafely } from './TranslatorHelpers.js';
+import {
+    defineHookFlag,
+    parseJsonSafely,
+    readOriginalPluginParameters,
+} from './TranslatorHelpers.js';
 
 const CACHE_TYPE = 'plugin_recollection_mode_mz';
 
@@ -54,6 +58,7 @@ export class RecollectionModeMZTranslator extends ExternBaseTranslator {
             return false;
         }
 
+        this.precomputeCounts();
         this._installTitleCommandHook(titleProto);
 
         const recoCommandProto = this._resolvePrototype('Window_RecollectionCommand', 'addCommand');
@@ -68,7 +73,7 @@ export class RecollectionModeMZTranslator extends ExternBaseTranslator {
 
     async buildScanEntries() {
         const entries = [];
-        const parameters = this._resolvePluginParameters();
+        const parameters = await readOriginalPluginParameters(this.getPluginAliases());
 
         if (!parameters) {
             return entries;
@@ -85,14 +90,16 @@ export class RecollectionModeMZTranslator extends ExternBaseTranslator {
         this._pushParameterEntry(parameters, PARAM_SELECT_BACK, 'backCommand', entries);
         this._pushParameterEntry(parameters, PARAM_NEVER_WATCH_TEXT, 'lockedDefaultText', entries);
 
+        this._pushParameterEntry(
+            parameters,
+            'recModeListProductOnlyTextName',
+            'lockedProductText',
+            entries
+        );
         this._collectEventDescriptionsFromParameters(parameters, entries);
         await this._collectRuntimeRecollectionTitles(parameters, entries);
 
         return entries;
-    }
-
-    _resolvePluginParameters() {
-        return this.resolvePluginParameters();
     }
 
     _pushParameterEntry(parameters, key, field, output) {
@@ -301,6 +308,16 @@ export class RecollectionModeMZTranslator extends ExternBaseTranslator {
             return;
         }
 
+        const convert = prototype.convertEscapeCharactersRecollectionModeMZ;
+        if (typeof convert === 'function') {
+            const translator = this;
+            prototype.convertEscapeCharactersRecollectionModeMZ = function (source, ...args) {
+                const translated = translator._resolveRuntimeText(source, translator.getRuntime());
+                return convert.call(this, translated, ...args);
+            };
+            defineHookFlag(prototype, '__CHEAT_RECOLLECTION_MODE_MZ_DRAW_ITEM_PATCHED__');
+            return;
+        }
         const originalDrawItem = prototype.drawItem;
         const getRuntime = this.getRuntime.bind(this);
         const isRuntimeTranslationActive = this.isRuntimeTranslationActive.bind(this);
@@ -350,10 +367,7 @@ export class RecollectionModeMZTranslator extends ExternBaseTranslator {
     }
 
     _resolveRuntimeText(text, runtime) {
-        return this.resolveRuntimeTranslation(text, runtime, this.getCacheType(), {
-            requireRuntimeTranslationActive: true,
-            missValue: text,
-        });
+        return this._scanPrepared ? this.translateKnownText(text, runtime) : text;
     }
 
     _resolveCommandRuntimeText(text, runtime) {
@@ -392,11 +406,6 @@ export class RecollectionModeMZTranslator extends ExternBaseTranslator {
             return [];
         }
 
-        const fromRuntime = this._resolveRecollectionDataListFromGlobal(dataFileName);
-        if (Array.isArray(fromRuntime)) {
-            return fromRuntime;
-        }
-
         const fromFile = await this._loadRecollectionDataListFromFile(dataFileName);
         if (Array.isArray(fromFile)) {
             return fromFile;
@@ -411,21 +420,6 @@ export class RecollectionModeMZTranslator extends ExternBaseTranslator {
                 ? parameters[PARAM_RECO_DATA_FILE]
                 : '';
         return raw.trim();
-    }
-
-    _resolveRecollectionDataListFromGlobal(dataFileName) {
-        const runtimeData = globalThis?.[dataFileName];
-        if (Array.isArray(runtimeData)) {
-            return runtimeData;
-        }
-
-        const normalizedFileName = dataFileName.replace(/^img\/system\//i, '');
-        const runtimeDataNormalized = globalThis?.[normalizedFileName];
-        if (Array.isArray(runtimeDataNormalized)) {
-            return runtimeDataNormalized;
-        }
-
-        return null;
     }
 
     async _loadRecollectionDataListFromFile(dataFileName) {

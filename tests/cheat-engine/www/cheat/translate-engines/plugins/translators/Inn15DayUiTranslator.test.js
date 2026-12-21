@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Inn15DayUiTranslator } from '../../../../../../../cheat-engine/www/cheat/translate-engines/plugins/translators/Inn15DayUiTranslator.js';
 
+vi.mock('../../../../../../../cheat-engine/www/cheat/js/translation-runtime/ObjectTranslationModalMethods.js', () => ({
+    loadMapDataById: vi.fn(),
+}));
+
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

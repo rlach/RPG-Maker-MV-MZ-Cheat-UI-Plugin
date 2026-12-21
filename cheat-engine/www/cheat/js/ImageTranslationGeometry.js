@@ -135,7 +135,53 @@ export function normalizeImageOutlineWidth(value) {
         : Math.min(12, Math.max(0.5, width));
 }
 
-function imageTextFrame(polygon) {
+export function spineSectionRotation(box, spineSections) {
+    const parse = (id) => {
+        if (typeof id !== 'string') return null;
+        const parts = id.split(',').map(Number);
+        if (parts.length !== 5 || !parts.every(Number.isSafeInteger)) return null;
+        const [x, y, width, height, rotation] = parts;
+        if (x < 0 || y < 0 || width < 1 || height < 1 || ![0, 90, 180, 270].includes(rotation))
+            return null;
+        return { x, y, width, height, rotation };
+    };
+    const direct = parse(box?.spineSection);
+    if (direct) return direct.rotation;
+    if (spineSections && typeof spineSections === 'object' && box?.polygon?.length === 4) {
+        const xs = box.polygon.map(([px]) => px);
+        const ys = box.polygon.map(([, py]) => py);
+        const left = Math.min(...xs);
+        const right = Math.max(...xs);
+        const top = Math.min(...ys);
+        const bottom = Math.max(...ys);
+        let bestOverlap = 0;
+        let bestSectionArea = 0;
+        let bestRotation = 0;
+        for (const key of Object.keys(spineSections)) {
+            const section = parse(key);
+            if (!section) continue;
+            const { x, y, width, height, rotation } = section;
+            const turned = rotation % 180 !== 0;
+            const ow = Math.min(right, x + (turned ? height : width)) - Math.max(left, x);
+            const oh = Math.min(bottom, y + (turned ? width : height)) - Math.max(top, y);
+            if (ow <= 0 || oh <= 0) continue;
+            const overlapArea = ow * oh;
+            const sectionArea = width * height;
+            if (
+                overlapArea > bestOverlap ||
+                (overlapArea === bestOverlap && sectionArea > bestSectionArea)
+            ) {
+                bestOverlap = overlapArea;
+                bestSectionArea = sectionArea;
+                bestRotation = rotation;
+            }
+        }
+        return bestRotation;
+    }
+    return 0;
+}
+
+function imageTextFrame(polygon, spineRotation = 0) {
     const [p0, p1, p2, p3] = polygon;
     const axis = (start, end, reverseStart, reverseEnd) => [
         end[0] - start[0] + reverseEnd[0] - reverseStart[0],
@@ -143,19 +189,26 @@ function imageTextFrame(polygon) {
     ];
     const first = axis(p0, p1, p3, p2);
     const second = axis(p1, p2, p0, p3);
+    const rotRad = [90, 180, 270].includes(spineRotation) ? (spineRotation * Math.PI) / 180 : 0;
+    const cosR = Math.round(Math.cos(rotRad));
+    const sinR = Math.round(Math.sin(rotRad));
+    const rotateAxis = ([x, y]) => [x * cosR - y * sinR, x * sinR + y * cosR];
+    const uprightFirst = rotRad ? rotateAxis(first) : first;
+    const uprightSecond = rotRad ? rotateAxis(second) : second;
     const length = ([x, y]) => Math.hypot(x, y);
-    const [dx, dy] =
-        length(second) > length(first) * 1.1
-            ? second
-            : length(first) > length(second) * 1.1
-              ? first
-              : Math.abs(first[0]) >= Math.abs(second[0])
-                ? first
-                : second;
-    const angle = Math.atan2(
-        dx < -1e-8 ? -dy : Math.abs(dx) < 1e-8 ? Math.abs(dy) : dy,
-        Math.abs(dx)
+    const [ux, uy] =
+        length(uprightSecond) > length(uprightFirst) * 1.1
+            ? uprightSecond
+            : length(uprightFirst) > length(uprightSecond) * 1.1
+              ? uprightFirst
+              : Math.abs(uprightFirst[0]) >= Math.abs(uprightSecond[0])
+                ? uprightFirst
+                : uprightSecond;
+    const uprightAngle = Math.atan2(
+        ux < -1e-8 ? -uy : Math.abs(ux) < 1e-8 ? Math.abs(uy) : uy,
+        Math.abs(ux)
     );
+    const angle = uprightAngle - rotRad;
     const [cx, cy] = polygon.reduce(([x, y], [px, py]) => [x + px / 4, y + py / 4], [0, 0]);
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
@@ -250,7 +303,7 @@ export function paintTranslatedImageRegions(
             context.fillStyle = 'rgba(0, 0, 0, 0.72)';
             context.fillRect(left, top, width, height);
         }
-        const frame = imageTextFrame(polygon);
+        const frame = imageTextFrame(polygon, box.spineRotation ?? spineSectionRotation(box));
         if (!frame.width || !frame.height) {
             context.restore();
             continue;

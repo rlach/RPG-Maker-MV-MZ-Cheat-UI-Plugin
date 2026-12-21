@@ -1,6 +1,7 @@
 import { BasePhase } from './BasePhase.js';
 import {
     discoverCommandWindowClasses,
+    isPluginManagedCommand,
     ORIGINAL_MAKE_COMMAND_LIST,
 } from '../../js/CommandTranslationManager.js';
 
@@ -76,6 +77,7 @@ export class SystemCommands extends BasePhase {
 
                 const list = Array.isArray(collector._list) ? collector._list : [];
                 for (const entry of list) {
+                    if (isPluginManagedCommand(entry)) continue;
                     const name = entry?.name;
                     if (name && typeof name === 'string' && name && !seen.has(name)) {
                         seen.add(name);

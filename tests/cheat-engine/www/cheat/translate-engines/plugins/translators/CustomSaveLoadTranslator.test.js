@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { CustomSaveLoadTranslator } from '../../../../../../../cheat-engine/www/cheat/translate-engines/plugins/translators/CustomSaveLoadTranslator.js';
 
+vi.mock('../../../../../../../cheat-engine/www/cheat/js/translation-runtime/ObjectTranslationModalMethods.js', () => ({
+    loadMapDataById: vi.fn(),
+}));
+
 afterEach(() => vi.unstubAllGlobals());
 
 it('scans save summary templates and translates evaluated bitmap lines without changing saved values', async () => {

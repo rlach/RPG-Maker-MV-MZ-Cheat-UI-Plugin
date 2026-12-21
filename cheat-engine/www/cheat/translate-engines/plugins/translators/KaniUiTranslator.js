@@ -50,6 +50,35 @@ export class KaniUiTranslator extends SourceTextCatalogTranslator {
     shouldScanEventData() {
         return false;
     }
+    upgradeLabel(text) {
+        if (typeof text !== 'string') return null;
+        const label =
+            text.match(/^(【現在の[^\n]+Lv】：)\\c\[2\]\d+\\c\[0\]$/i)?.[1] ||
+            text.match(/^(\[所持強化ポイント\][^\n]+\\c\[17\])\d+\\c\[0\]$/i)?.[1];
+        return this.entries.has(label) ? label : null;
+    }
+    isComposedMessage(lines) {
+        return (
+            lines?.length === 4 &&
+            /^強化ポイントを.*？$/.test(lines[1]) &&
+            typeof lines[2] === 'string' &&
+            !lines[2].trim() &&
+            /^\[所持強化ポイント\].*消費ポイント：\\c\[17\]\d+\\c\[0\]$/i.test(lines[3])
+        );
+    }
+    cacheMessageTranslation(text, message, runtime) {
+        if (/^(?:強化ポイントを.*？$|\[所持強化ポイント\])/.test(text) || this.upgradeLabel(text))
+            return;
+        super.cacheMessageTranslation(text, message, runtime);
+    }
+    isCatalogMessageSource(text) {
+        return super.isCatalogMessageSource(text) || !!this.upgradeLabel(text);
+    }
+    resolveText(text, runtime, depth = 0, allowFragments = true) {
+        const label = this.upgradeLabel(text);
+        if (!label) return super.resolveText(text, runtime, depth, allowFragments);
+        return super.resolveText(label, runtime, depth, false) + text.slice(label.length);
+    }
     addScriptDisplayText(script, inline = false) {
         const source = inline
             ? script.replace(/\\v\[\d+\]/gi, '0').replace(/\\(?=c\[)/gi, '\\\\')

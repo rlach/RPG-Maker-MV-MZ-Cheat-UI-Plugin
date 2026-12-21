@@ -1,12 +1,9 @@
+import { getCatalogDrawingContext } from '../../translate-engines/plugins/CatalogDrawingContext.js';
 import {
     normalizeImageResourceUrl,
     originalBitmapImageUrl,
     rememberOriginalBitmapImageUrl,
 } from '../ScreenDumpCollector.js';
-import {
-    ensureImageExporterRuntime,
-    onImageExporterRuntimeUpdated,
-} from '../ImageExporterRuntime.js';
 import { ensureImageTranslationRuntime } from '../ImageTranslationRuntime.js';
 import { normalizeVariableEscapeText, resolveReferenceName } from './VariableEscapeText.js';
 import { installSaveMapNameDisplay } from './SaveMapNameDisplay.js';
@@ -22,10 +19,7 @@ import {
     isTranslationActive,
 } from '../CommandTranslationManager.js';
 import { PLUGIN_TRANSLATOR_REGISTRY } from '../../translate-engines/plugins/PluginTranslatorRegistry.js';
-import {
-    createEncryptedImageLoader,
-    createTranslatedImagePathResolver,
-} from './TranslatedImageResource.js';
+import { createEncryptedImageLoader } from './TranslatedImageResource.js';
 
 export const translateOnTheFlyRuntimeMethods = {
     setupTranslationHook() {
@@ -185,6 +179,10 @@ export const translateOnTheFlyRuntimeMethods = {
         const getSafeCurrentMessageText = () => {
             if (!window.$gameMessage) {
                 return '';
+            }
+
+            for (const catalog of getCatalogDrawingContext().catalogs) {
+                if (catalog.isComposedMessage?.($gameMessage._texts)) return '';
             }
 
             if (typeof $gameMessage._translateOriginalText === 'string') {
@@ -372,7 +370,6 @@ export const translateOnTheFlyRuntimeMethods = {
             );
         };
 
-        let findImagePath = createTranslatedImagePathResolver();
         const resolveTranslatedImagePath = (folder, filename) => {
             if (!shouldUseImageCacheTranslation()) {
                 return null;
@@ -396,7 +393,7 @@ export const translateOnTheFlyRuntimeMethods = {
 
             const relativeImageFolder = normalizedFolder.replace(/^img\//, '').replace(/\/$/, '');
             const normalizedFilename = safeFilename.replaceAll('\\', '/');
-            const baseFileName = normalizedFilename.replace(/(\.png_|\.rpgmvp|\.png)$/i, '');
+            const baseFileName = normalizedFilename.replace(/(\.png_|\.rpgmvp|\.webp|\.png)$/i, '');
 
             if (
                 relativeImageFolder.includes('..') ||
@@ -413,15 +410,12 @@ export const translateOnTheFlyRuntimeMethods = {
                 return null;
             }
 
-            const cacheRoot = ensureImageExporterRuntime().getCacheRoot(
-                splitCacheDirectory,
-                self.targetLang
+            const worker = ensureImageTranslationRuntime();
+            return worker.modifiedImagePath(
+                worker.store(self),
+                [relativeImageFolder, baseFileName].filter(Boolean).join('/'),
+                true
             );
-            const translatedImageDirectory = nodeRequire('path').join(
-                cacheRoot,
-                relativeImageFolder
-            );
-            return findImagePath(translatedImageDirectory, baseFileName);
         };
 
         const loadEncryptedImage = createEncryptedImageLoader();
@@ -470,22 +464,25 @@ export const translateOnTheFlyRuntimeMethods = {
             ) => {
                 const markReplacement = (bitmap) =>
                     rememberOriginalBitmapImageUrl(bitmap, originalUrl);
-                if (shouldUseImageCacheTranslation()) {
-                    try {
-                        const worker = ensureImageTranslationRuntime();
-                        const replacement = worker.findReplacement(self, folder, filename);
-                        if (replacement)
-                            return markReplacement(
-                                worker.translatedBitmap(replacement, hue, smooth, loadOriginal())
-                            );
-                    } catch (error) {
-                        console.warn('[ImageTranslation] Cannot load image variant', error);
+                const applyOverlay = (bitmap) => {
+                    if (shouldUseImageCacheTranslation()) {
+                        try {
+                            const worker = ensureImageTranslationRuntime();
+                            const replacement = worker.findReplacement(self, folder, filename);
+                            if (replacement)
+                                return markReplacement(
+                                    worker.translatedBitmap(replacement, hue, smooth, bitmap)
+                                );
+                        } catch (error) {
+                            console.warn('[ImageTranslation] Cannot load image variant', error);
+                        }
                     }
-                }
-                const translatedImagePath = resolveTranslatedImagePath(folder, filename);
-                if (!translatedImagePath) return loadOriginal();
-
+                    return bitmap;
+                };
                 try {
+                    const translatedImagePath = resolveTranslatedImagePath(folder, filename);
+                    if (!translatedImagePath) return applyOverlay(loadOriginal());
+
                     const nodeRequire = globalThis?.require;
                     if (typeof nodeRequire !== 'function') {
                         return loadOriginal();
@@ -528,10 +525,20 @@ export const translateOnTheFlyRuntimeMethods = {
                     }
 
                     try {
-                        if (/\.rpgmvp$/i.test(translatedImagePath)) {
+                        if (/\.(rpgmvp|png_)$/i.test(translatedImagePath)) {
                             return markReplacement(
-                                loadEncryptedImage(translatedImagePath, manager, hue, smooth)
+                                applyOverlay(
+                                    loadEncryptedImage(translatedImagePath, manager, hue, smooth)
+                                )
                             );
+                        }
+                        if (/\.webp$/i.test(translatedImagePath)) {
+                            const url = nodeRequire('url').pathToFileURL(translatedImagePath).href;
+                            const bitmap = originalFromUrl
+                                ? originalFromUrl.call(manager, url)
+                                : manager.loadNormalBitmap(url, hue || 0);
+                            if (smooth !== undefined) bitmap.smooth = smooth;
+                            return markReplacement(applyOverlay(bitmap));
                         }
                         const translatedBitmap = loadOriginalFromFolder(
                             manager,
@@ -541,7 +548,7 @@ export const translateOnTheFlyRuntimeMethods = {
                             smooth
                         );
 
-                        return markReplacement(translatedBitmap);
+                        return markReplacement(applyOverlay(translatedBitmap));
                     } finally {
                         if (restoreMZEncryptedImages !== null) {
                             Utils._hasEncryptedImages = restoreMZEncryptedImages;
@@ -573,33 +580,46 @@ export const translateOnTheFlyRuntimeMethods = {
                 );
             };
 
+            const resolveDirectImageUrlParts = (url) => {
+                if (
+                    typeof url !== 'string' ||
+                    !/^(?:\.\/)*img\/.+\.(?:png|png_|rpgmvp|webp)(?:[?#].*)?$/i.test(url)
+                )
+                    return null;
+                const key = normalizeImageResourceUrl(url)?.logicalRelativePath;
+                if (
+                    !key ||
+                    key
+                        .split('/')
+                        .some(
+                            (part) => !part || part === '.' || part === '..' || /[\\:]/.test(part)
+                        )
+                )
+                    return null;
+                const separator = key.lastIndexOf('/') + 1;
+                return { folder: 'img/' + key.slice(0, separator), filename: key.slice(separator) };
+            };
+
             if (typeof originalFromUrl === 'function') {
                 ImageManager.loadBitmapFromUrl = function (url) {
-                    const loadOriginal = () => originalFromUrl.call(this, url);
-                    if (
-                        loadingThroughFolder ||
-                        !shouldUseImageCacheTranslation() ||
-                        typeof url !== 'string' ||
-                        !/^(?:\.\/)*img\/.+\.(?:png|png_|rpgmvp)(?:[?#].*)?$/i.test(url)
-                    )
+                    const loadOriginal = () => {
+                        const previous = loadingThroughFolder;
+                        loadingThroughFolder = true;
+                        try {
+                            return originalFromUrl.call(this, url);
+                        } finally {
+                            loadingThroughFolder = previous;
+                        }
+                    };
+                    if (loadingThroughFolder || !shouldUseImageCacheTranslation())
                         return loadOriginal();
 
-                    const key = normalizeImageResourceUrl(url)?.logicalRelativePath;
-                    if (
-                        !key ||
-                        key
-                            .split('/')
-                            .some(
-                                (part) =>
-                                    !part || part === '.' || part === '..' || /[\\:]/.test(part)
-                            )
-                    )
-                        return loadOriginal();
-                    const separator = key.lastIndexOf('/') + 1;
+                    const parts = resolveDirectImageUrlParts(url);
+                    if (!parts) return loadOriginal();
                     return loadWithImageReplacement(
                         this,
-                        'img/' + key.slice(0, separator),
-                        key.slice(separator),
+                        parts.folder,
+                        parts.filename,
                         undefined,
                         undefined,
                         url,
@@ -608,11 +628,41 @@ export const translateOnTheFlyRuntimeMethods = {
                 };
             }
 
-            onImageExporterRuntimeUpdated(({ reason }) => {
-                if (reason === 'image-removed' || reason === 'image-sent') {
-                    findImagePath = createTranslatedImagePathResolver();
-                }
-            });
+            if (
+                typeof Bitmap === 'function' &&
+                typeof Bitmap.load === 'function' &&
+                !Bitmap._translateImageCacheHookInstalled
+            ) {
+                const originalBitmapLoad = Bitmap.load;
+                Bitmap._translateOriginalLoad = originalBitmapLoad;
+                Bitmap._translateImageCacheHookInstalled = true;
+                Bitmap.load = function (url) {
+                    const loadOriginal = () => {
+                        const previous = loadingThroughFolder;
+                        loadingThroughFolder = true;
+                        try {
+                            return originalBitmapLoad.call(this, url);
+                        } finally {
+                            loadingThroughFolder = previous;
+                        }
+                    };
+                    if (loadingThroughFolder || !shouldUseImageCacheTranslation())
+                        return loadOriginal();
+
+                    const parts = resolveDirectImageUrlParts(url);
+                    if (!parts) return loadOriginal();
+                    return loadWithImageReplacement(
+                        ImageManager,
+                        parts.folder,
+                        parts.filename,
+                        undefined,
+                        undefined,
+                        url,
+                        loadOriginal
+                    );
+                };
+            }
+
             ImageManager._translateImageCacheHookInstalled = true;
             if (shouldUseImageCacheTranslation()) {
                 const scene = currentTitleScene();

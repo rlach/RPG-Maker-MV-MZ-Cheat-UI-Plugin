@@ -23,3 +23,18 @@ export function completeDisplayCatalogEntries(entries) {
             !blocks.some((block) => block !== entry && block.text.split('\n').includes(entry.text))
     );
 }
+
+export function isIdentifierFragment(text, index, fragment) {
+    return (
+        /^[A-Za-z0-9_]+$/.test(fragment) &&
+        (/[A-Za-z0-9_\\]/.test(text[index - 1] || '') ||
+            text.charCodeAt(index - 1) === 27 ||
+            /[A-Za-z0-9_]/.test(text[index + fragment.length] || ''))
+    );
+}
+
+export function displayLabelRuns(text) {
+    return text.matchAll(
+        /\\[a-zA-Z_]+(?:\[(?:[^[\]\n]|\[[^\]]*\])*\])?|<[^>\n]*>|%(?:id|\d+)|([\p{L}\p{M}][\p{L}\p{M}！？，。、「」…・ー]*(?: +[\p{L}\p{M}]+)*)/gu
+    );
+}

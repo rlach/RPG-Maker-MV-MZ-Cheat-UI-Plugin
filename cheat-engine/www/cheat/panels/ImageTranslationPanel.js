@@ -1,3 +1,9 @@
+import {
+    rectangleBetween,
+    rotationStem,
+    editorHandle,
+    transformRegion,
+} from '../js/ImageEditorGeometry.js';
 import { imageRegionLock } from '../js/ImageOcrReview.js';
 import { blockTranslationForServerError } from '../js/translation-runtime/TranslationServerStatus.js';
 import {
@@ -22,6 +28,7 @@ import {
     pickImageRegion,
     paintTranslatedImageRegions,
     resizeImageRectangle,
+    spineSectionRotation,
 } from '../js/ImageTranslationGeometry.js';
 
 const excludedFolders = new Set([
@@ -47,7 +54,16 @@ function imageTranslationPanel(cacheView) {
     <v-card-text v-if="!cacheView" class="pb-0" style="flex:0 0 auto;">
         <translation-connection always-configure />
     </v-card-text>
-    <v-card-title>{{ cacheView ? 'Image Cache (' + cachedKeys.length + ')' : 'Image Translation' }}</v-card-title>
+    <div v-if="cacheView" class="d-flex align-center ga-1">
+<v-btn size="small" variant="text" :prepend-icon="treeHidden?'mdi-file-tree':'mdi-chevron-left'" title="Toggle file tree" @click="treeHidden=!treeHidden">Images ({{ cachedKeys.length }})</v-btn>
+<v-btn size="small" :active="filtersOpen" variant="text" prepend-icon="mdi-filter-outline" @click="filtersOpen=!filtersOpen">Filters</v-btn>
+        <v-btn size="small" :variant="bulkMode ? 'tonal' : 'text'" :aria-pressed="bulkMode"
+            @click="toggleBulkMode">Bulk</v-btn>
+<v-btn v-if="!treeHidden" size="small" prepend-icon="mdi-gesture-swipe-horizontal" :aria-pressed="swipeMode" :variant="swipeMode ? 'tonal' : 'text'" :color="swipeMode ? 'primary' : undefined" title="Swipe mode · ← Incorrect · → Correct · ↑ Previous · ↓ Skip" @click="toggleSwipeMode">Swipe</v-btn>
+<v-icon v-if="swipeMode && swipeDecisions.has(selectedKey)" :icon="swipeDecisions.get(selectedKey)==='correct'?'mdi-thumb-up':'mdi-thumb-down'" :color="swipeDecisions.get(selectedKey)==='correct'?'success':'error'" :aria-label="swipeDecisions.get(selectedKey)" />
+<span class="text-truncate text-caption">{{selectedKey}}</span>
+</div>
+<v-card-title v-else>{{ cacheView ? 'Image Cache (' + cachedKeys.length + ')' : 'Image Translation' }}</v-card-title>
     <v-card-text v-if="!cacheView">
         <v-text-field v-model="python" label="PaddleOCR Python executable" :disabled="running" />
         <v-select v-model="model" :items="models" label="Paddle detector" :disabled="running" />
@@ -58,8 +74,8 @@ function imageTranslationPanel(cacheView) {
         <v-text-field v-model="lockedThreshold" type="number" min="0" max="1" step="0.01"
             label="Locked threshold" :disabled="running" style="flex: 1 1 12rem;" />
         </div>
-        <v-select :model-value="selectedFolders" :items="folderOptions" multiple
-            label="Image folders" :disabled="running" :error-messages="folderSelectionError" @update:model-value="saveFolderSelection">
+        <v-select :model-value="selectedFolders" :items="countedFolders" multiple
+            label="Image folders" :disabled="running" :error-messages="folderSelectionError || countError" @update:model-value="saveFolderSelection">
             <template #selection="{ index }">
                 <span v-if="index === 0">{{ selectedFolders.length }} of {{ folderOptions.length }} selected</span>
             </template>
@@ -68,13 +84,20 @@ function imageTranslationPanel(cacheView) {
             hide-details :disabled="running" @update:model-value="saveSettings" />
         <v-switch v-model="allowLlmSections" label="Allow LLM to create sections" density="compact"
             hide-details :disabled="running" @update:model-value="saveSettings" />
+        <v-switch :model-value="overlayModifiedImages" label="Overlay text on modified image files" density="compact" hide-details :disabled="running" @update:model-value="setOverlayModifiedImages" />
+        <p class="text-caption">Files in the image cache override game images. Remove redundant copies to use automatic overlays on original images.</p>
+        <v-btn size="small" variant="outlined" :loading="removingRedundant" :disabled="running || clearingCache || removingRedundant" @click="confirmRemoveRedundant">Remove redundant image files</v-btn>
         <v-switch v-model="repeatUntilSuccess" label="Repeat until success" density="compact"
             hide-details :disabled="running" />
         <p class="mb-3">Vision model: {{ visionModel || 'Select a model in translation settings' }} · {{ target }}</p>
-        <v-btn color="primary" :disabled="running || clearingCache" @click="start">Start / Resume</v-btn>
+        <v-btn color="primary" :disabled="running || clearingCache || removingRedundant" @click="start" :title="imageCounts?.alwaysIncluded ? imageCounts.alwaysIncluded + ' pending cached images are included regardless of folder selection' : undefined">Start / Resume ({{ pendingTotal }})</v-btn>
         <v-btn class="ml-2" :disabled="!running" @click="stop">Stop</v-btn>
         <v-btn class="ml-2" color="error" variant="outlined" :disabled="running || clearingCache"
             @click="confirmClearImageCache">Clear image cache</v-btn>
+        <div v-if="paddleStandby" class="d-flex align-center ga-2 mt-2">
+            <v-btn size="small" variant="tonal" @click="worker.unloadPaddle()">Unload PaddleOCR</v-btn>
+            <span class="text-caption">Ready for reuse. Automatically unloads after 5 minutes of inactivity.</span>
+        </div>
         <p role="status" class="mt-3">{{ message }}</p>
         <div v-for="item in recentProgress" :key="item.pass + ':' + (item.taskId || item.key)" class="text-caption py-1">
             Processing {{ item.index }}/{{ item.total }} · {{ item.key }} ·
@@ -92,7 +115,7 @@ function imageTranslationPanel(cacheView) {
         </div>
         <p v-if="lastFailure" class="text-caption mt-2">Last failure: {{ lastFailure }}</p>
     </v-card-text>
-    <div v-if="cacheView" class="d-flex flex-wrap align-center ga-2 mx-4">
+    <div v-if="cacheView && filtersOpen" class="d-flex flex-wrap align-center ga-2 mx-2" style="max-height:28%;overflow:auto;flex:none">
         <v-text-field v-model="imageSearch" label="Image name" density="compact" hide-details clearable
             style="flex: 2 1 16rem; min-width: 12rem;" />
         <v-text-field style="flex: 0 1 9rem; min-width: 8rem;" v-model="confidenceFilter" label="Confidence below" density="compact" hide-details inputmode="decimal"
@@ -101,14 +124,9 @@ function imageTranslationPanel(cacheView) {
             @keydown.up.prevent="stepConfidence('warningThreshold', 1)" @keydown.down.prevent="stepConfidence('warningThreshold', -1)" />
         <v-select v-model="acceptanceFilter" :items="acceptanceOptions" label="Image acceptance"
             density="compact" hide-details />
-        <v-btn size="small" :variant="bulkMode ? 'tonal' : 'text'" :aria-pressed="bulkMode"
-            @click="toggleBulkMode">Bulk</v-btn>
+
         <v-checkbox v-model="unreadableOnly" label="Unreadable" density="compact" hide-details />
         <v-checkbox v-model="llmCreatedOnly" label="LLM created" density="compact" hide-details />
-        <v-btn-toggle v-model="viewMode" mandatory density="compact" color="primary" aria-label="Region display">
-            <v-btn v-for="mode in viewModes" :key="mode.value" :value="mode.value" size="small">{{ mode.title }}</v-btn>
-        </v-btn-toggle>
-        <v-btn size="small" :disabled="!undoHistory.length || imageBusy" @click="undo">Undo</v-btn>
         <v-btn size="small" @click="showConfidenceChart = true">Confidence chart</v-btn>
     </div>
     <v-dialog v-if="cacheView" v-model="showConfidenceChart" max-width="760">
@@ -130,10 +148,22 @@ function imageTranslationPanel(cacheView) {
             <v-card-actions><v-spacer /><v-btn @click="showConfidenceChart = false">Close</v-btn></v-card-actions>
         </v-card>
     </v-dialog>
-    <v-card-text v-if="cacheView" class="d-flex" style="flex:1 1 0; min-height:0; overflow:hidden; gap:16px;">
-        <div class="d-flex flex-column" style="width:28%; min-width:0; min-height:0;">
-            <nav ref="cacheTree" aria-label="Cached images" style="flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden;" @wheel.stop>
+    <v-card-text v-if="cacheView" class="d-flex" style="flex:1 1 0; min-height:0; overflow:hidden; gap:6px;padding:4px;">
+<div v-if="treeHidden" class="d-flex flex-column" style="flex:none;width:30px">
+<v-spacer/>
+<v-btn size="28" icon="mdi-gesture-swipe-horizontal" aria-label="Swipe mode" :aria-pressed="swipeMode" :variant="swipeMode ? 'tonal' : 'text'" :color="swipeMode ? 'primary' : undefined" title="Swipe mode · ← Incorrect · → Correct · ↑ Previous · ↓ Skip" @click="toggleSwipeMode"/>
+<v-btn v-for="step in [-1,1]" :key="step" variant="text" size="28" :icon="step<0?'mdi-chevron-up':'mdi-chevron-down'" :title="step<0?'Previous image':'Next image'" :disabled="!neighbor(step)" @click="selectNeighbor(step)"/>
+<v-spacer/>
+<template v-if="swipeMode">
+<v-progress-circular :model-value="swipeProgress.value" size="30" width="2" color="primary" class="mb-1" style="font-size:9px;flex:none" aria-label="Swipe progress" :title="swipeProgress.swiped + '/' + swipeProgress.total + ' swiped'">{{swipeProgress.percent}}%</v-progress-circular>
+<v-btn size="28" icon="mdi-check-all" color="success" variant="text" :disabled="!swipeGroups.correct.length" aria-label="Accept correct" :title="'Accept correct (' + swipeGroups.correct.length + ')'" @click="confirmBulkAction('accept', swipeGroups.correct)"/>
+<v-btn size="28" icon="mdi-delete-outline" color="error" variant="text" :disabled="!swipeGroups.incorrect.length" aria-label="Delete incorrect" :title="'Delete incorrect (' + swipeGroups.incorrect.length + ')'" @click="confirmBulkAction('delete', swipeGroups.incorrect)"/></template>
+</div>
+        <div v-else class="d-flex flex-column" style="width:18%;max-width:230px; min-width:0; min-height:0;">
+            <nav ref="cacheTree" aria-label="Cached images" style="flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden;" @wheel.stop
+                @keydown.up.prevent.stop="selectNeighbor(-1)" @keydown.down.prevent.stop="selectNeighbor(1)">
                 <div v-for="row in rows" :key="row.key" class="d-flex align-center" :style="{paddingLeft: row.depth * 12 + 'px'}">
+                    <v-icon v-if="swipeMode && !row.folder && swipeDecisions.has(row.key)" size="x-small" :icon="swipeDecisions.get(row.key)==='correct'?'mdi-thumb-up':'mdi-thumb-down'" :color="swipeDecisions.get(row.key)==='correct'?'success':'error'" :aria-label="swipeDecisions.get(row.key)" />
                     <v-checkbox-btn v-if="bulkMode && !row.folder" density="compact" style="flex:none;"
                         :model-value="bulkSelection.has(row.key)" :aria-label="'Select ' + row.name"
                         @update:model-value="setBulkSelection(row.key, $event)" />
@@ -155,17 +185,25 @@ function imageTranslationPanel(cacheView) {
                 </div>
                 <p v-if="!rows.length">{{ cachedKeys.length ? 'No cached images match the filters.' : 'No images in the translation cache.' }}</p>
             </nav>
+            <div v-if="swipeMode" class="d-flex flex-wrap ga-1 pt-2" style="flex:none;">
+<div class="d-flex align-center justify-center flex-wrap ga-1" style="width:100%;min-width:0">
+<v-progress-circular :model-value="swipeProgress.value" size="30" width="2" color="primary" style="font-size:9px;flex:none" aria-label="Swipe progress">{{swipeProgress.percent}}%</v-progress-circular>
+<span style="font-size:11px">{{swipeProgress.swiped}}/{{swipeProgress.total}} swiped</span>
+</div>
+<v-btn style="width:100%;min-width:0;padding:0 2px;font-size:11px;letter-spacing:normal;text-transform:none" size="small" color="success" variant="tonal" :disabled="!swipeGroups.correct.length" aria-label="Accept correct" :title="'Accept correct (' + swipeGroups.correct.length + ')'" @click="confirmBulkAction('accept', swipeGroups.correct)">Accept correct ({{swipeGroups.correct.length}})</v-btn>
+<v-btn style="width:100%;min-width:0;padding:0 2px;font-size:11px;letter-spacing:normal;text-transform:none" size="small" color="error" variant="tonal" :disabled="!swipeGroups.incorrect.length" aria-label="Delete incorrect" :title="'Delete incorrect (' + swipeGroups.incorrect.length + ')'" @click="confirmBulkAction('delete', swipeGroups.incorrect)">Delete incorrect ({{swipeGroups.incorrect.length}})</v-btn></div>
             <div v-if="bulkMode && bulkSelection.size" class="d-flex flex-wrap ga-2 pt-2" style="flex:none">
                 <v-btn size="small" color="success" @click="confirmBulkAction('accept')">Accept selected</v-btn>
                 <v-btn size="small" color="error" variant="outlined" @click="confirmBulkAction('delete')">Delete selected</v-btn>
             </div>
         </div>
-        <section ref="cacheEditor" style="min-width:0; min-height:0; flex:1; overflow-y:scroll; overflow-x:hidden;" @wheel.stop>
+        <section ref="cacheEditor" style="min-width:0; min-height:0; flex:1; display:flex; flex-direction:column;overflow:hidden;" @wheel.stop>
             <template v-if="current">
-                <div class="d-flex flex-wrap ga-2 mb-2">
+                <div class="d-flex flex-wrap ga-1" style="max-height:28%;overflow:auto;flex:none">
                     <v-btn size="small" :disabled="imageBusy || current.imageReviewStage === 'detect'"
                         title="Replace all regions with new Paddle detections"
                         @click="reviewImageAgain">Review image again</v-btn>
+<v-btn size="small" :disabled="imageBusy || !selection.length" @click="markReview">Review selected region(s)</v-btn>
                     <v-btn v-if="!current.accepted" size="small" color="success" :disabled="imageBusy"
                         @click="setAccepted(true)">Accept</v-btn>
                     <span v-else class="d-inline-flex align-center ga-1">
@@ -178,63 +216,69 @@ function imageTranslationPanel(cacheView) {
                         @click="confirmDeleteImage">Delete from cache</v-btn>
                 </div>
                 <p v-if="current.imageReviewStage" class="text-caption mt-2">Full image review pending.</p>
-                <div :ref="observePreview" :style="{ width: 'min(100%, ' + current.width + 'px)' }" style="overflow:hidden;"
-                    @wheel.stop.prevent="wheelZoom">
-                    <canvas :key="selectedKey" ref="preview" :width="current.width" :height="current.height"
-                        :style="{ transform: previewTransform, cursor: panDrag ? 'grabbing' : imageZoom > 1 ? 'grab' : undefined }"
-                        style="display:block; width:100%; height:auto; touch-action:none; transform-origin:0 0;"
-                        @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="endDrag" @pointercancel="cancelDrag"></canvas>
-                </div>
-                <p v-if="imageBusy" class="text-caption mt-2">This image is in the active translation queue.</p>
-                <div class="d-flex flex-wrap ga-2 my-2">
-                    <v-text-field v-model="newRegionId" label="New region ID" placeholder="Automatic"
-                        type="number" min="1" step="1" density="compact" hide-details
-                        :disabled="imageBusy" style="max-width: 9rem;" />
-                    <v-btn size="small" :disabled="imageBusy" @click="addRectangle">Add rectangle</v-btn>
-                    <v-btn size="small" :disabled="imageBusy" @click="beginPolygon">Add polygon</v-btn>
-                    <v-btn v-if="polygonPoints" size="small" @click="cancelPolygon">Cancel polygon</v-btn>
-                    <v-btn size="small" prepend-icon="mdi-rotate-left" :disabled="!selectedBox || imageBusy"
-                        aria-label="Rotate 15 degrees left" @click="rotateBox(-1)">15° left</v-btn>
-                    <v-btn size="small" prepend-icon="mdi-rotate-right" :disabled="!selectedBox || imageBusy"
-                        aria-label="Rotate 15 degrees right" @click="rotateBox(1)">15° right</v-btn>
-                    <div class="d-inline-flex align-center ga-1" role="group" aria-label="Image zoom">
-                        <v-icon icon="mdi-magnify" size="small" aria-hidden="true" />
-                        <v-btn icon="mdi-minus" size="x-small" variant="text" aria-label="Zoom out"
-                            :disabled="imageZoom <= 0.25" @click="zoomPreview(0.8)" />
-                        <span class="text-body-2 text-center" style="min-width:3.5em;">{{ zoomPercent }}%</span>
-                        <v-btn icon="mdi-plus" size="x-small" variant="text" aria-label="Zoom in"
-                            :disabled="imageZoom >= 16" @click="zoomPreview(1.25)" />
-                        <v-btn icon="mdi-restore" size="x-small" variant="text" title="Reset zoom to fit"
-                            aria-label="Reset zoom to fit" @click="resetPreviewZoom" />
-                    </div>
-                </div>
-                <v-select :model-value="selectedId" :items="boxOptions" label="Region" @update:model-value="selectBox" />
-                <template v-if="selectedBox">
-                    <div class="d-flex ga-2 align-start">
-                        <v-textarea :model-value="editingRegionKey ? regionKeyDraft : selectedBox.detectedText"
-                            label="Key" variant="outlined" :readonly="!editingRegionKey" :disabled="imageBusy"
-                            auto-grow :rows="textRows(editingRegionKey ? regionKeyDraft : selectedBox.detectedText)"
-                            style="flex: 1; min-width: 0;" @update:model-value="regionKeyDraft = $event"
-                            @keydown.esc.stop="editingRegionKey = false" />
-                        <v-btn v-if="editingRegionKey" icon="mdi-check" color="success" variant="text"
-                            aria-label="Save key" title="Save key" :disabled="imageBusy" @click="saveRegionKey" />
-                        <v-btn v-else icon="mdi-pencil" variant="text" aria-label="Edit key" title="Edit key"
-                            :disabled="imageBusy" @click="editRegionKey" />
-                        <v-textarea id="image-cache-translation" v-model="translationDraft" label="Translation"
-                            variant="outlined" :disabled="imageBusy || !selectedBox.detectedText?.trim()"
-                            style="flex: 1; min-width: 0;" auto-grow :rows="textRows(translationDraft)" @blur="saveTranslation" />
-                    </div>
-                    <p v-if="translationSaveError" role="alert" class="text-error text-caption">{{ translationSaveError }}</p>
-                    <div class="d-flex flex-wrap ga-2 mb-2">
-                        <v-btn size="small" color="error" variant="outlined" :disabled="imageBusy" @click="removeBox">Delete region</v-btn>
-                        <v-btn size="small" :disabled="imageBusy" @click="markReview">Review again</v-btn>
-                        <v-select :model-value="selectedLock" :items="lockOptions" label="Region lock"
-                            density="compact" hide-details :disabled="imageBusy" style="max-width: 13rem;"
-                            @update:model-value="setRegionLock" />
-                    </div>
-                </template>
             </template>
+<div v-if="current || undoHistory.length" class="d-flex ga-1 mt-1" style="flex:1;min-height:0">
+<div class="d-flex flex-column" style="flex:1;min-width:0">
+<div style="position:relative;flex:1;min-height:0;background:#11151b;overflow:hidden">
+<div v-if="current" :ref="observePreview" style="position:absolute;top:0;right:0;bottom:0;left:0;touch-action:none;overflow:hidden;user-select:none" :style="{cursor:editorCursor}" @wheel.stop.prevent="wheelZoom" @contextmenu.prevent="cancelPolygon" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="endDrag" @pointerleave="leaveImage" @pointercancel="cancelDrag">
+<div v-if="current" :style="{width:previewWidth+'px',height:previewHeight+'px',transform:previewTransform,transformOrigin:'0 0',position:'relative',left:'calc(50% - '+previewWidth/2+'px)',top:'calc(50% + 6px - '+previewHeight/2+'px)'}">
+<canvas :key="selectedKey" ref="preview" :width="current.width" :height="current.height" style="display:block;position:absolute;top:0;left:0;width:100%;height:100%;margin:0;transform:none"></canvas>
+<svg preserveAspectRatio="none" :viewBox="'0 0 '+current.width+' '+current.height" style="position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;pointer-events:none;overflow:visible" fill="none" stroke="#ff8398" :stroke-width="unit*1.6">
+<polygon v-for="box in outlines" :key="box.id" :points="points(previewPolygon(box))" :fill="selection.includes(box.id)?'#ff839819':'none'"/>
+<polygon v-if="drag?.draft" :points="points(drag.polygon)" fill="#68bdfa26" stroke="#68bdfa" :stroke-dasharray="4*unit"/>
+<polyline v-if="polygonPoints?.length" :points="points(polygonPoints)"/>
+<template v-if="handles.length">
+<polyline v-if="tool==='v'" :points="points(stem)"/>
+<rect v-for="([x,y],i) in handles" :key="i" :x="x-4*unit" :y="y-4*unit" :width="8*unit" :height="8*unit" fill="#ff8398" stroke="white" :stroke-width="unit"/>
+</template>
+</svg>
+</div>
+</div>
+<div class="d-flex rounded-lg pa-1 elevation-4" style="position:absolute;top:6px;left:6px;background:#25272df2;max-width:95%;flex-wrap:wrap">
+<v-btn v-for="t in tools" :key="t.key" size="30" :icon="'mdi-'+t.icon" :active="tool===t.key" :color="tool===t.key?'primary':'white'" variant="text" :disabled="!current" :title="t.label+' ('+t.key.toUpperCase()+')'" :aria-label="t.label" @click="chooseTool(t.key)"/>
+<v-divider vertical class="mx-1"/>
+<v-btn size="30" icon="mdi-undo" variant="text" color="white" title="Undo (Ctrl+Z)" aria-label="Undo" aria-keyshortcuts="Control+Z" :disabled="!undoHistory.length || imageBusy" @click="undo"/>
+</div>
+</div>
+<div v-if="current" class="d-flex align-center ga-2 px-1">
+<input type="range" min="0.25" max="16" step="0.01" :value="imageZoom" style="min-width:0;flex:1;accent-color:#f47f91" aria-label="Zoom" @input="zoomPreview(Number($event.target.value)/imageZoom)"/>
+<small>{{zoomPercent}}%</small><v-btn icon="mdi-restore" size="26" variant="text" title="Reset zoom to fit" @click="resetPreviewZoom"/>
+</div>
+</div>
+<aside v-if="current" class="d-flex flex-column" style="width:clamp(168px,32%,380px);min-height:0">
+<div class="d-flex mb-1" style="flex:none">
+<v-btn v-for="mode in viewModes" :key="mode.value" size="x-small" style="flex:1;min-width:0;padding:0;letter-spacing:0" :variant="viewMode===mode.value?'tonal':'text'" color="primary" @click="viewMode=mode.value">{{mode.title}}</v-btn>
+</div>
+<div ref="regionList" style="overflow:auto;flex:1">
+<div v-for="(box,i) in current.boxes" :key="selectedKey+':'+box.id" :data-region="box.id" class="d-flex ga-1 rounded-lg pa-1 mb-1" :style="{background:selection.includes(box.id)?'#f6788f32':'#8881'}" @pointerdown="focusRegion(box.id)" @focusin="focusRegion(box.id)">
+<div class="d-flex flex-column align-center" style="width:28px">
+<span class="rounded-circle text-center" style="background:#fa8799;color:#24151b;min-width:22px;font-size:12px" :title="boxOptions[i].title">{{box.id}}</span>
+<template v-if="selection.includes(box.id)">
+<v-btn icon="mdi-text-recognition" size="24" variant="text" title="OCR" :disabled="imageBusy || locked(box,'key') || !sourcePreview" @click="runRegion(box,true)"/>
+<v-btn icon="mdi-translate" size="24" variant="text" title="Translate" :disabled="imageBusy || !box.detectedText?.trim() || locked(box,'text')" @click="runRegion(box,false)"/>
+</template>
+</div>
+<div class="d-flex flex-column ga-1" style="flex:1;min-width:0">
+<div class="d-flex align-center">
+<textarea placeholder="Source text" aria-label="Source text" :style="fieldStyle" :rows="textRows(box.detectedText)" :value="drafts[box.id+'key']??(box.detectedText||'')" @input="drafts[box.id+'key']=$event.target.value" :disabled="imageBusy||locked(box,'key')" @blur="delete drafts[box.id+'key']" @change="updateSource(box,$event.target.value)"></textarea>
+<v-menu :close-on-content-click="false">
+<template #activator="{props}"><v-btn v-bind="props" :icon="lockIcon(box)" variant="text" size="24" title="Region locks" :disabled="imageBusy"/></template>
+<v-card class="pa-2"><v-checkbox v-for="opt in lockOptions" :key="opt.value" density="compact" hide-details :label="opt.title" :model-value="locked(box,opt.value)" @update:model-value="toggleLock(box,opt.value,$event)"/></v-card>
+</v-menu>
+</div>
+<textarea placeholder="Translation" aria-label="Translation" :style="fieldStyle" :rows="textRows(boxText(box))" :value="drafts[box.id+'text']??(boxText(box))" @input="drafts[box.id+'text']=$event.target.value" :disabled="imageBusy||!box.detectedText?.trim()||locked(box,'text')" @blur="delete drafts[box.id+'text']" @change="updateText(box,$event.target.value)"></textarea>
+</div>
+</div>
+</div>
+</aside>
+</div>
+            <template v-if="current">
+<p v-if="imageBusy" class="text-caption">{{regionJob || 'This image is in the active translation queue.'}}</p>
+<p v-if="translationSaveError" role="alert" class="text-error text-caption">{{translationSaveError}}</p>
+            </template>
+            <div v-if="swipeMode" class="text-caption text-center" style="flex:none">← Incorrect · → Correct · ↑ Previous · ↓ Skip</div>
             <p role="status">{{ editorMessage }}</p>
+            <v-snackbar v-model="swipeNotice" :timeout="2200">All images swiped</v-snackbar>
         </section>
     </v-card-text>
 </v-card>`,
@@ -246,6 +290,10 @@ function imageTranslationPanel(cacheView) {
                 stageSymbols: { done: '✓', skipped: '–', failed: '×', active: '…', waiting: '' },
                 imageSearch: '',
                 acceptanceFilter: 'all',
+                swipeMode: false,
+                swipeNotice: false,
+                swipeFinished: false,
+                swipeRevision: 0,
                 bulkMode: false,
                 bulkSelection: new Set(),
                 acceptanceOptions: [
@@ -263,6 +311,8 @@ function imageTranslationPanel(cacheView) {
                 imageZoom: 1,
                 imagePan: [0, 0],
                 previewWidth: 0,
+                sourcePreview: null,
+                drag: null,
                 panDrag: null,
                 viewModes: [
                     { title: 'Hidden', value: 'hidden' },
@@ -280,14 +330,42 @@ function imageTranslationPanel(cacheView) {
                 python: '',
                 model: 'PP-OCRv6_medium_det',
                 folderOptions: [],
+                imageCounts: null,
                 selectedFolders: [],
                 folderSelectionError: '',
+                countError: '',
                 models: ['PP-OCRv6_medium_det', 'PP-OCRv5_server_det'],
                 expanded: new Set(),
                 selectedKey: '',
                 selectedId: null,
                 translationDraft: '',
-                newRegionId: '',
+                tool: 'v',
+                tools: [
+                    { key: 'h', label: 'Pan', icon: 'hand-back-right-outline' },
+                    { key: 'k', label: 'Add rectangle', icon: 'vector-rectangle' },
+                    { key: 'v', label: 'Select', icon: 'cursor-default-outline' },
+                    { key: 'p', label: 'Add polygon', icon: 'vector-polygon' },
+                ],
+                drafts: {},
+                treeHidden: false,
+                filtersOpen: false,
+                group: [],
+                hoverId: null,
+                hoverCursor: '',
+                regionJob: '',
+                fieldStyle: {
+                    border: '1px solid #8886',
+                    borderRadius: '9px',
+                    padding: '5px',
+                    background: '#8881',
+                    color: 'inherit',
+                    width: '100%',
+                    minWidth: 0,
+                    minHeight: '35px',
+                    resize: 'vertical',
+                    fontSize: '13px',
+                    lineHeight: '19px',
+                },
                 regionKeyDraft: '',
                 editingRegionKey: false,
                 translationDraftBaseline: '',
@@ -295,6 +373,9 @@ function imageTranslationPanel(cacheView) {
                 translationSaveError: '',
                 polygonPoints: null,
                 revision: 0,
+                cachedLanguage: null,
+                overlayModifiedImages: false,
+                removingRedundant: false,
                 cachedKeys: [],
                 legacyRecord: null,
                 device: 'auto',
@@ -304,9 +385,9 @@ function imageTranslationPanel(cacheView) {
                 removeNumberOnly: false,
                 allowLlmSections: false,
                 lockOptions: [
-                    { title: 'None', value: 'none' },
                     { title: 'Geometry', value: 'geometry' },
-                    { title: 'Full', value: 'full' },
+                    { title: 'Translation key', value: 'key' },
+                    { title: 'Translation text', value: 'text' },
                 ],
                 deviceOptions: [
                     { title: 'Automatic', value: 'auto' },
@@ -324,6 +405,28 @@ function imageTranslationPanel(cacheView) {
             visionModel() {
                 this.revision;
                 return this.runtime.aiSelectedModel;
+            },
+            paddleStandby() {
+                this.revision;
+                return Boolean(this.worker.idlePaddle?.worker.alive);
+            },
+            countedFolders() {
+                return this.folderOptions.map(({ title, value }) => ({
+                    value,
+                    title:
+                        title +
+                        ' (' +
+                        (this.imageCounts ? this.imageCounts.byFolder.get(value) || 0 : '…') +
+                        ')',
+                }));
+            },
+            pendingTotal() {
+                const counts = this.imageCounts;
+                if (!counts) return '…';
+                return this.selectedFolders.reduce(
+                    (sum, folder) => sum + (counts.selectable.get(folder) || 0),
+                    counts.alwaysIncluded
+                );
             },
             running() {
                 this.revision;
@@ -361,15 +464,23 @@ function imageTranslationPanel(cacheView) {
             imageBusy() {
                 this.revision;
                 return (
-                    !!this.selectedKey &&
-                    this.worker.isImageBusy(this.worker.store(this.runtime), this.selectedKey)
+                    !!this.regionJob ||
+                    (!!this.selectedKey &&
+                        this.worker.isImageBusy(this.worker.store(this.runtime), this.selectedKey))
                 );
             },
             current() {
                 this.revision;
                 if (!this.selectedKey) return null;
                 const record = this.worker.store(this.runtime).entries.get(this.selectedKey);
-                return record?.cached ? record : this.legacyRecord;
+                return record?.inCache && record.width && record.height
+                    ? record
+                    : this.legacyRecord;
+            },
+            previewHeight() {
+                return this.current
+                    ? (this.previewWidth * this.current.height) / this.current.width
+                    : 0;
             },
             previewTransform() {
                 const [x, y] = this.imagePan;
@@ -382,8 +493,45 @@ function imageTranslationPanel(cacheView) {
                 const fit = width && this.previewWidth ? this.previewWidth / width : 1;
                 return Math.round(fit * this.imageZoom * 100);
             },
-            selectedLock() {
-                return this.selectedBox ? imageRegionLock(this.selectedBox) : 'none';
+            selection() {
+                return this.group.length ? this.group : this.selectedBox ? [this.selectedId] : [];
+            },
+            unit() {
+                return (
+                    this.current.width / (this.previewWidth || this.current.width) / this.imageZoom
+                );
+            },
+            editorCursor() {
+                return this.tool === 'h' || this.imageBusy
+                    ? this.panDrag
+                        ? 'grabbing'
+                        : 'grab'
+                    : this.tool === 'v'
+                      ? this.hoverCursor || 'default'
+                      : 'crosshair';
+            },
+            outlines() {
+                return this.current.boxes.filter(
+                    (b) => this.selection.includes(b.id) || b.id === this.hoverId
+                );
+            },
+            activePolygon() {
+                return this.drag?.id ? this.drag.polygon : this.selectedBox?.polygon;
+            },
+            stem() {
+                return rotationStem(this.activePolygon, this.unit);
+            },
+            handles() {
+                if (this.tool === 'p') return this.polygonPoints || [];
+                if (
+                    this.tool !== 'v' ||
+                    this.group.length ||
+                    !this.selectedBox ||
+                    this.locked(this.selectedBox, 'geometry') ||
+                    this.imageBusy
+                )
+                    return [];
+                return [...this.activePolygon, this.stem[1]];
             },
             selectedBox() {
                 return this.current?.boxes.find(({ id }) => id === this.selectedId);
@@ -416,6 +564,29 @@ function imageTranslationPanel(cacheView) {
                         value: id,
                     };
                 });
+            },
+            swipeDecisions() {
+                this.swipeRevision;
+                this.cachedLanguage;
+                return this.worker.store(this.runtime).swipes;
+            },
+            swipeProgress() {
+                const total = this.cachedKeys.length;
+                const swiped = this.cachedKeys.filter((key) => this.swipeDecisions.has(key)).length;
+                const value = total ? (swiped * 100) / total : 0;
+                return { swiped, total, value, percent: Math.floor(value) };
+            },
+            swipeGroups() {
+                const groups = { correct: [], incorrect: [] };
+                for (const key of this.cachedKeys) {
+                    const decision = this.swipeDecisions.get(key);
+                    if (
+                        decision === 'incorrect' ||
+                        (decision === 'correct' && !this.isImageAccepted(key))
+                    )
+                        groups[decision].push(key);
+                }
+                return groups;
             },
             cacheTree() {
                 const search = (this.imageSearch || '').trim().toLowerCase();
@@ -494,6 +665,7 @@ function imageTranslationPanel(cacheView) {
             this.removeNumberOnly = Boolean(settings.removeNumberOnly);
             this.allowLlmSections = Boolean(settings.allowLlmSections);
             this.repeatUntilSuccess = Boolean(settings.repeatUntilSuccess);
+            this.overlayModifiedImages = Boolean(settings.overlayModifiedImages);
             if (!cacheView) {
                 this.unsubscribeConnection = subscribeRootWindowEvent(CONNECTION_CHANGED, () => {
                     this.revision++;
@@ -505,9 +677,17 @@ function imageTranslationPanel(cacheView) {
                     { title: 'Images directly in img', value: '' },
                 ];
                 this.restoreFolderSelection();
+                this.unsubscribeExport = onImageExporterRuntimeUpdated(({ reason }) => {
+                    if (['image-sent', 'image-removed', 'completed'].includes(reason))
+                        this.scheduleImageCounts();
+                });
                 this.unsubscribeLanguage = onTranslateCacheRuntimeChanged(() => {
                     if (this.folderSelectionLanguage !== this.runtime.targetLang) {
                         this.restoreFolderSelection();
+                        this.overlayModifiedImages = Boolean(
+                            this.worker.store(this.runtime).settings.overlayModifiedImages
+                        );
+                        this.scheduleImageCounts();
                     }
                 });
             } else {
@@ -532,15 +712,26 @@ function imageTranslationPanel(cacheView) {
             }
             this.unsubscribe = subscribeRootWindowEvent(
                 IMAGE_TRANSLATION_EVENT,
-                ({ cacheChanged, cacheCleared }) => {
+                ({ cacheChanged, cacheCleared, swipesChanged, queueFinished }) => {
+                    this.overlayModifiedImages = Boolean(
+                        this.worker.store(this.runtime).settings.overlayModifiedImages
+                    );
+                    if (swipesChanged || cacheCleared) this.swipeRevision++;
+                    if (swipesChanged) return;
                     this.revision++;
+                    if (!cacheView && (cacheChanged !== undefined || cacheCleared || queueFinished))
+                        this.scheduleImageCounts();
                     if (cacheView && cacheCleared) this.undoHistory = [];
                     if (cacheView && cacheChanged) this.refreshCache();
                     this.$nextTick(() => this.draw());
                 }
             );
         },
+        mounted() {
+            if (!cacheView) this.scheduleImageCounts();
+        },
         activated() {
+            if (!cacheView) this.scheduleImageCounts();
             if (cacheView) {
                 this.openRequestedImage();
                 const document = this.$el?.ownerDocument;
@@ -552,6 +743,7 @@ function imageTranslationPanel(cacheView) {
             this.removeRegionShortcutListeners();
         },
         beforeUnmount() {
+            clearTimeout(this.countTimer);
             this.previewObserver?.disconnect();
             this.removeRegionShortcutListeners();
             if (cacheView) {
@@ -586,16 +778,49 @@ function imageTranslationPanel(cacheView) {
                 )
                     return;
                 const key = event.key.toLowerCase();
-                if (key === 'delete' && !event.ctrlKey && this.selectedBox && !this.imageBusy) {
+                if (event.ctrlKey && key === 'z') {
+                    if (!this.undoHistory.length || this.imageBusy) return;
+                    if (!event.repeat) this.undo();
+                } else if (
+                    this.swipeMode &&
+                    !event.ctrlKey &&
+                    ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key)
+                ) {
+                    if (
+                        this.showConfidenceChart ||
+                        this.$el?.ownerDocument?.querySelector(
+                            '.v-overlay--active [role="dialog"], .v-dialog.v-overlay--active'
+                        )
+                    )
+                        return;
+                    if (key === 'arrowup') this.selectNeighbor(-1);
+                    else if (key === 'arrowdown') this.advanceSwipe(false);
+                    else if (!event.repeat)
+                        this.decideSwipe(key === 'arrowright' ? 'correct' : 'incorrect');
+                } else if (!event.ctrlKey && this.tools?.some((t) => t.key === key)) {
+                    this.chooseTool(key);
+                } else if (key === 'escape' && this.tool === 'p') {
+                    this.cancelPolygon();
+                } else if (this.tool && this.tool !== 'v') return;
+                else if (
+                    key === 'delete' &&
+                    !event.ctrlKey &&
+                    this.selectedBox &&
+                    !this.imageBusy
+                ) {
                     if (!event.repeat) this.removeBox();
                 } else if (key === 'c' && event.ctrlKey && this.selectedBox) {
-                    const { polygon, shape, detectedText } = this.selectedBox;
-                    this.worker.regionClipboard = {
-                        polygon: polygon.map(([x, y]) => [x, y]),
+                    const copy = ({ polygon, shape, detectedText }, translation) => ({
+                        polygon: polygon.map((p) => [...p]),
                         shape,
                         detectedText,
-                        translation: this.selectedTranslation,
-                    };
+                        translation,
+                    });
+                    this.worker.regionClipboard = this.group?.length
+                        ? this.current.boxes
+                              .filter((b) => this.group.includes(b.id))
+                              .map((b) => copy(b, this.boxText(b)))
+                        : copy(this.selectedBox, this.selectedTranslation);
                 } else if (
                     key === 'v' &&
                     event.ctrlKey &&
@@ -629,8 +854,10 @@ function imageTranslationPanel(cacheView) {
                     pointer[1] <= height
                         ? pointer
                         : [width / 2, height / 2];
+                const regions = Array.isArray(region) ? region : [region];
+                const points = regions.flatMap((r) => r.polygon);
                 const offsets = [width, height].map((size, axis) => {
-                    const coordinates = region.polygon.map((point) => point[axis]);
+                    const coordinates = points.map((point) => point[axis]);
                     const minimum = Math.min(...coordinates);
                     const maximum = Math.max(...coordinates);
                     const originalCenter =
@@ -641,29 +868,44 @@ function imageTranslationPanel(cacheView) {
                     );
                 });
                 try {
-                    const polygon = imagePolygon(
-                        region.polygon.map(([x, y]) => [x + offsets[0], y + offsets[1]]),
-                        width,
-                        height
-                    );
-                    const id = Math.max(0, ...boxes.map((box) => box.id)) + 1;
-                    this.save([
-                        ...boxes,
-                        {
-                            ...region,
-                            id,
-                            polygon,
-                            origin: 'human',
-                            lock: 'geometry',
-                            review: false,
-                            manualOcr: region.detectedText?.trim() ? 'done' : 'paddle',
-                        },
-                    ]);
-                    this.selectBox(id);
+                    let id = Math.max(0, ...boxes.map((b) => b.id));
+                    const copies = regions.map((item) => ({
+                        ...item,
+                        id: ++id,
+                        polygon: imagePolygon(
+                            item.polygon.map(([x, y]) => [x + offsets[0], y + offsets[1]]),
+                            width,
+                            height
+                        ),
+                        origin: 'human',
+                        lock: 'geometry',
+                        review: false,
+                        manualOcr: item.detectedText?.trim() ? 'done' : 'paddle',
+                    }));
+                    this.save([...boxes, ...copies]);
+                    if (copies.length === 1) this.selectBox(id);
+                    else this.selectMany(copies.map((b) => b.id));
                     this.editorMessage = '';
                 } catch (error) {
                     this.editorMessage = error.message;
                 }
+            },
+            scheduleImageCounts() {
+                clearTimeout(this.countTimer);
+                if (this.running) return;
+                this.countTimer = setTimeout(() => {
+                    if (this.running) return;
+                    try {
+                        this.countError = '';
+                        this.imageCounts = this.worker.pendingImageCounts(
+                            this.worker.store(this.runtime),
+                            this.folderOptions.map(({ value }) => value)
+                        );
+                    } catch (error) {
+                        this.imageCounts = null;
+                        this.countError = error.message;
+                    }
+                }, 50);
             },
             restoreFolderSelection() {
                 const { selectedFolders } = this.worker.store(this.runtime).settings;
@@ -689,6 +931,46 @@ function imageTranslationPanel(cacheView) {
                 } catch (error) {
                     this.folderSelectionError = error.message;
                 }
+            },
+            setOverlayModifiedImages(enabled) {
+                const store = this.worker.store(this.runtime);
+                this.worker.saveSettings(store, {
+                    ...store.settings,
+                    overlayModifiedImages: Boolean(enabled),
+                });
+                this.overlayModifiedImages = Boolean(enabled);
+            },
+            confirmRemoveRedundant() {
+                ConfirmDialog.show({
+                    message:
+                        'Remove only image files identical to the original game images? All registered images, regions, translations and review decisions will be kept.',
+                    actions: [
+                        { label: 'Cancel', action: ConfirmDialog.close },
+                        {
+                            label: 'Remove redundant files',
+                            action: async () => {
+                                ConfirmDialog.close();
+                                this.removingRedundant = true;
+                                try {
+                                    const result = await this.worker.removeRedundantImages(
+                                        this.worker.store(this.runtime)
+                                    );
+                                    this.worker.updateStatus({
+                                        running: false,
+                                        message: `Removed ${result.removed} redundant files (${result.skipped} could not be compared).`,
+                                    });
+                                } catch (error) {
+                                    this.worker.updateStatus({
+                                        running: false,
+                                        message: error.message,
+                                    });
+                                } finally {
+                                    this.removingRedundant = false;
+                                }
+                            },
+                        },
+                    ],
+                });
             },
             saveSettings() {
                 const store = this.worker.store(this.runtime);
@@ -751,7 +1033,6 @@ function imageTranslationPanel(cacheView) {
                 if (!entry || this.imageBusy) return;
                 const store = this.worker.store(this.runtime);
                 try {
-                    if (entry.png) await this.worker.cacheImage(store, entry.key, entry.png);
                     this.worker.saveImageEdits(
                         store,
                         entry.key,
@@ -767,7 +1048,8 @@ function imageTranslationPanel(cacheView) {
                             true
                         );
                     } else {
-                        this.selectBox(entry.region);
+                        if (entry.group?.length) this.selectMany(entry.group);
+                        else this.selectBox(entry.region);
                     }
                     this.editorMessage = '';
                 } catch (error) {
@@ -848,6 +1130,7 @@ function imageTranslationPanel(cacheView) {
                 this.llmCreatedOnly = !!view?.llmCreatedOnly;
                 this.undoHistory = view?.undoHistory || [];
                 this.selectedKey = '';
+                this.group = [];
                 this.selectedId = null;
                 this.sourcePreview = null;
                 this.legacyRecord = null;
@@ -862,7 +1145,11 @@ function imageTranslationPanel(cacheView) {
                 });
             },
             refreshCache() {
-                if (this.cachedLanguage !== this.runtime.targetLang) this.bulkSelection.clear();
+                if (this.cachedLanguage !== this.runtime.targetLang) {
+                    this.bulkSelection.clear();
+                    this.swipeMode = false;
+                    this.swipeNotice = false;
+                }
                 this.cachedLanguage = this.runtime.targetLang;
                 this.cachedKeys = this.worker.listCachedImages(this.worker.store(this.runtime));
                 if (this.bulkSelection.size) {
@@ -873,6 +1160,7 @@ function imageTranslationPanel(cacheView) {
                 }
                 if (this.selectedKey && !this.cachedKeys.includes(this.selectedKey)) {
                     this.selectedKey = '';
+                    this.group = [];
                     this.selectedId = null;
                     this.sourcePreview = null;
                     this.legacyRecord = null;
@@ -885,7 +1173,7 @@ function imageTranslationPanel(cacheView) {
                     return;
                 }
 
-                const images = this.rows.filter((row) => !row.folder);
+                const images = this.cacheImageFiles();
                 const index = images.findIndex(({ key }) => key === this.selectedKey);
                 remove();
                 this.refreshCache();
@@ -937,17 +1225,20 @@ function imageTranslationPanel(cacheView) {
             confirmClearImageCache() {
                 ConfirmDialog.show({
                     message:
-                        'Permanently clear this game’s image cache for all languages? This deletes cached images, their regions, review progress, and image translations.',
+                        'Permanently clear the image registry, regions, review progress and image translations for all languages? Physical replacement files are kept by default.',
+                    checkboxLabel: 'Also delete all physical replacement files',
                     actions: [
                         { label: 'No', action: ConfirmDialog.close },
                         {
                             label: 'Yes',
                             color: 'error',
-                            action: async () => {
+                            action: async (_event, deleteFiles = false) => {
                                 ConfirmDialog.close();
                                 this.clearingCache = true;
                                 try {
-                                    await this.worker.clearImageCache(this.runtime);
+                                    await this.worker.clearImageCache(this.runtime, {
+                                        deleteFiles,
+                                    });
                                 } catch (error) {
                                     this.worker.updateStatus({
                                         running: this.running,
@@ -961,7 +1252,59 @@ function imageTranslationPanel(cacheView) {
                     ],
                 });
             },
+            toggleSwipeMode() {
+                this.swipeMode = !this.swipeMode;
+                this.swipeNotice = false;
+                this.swipeFinished = false;
+                if (!this.swipeMode) return;
+                this.bulkMode = false;
+                this.bulkSelection.clear();
+                const files = this.cacheImageFiles();
+                if (
+                    files.some((row) => row.key === this.selectedKey) &&
+                    !this.swipeDecisions.has(this.selectedKey)
+                )
+                    return;
+                const first = files.find((row) => !this.swipeDecisions.has(row.key));
+                if (first) this.navigateToImage(first);
+                else if (files.length) {
+                    if (!files.some((row) => row.key === this.selectedKey))
+                        this.navigateToImage(files[0]);
+                    this.swipeFinished = true;
+                    this.swipeNotice = this.cachedKeys.every((key) => this.swipeDecisions.has(key));
+                }
+            },
+            decideSwipe(decision) {
+                if (!this.selectedKey || !this.cachedKeys.includes(this.selectedKey)) return;
+                try {
+                    this.worker.swipeImage(
+                        this.worker.store(this.runtime),
+                        this.selectedKey,
+                        decision
+                    );
+                    this.advanceSwipe(true);
+                } catch (error) {
+                    this.editorMessage = error.message;
+                }
+            },
+            advanceSwipe(decided) {
+                const files = this.cacheImageFiles();
+                const index = files.findIndex((row) => row.key === this.selectedKey);
+                for (let offset = 1; offset <= files.length; offset++) {
+                    const row = files[(index + offset) % files.length];
+                    if (this.swipeDecisions.has(row.key)) continue;
+                    this.swipeFinished = false;
+                    this.swipeNotice = false;
+                    if (row.key !== this.selectedKey) this.navigateToImage(row);
+                    return;
+                }
+                if (decided && !this.swipeFinished) {
+                    this.swipeFinished = true;
+                    this.swipeNotice = this.cachedKeys.every((key) => this.swipeDecisions.has(key));
+                } else this.selectNeighbor(1);
+            },
             toggleBulkMode() {
+                if (this.swipeMode) this.toggleSwipeMode();
                 this.bulkMode = !this.bulkMode;
                 this.bulkSelection.clear();
             },
@@ -969,12 +1312,16 @@ function imageTranslationPanel(cacheView) {
                 if (selected) this.bulkSelection.add(key);
                 else this.bulkSelection.delete(key);
             },
-            confirmBulkAction(action) {
-                const keys = [...this.bulkSelection];
+            confirmBulkAction(action, swipeKeys) {
+                const keys = [...(swipeKeys || this.bulkSelection)];
                 if (!keys.length) return;
                 const store = this.worker.store(this.runtime);
                 const deleting = action === 'delete';
-                const count = keys.length + (keys.length === 1 ? ' image' : ' images');
+                const count =
+                    keys.length +
+                    (swipeKeys ? (deleting ? ' incorrect' : ' correct') : '') +
+                    (keys.length === 1 ? ' image' : ' images') +
+                    (swipeKeys ? ' across all folders' : '');
                 ConfirmDialog.show({
                     message: deleting
                         ? 'Delete ' +
@@ -989,6 +1336,18 @@ function imageTranslationPanel(cacheView) {
                             action: () => {
                                 ConfirmDialog.close();
                                 if (this.runtime.targetLang !== store.language) return;
+                                if (swipeKeys) {
+                                    const current = new Set(
+                                        deleting
+                                            ? this.swipeGroups.incorrect
+                                            : this.swipeGroups.correct
+                                    );
+                                    if (keys.some((key) => !current.has(key))) {
+                                        this.editorMessage =
+                                            'Swipe decisions changed. Please confirm again.';
+                                        return;
+                                    }
+                                }
                                 try {
                                     if (deleting) {
                                         this.deleteAndSelectNeighbor(keys, () =>
@@ -1069,7 +1428,8 @@ function imageTranslationPanel(cacheView) {
                 const key = this.selectedKey;
                 const store = this.worker.store(this.runtime);
                 ConfirmDialog.show({
-                    message: 'Delete this image and all its regions from the translation cache?',
+                    message:
+                        'Remove this image and its regions from the translation cache? Modified image files will be kept.',
                     actions: [
                         { label: 'Cancel', action: ConfirmDialog.close },
                         {
@@ -1083,12 +1443,11 @@ function imageTranslationPanel(cacheView) {
                                         ...current,
                                         boxes: this.worker.resolveImageBoxes(store, current),
                                     };
-                                    const png = this.worker.readCachedImage(store, key);
                                     const region = this.selectedId;
                                     this.deleteAndSelectNeighbor([key], () =>
                                         this.worker.deleteCachedImage(store, key)
                                     );
-                                    this.rememberUndo({ key, record, png, region });
+                                    this.rememberUndo({ key, record, region });
                                     this.refreshCache();
                                     this.editorMessage = 'Image removed from the cache.';
                                 } catch (error) {
@@ -1116,24 +1475,33 @@ function imageTranslationPanel(cacheView) {
                 this.polygonPoints = null;
                 this.sourcePreview = null;
                 this.legacyRecord = null;
+                this.drag = null;
+                this.panDrag = null;
+                this.leaveImage();
+                this.drafts = {};
                 this.selectedKey = row.key;
+                this.measurePreview?.();
                 const boxes = this.current?.boxes || [];
                 const region = boxes.some(({ id }) => id === view?.region)
                     ? view.region
-                    : boxes[0]?.id;
+                    : this.swipeMode
+                      ? null
+                      : boxes[0]?.id;
                 this.selectBox(region ?? null);
                 this.editorMessage = '';
                 const image = new (getRootWindow().Image)();
                 image.onload = () => {
                     if (this.selectedKey !== row.key) return;
                     this.sourcePreview = image;
+                    this.$nextTick(() => this.measurePreview?.());
                     if (!this.current) {
                         this.legacyRecord = {
-                            cached: true,
-                            baseFromCache: true,
+                            ...this.worker.store(this.runtime).entries.get(row.key),
+                            inCache: true,
                             width: image.naturalWidth,
                             height: image.naturalHeight,
-                            boxes: [],
+                            boxes:
+                                this.worker.store(this.runtime).entries.get(row.key)?.boxes ?? [],
                         };
                     }
                     this.$nextTick(() => {
@@ -1156,46 +1524,171 @@ function imageTranslationPanel(cacheView) {
                 canvas.height = this.current.height;
                 const context = canvas.getContext('2d');
                 context.drawImage(this.sourcePreview, 0, 0);
-                if (this.viewMode === 'hidden') return;
+                const boxes = this.current.boxes.map((box) => {
+                    const polygon = this.previewPolygon(box);
+                    return polygon === box.polygon ? box : { ...box, polygon };
+                });
                 if (this.viewMode === 'preview') {
                     const store = this.worker.store(this.runtime);
                     paintTranslatedImageRegions(
                         context,
-                        this.worker.resolveImageBoxes(store, this.current),
+                        this.worker.resolveImageBoxes(store, {
+                            boxes,
+                            spineSections: this.current.spineSections,
+                        }),
                         store.settings.mode,
                         store.settings.outlineWidth
                     );
-                    return;
-                }
-                const boxes = this.current.boxes.map((box) =>
-                    box.id === this.drag?.id ? { ...box, polygon: this.drag.polygon } : box
-                );
-                paintNumberedImageRegions(context, boxes, {
-                    selectedId: this.selectedId,
-                    translucent: true,
-                    warningThreshold: this.warningLimit,
+                } else if (this.viewMode === 'numbers')
+                    paintNumberedImageRegions(context, boxes, {
+                        selectedId: this.selectedId,
+                        translucent: true,
+                        warningThreshold: this.warningLimit,
+                    });
+            },
+            points(p) {
+                return p.map((a) => a.join(',')).join(' ');
+            },
+            cacheImageFiles() {
+                const files = [];
+                this.iterateFiles(this.cacheTree, files);
+                return files;
+            },
+            neighbor(step) {
+                const files = this.cacheImageFiles();
+                const index = files.findIndex((r) => r.key === this.selectedKey);
+                return files[index < 0 ? (step > 0 ? 0 : files.length - 1) : index + step];
+            },
+            selectNeighbor(step) {
+                this.navigateToImage(this.neighbor(step));
+            },
+            navigateToImage(row) {
+                if (!row) return;
+                this.expandCacheImageParents(this.findCacheImageParents(row.key));
+                this.selectRow(row);
+                this.$nextTick(() => {
+                    this.$refs.cacheTree
+                        ?.querySelector('[aria-current="true"]')
+                        ?.scrollIntoView({ block: 'nearest' });
                 });
-                const polygon =
-                    this.polygonPoints || this.drag?.polygon || this.selectedBox?.polygon;
-                if (this.polygonPoints?.length) {
-                    context.beginPath();
-                    this.polygonPoints.forEach(([x, y], i) =>
-                        i ? context.lineTo(x, y) : context.moveTo(x, y)
-                    );
-                    context.strokeStyle = '#fff';
-                    context.lineWidth = 2;
-                    context.stroke();
+            },
+            iterateFiles(nodes, files) {
+                for (const node of nodes)
+                    if (node.children) this.iterateFiles(node.children, files);
+                    else if (!node.folder) files.push(node);
+            },
+            chooseTool(key) {
+                this.cancelDrag();
+                this.cancelPolygon();
+                this.leaveImage();
+                this.tool = key;
+                this.$refs.preview?.ownerDocument.activeElement?.blur();
+            },
+            selectMany(ids) {
+                this.selectBox(ids[0] ?? null);
+                if (ids.length > 1) this.group = ids;
+            },
+            focusRegion(id) {
+                if (this.selectedId !== id || this.group.length) this.selectBox(id);
+            },
+            boxText(box) {
+                this.sharedCacheRevision;
+                return (
+                    this.worker.resolveImageTranslation(this.worker.store(this.runtime), box) || ''
+                );
+            },
+            locked(box, field) {
+                if (field === 'text') return box.lockedText !== undefined;
+                if (field === 'key') return imageRegionLock(box) === 'full';
+                return box.geometryLocked ?? imageRegionLock(box) === 'full';
+            },
+            lockIcon(box) {
+                const count = this.lockOptions.filter((o) => this.locked(box, o.value)).length;
+                return count === 3
+                    ? 'mdi-lock'
+                    : count
+                      ? 'mdi-lock-outline'
+                      : 'mdi-lock-open-variant-outline';
+            },
+            toggleLock(box, field, value) {
+                const geometryLocked = field === 'geometry' ? value : this.locked(box, 'geometry');
+                const key = field === 'key' ? value : this.locked(box, 'key');
+                const lockedText =
+                    field === 'text' ? (value ? this.boxText(box) : undefined) : box.lockedText;
+                this.save(
+                    this.current.boxes.map((b) =>
+                        b.id === box.id
+                            ? {
+                                  ...b,
+                                  isLocked: undefined,
+                                  geometryLocked,
+                                  lockedText,
+                                  lock: key ? 'full' : geometryLocked ? 'geometry' : 'none',
+                                  review: key ? false : b.review,
+                              }
+                            : b
+                    )
+                );
+            },
+            updateSource(box, value) {
+                if (this.locked(box, 'key')) return;
+                this.selectBox(box.id);
+                this.editingRegionKey = true;
+                this.regionKeyDraft = value;
+                this.saveRegionKey();
+            },
+            updateText(box, value) {
+                if (this.locked(box, 'text')) return;
+                this.selectBox(box.id);
+                this.translationDraft = value;
+                this.saveTranslation();
+            },
+            async translateRegion(box) {
+                const value = box.detectedText;
+                const cacheKey = this.worker.imageCacheKey(this.runtime, value);
+                const result = await this.runtime.engine.batchTranslate([
+                    { type: 'images', value, id: 'image_0', cacheKey },
+                ]);
+                if (!result.successes.length)
+                    throw new Error(result.failures[0]?.rejectReason || 'Translation failed.');
+                return result.successes[0].translated;
+            },
+            async runRegion(box, ocr) {
+                if (
+                    this.imageBusy ||
+                    this.locked(box, ocr ? 'key' : 'text') ||
+                    (!ocr && !box.detectedText?.trim()) ||
+                    blockTranslationForServerError(this.runtime)
+                )
+                    return;
+                const record = this.current;
+                this.regionJob = ocr ? 'Reading region…' : 'Translating…';
+                this.editorMessage = '';
+                try {
+                    const value = ocr
+                        ? await this.worker.recognizeRegion(
+                              this.runtime.engine,
+                              this.sourcePreview,
+                              box.polygon,
+                              spineSectionRotation(box, record.spineSections)
+                          )
+                        : await this.translateRegion(box);
+                    if (record !== this.current) return;
+                    this.regionJob = '';
+                    if (!value?.trim()) this.editorMessage = 'No text returned.';
+                    else if (ocr) this.updateSource(box, value);
+                    else this.updateText(box, value);
+                } catch (error) {
+                    this.editorMessage = error.message;
+                } finally {
+                    this.regionJob = '';
                 }
-                if (!polygon) return;
-                const size = Math.max(3, canvas.width / 180);
-                context.fillStyle = '#fff';
-                for (const [x, y] of polygon)
-                    context.fillRect(x - size / 2, y - size / 2, size, size);
             },
             textRows(text) {
                 return Math.min(6, (text || '').split(/\r\n|\r|\n/).length);
             },
             selectBox(id) {
+                this.group = [];
                 this.selectedId = id;
                 this.editingRegionKey = false;
                 this.translationSaveError = '';
@@ -1205,10 +1698,6 @@ function imageTranslationPanel(cacheView) {
             setTranslationDraft(text) {
                 this.translationDraft = text;
                 this.translationDraftBaseline = text;
-            },
-            editRegionKey() {
-                this.regionKeyDraft = this.selectedBox.detectedText || '';
-                this.editingRegionKey = true;
             },
             saveRegionKey() {
                 const box = this.selectedBox;
@@ -1250,6 +1739,7 @@ function imageTranslationPanel(cacheView) {
                     key: this.selectedKey,
                     record: { ...record, boxes: this.worker.resolveImageBoxes(store, record) },
                     region: previousRegion,
+                    group: this.group,
                     translationRegion,
                 };
                 this.worker.saveImageEdits(
@@ -1267,23 +1757,6 @@ function imageTranslationPanel(cacheView) {
                 this.revision++;
                 this.draw();
             },
-            addRectangle() {
-                this.viewMode = 'numbers';
-                const { width, height } = this.current;
-                this.cancelPolygon();
-                this.addBox('rectangle', [
-                    [width * 0.35, height * 0.4],
-                    [width * 0.65, height * 0.4],
-                    [width * 0.65, height * 0.6],
-                    [width * 0.35, height * 0.6],
-                ]);
-            },
-            beginPolygon() {
-                this.viewMode = 'numbers';
-                this.polygonPoints = [];
-                this.editorMessage = 'Click four corners in order.';
-                this.draw();
-            },
             cancelPolygon() {
                 if (!this.polygonPoints) return;
                 this.polygonPoints = null;
@@ -1295,18 +1768,12 @@ function imageTranslationPanel(cacheView) {
                     const { width, height, boxes } = this.current;
                     const polygon = imagePolygon(points, width, height);
                     const previousRegion = this.selectedId;
-                    const requestedId = String(this.newRegionId ?? '').trim();
-                    const id = requestedId
-                        ? Number(requestedId)
-                        : Math.max(0, ...boxes.map(({ id }) => id)) + 1;
-                    if (!Number.isSafeInteger(id) || id < 1 || boxes.some((box) => box.id === id))
-                        throw new Error('Region ID must be a unique positive integer');
-                    this.selectedId = id;
+                    const id = Math.max(0, ...boxes.map((b) => b.id)) + 1;
                     this.save(
                         [
                             ...boxes,
                             {
-                                id: this.selectedId,
+                                id,
                                 review: false,
                                 manualOcr: 'paddle',
                                 lock: 'geometry',
@@ -1317,7 +1784,7 @@ function imageTranslationPanel(cacheView) {
                         ],
                         previousRegion
                     );
-                    this.newRegionId = '';
+
                     this.selectBox(id);
                     this.editorMessage = '';
                 } catch (error) {
@@ -1326,42 +1793,45 @@ function imageTranslationPanel(cacheView) {
                 }
             },
             removeBox() {
-                const previousRegion = this.selectedId;
-                const boxes = this.current.boxes.filter(({ id }) => id !== this.selectedId);
-                this.selectedId = boxes[0]?.id ?? null;
-                this.save(boxes, previousRegion);
-            },
-            setRegionLock(lock) {
-                this.save(
-                    this.current.boxes.map((box) =>
-                        box.id === this.selectedId ? { ...box, lock } : box
-                    )
-                );
+                this.save(this.current.boxes.filter((b) => !this.selection.includes(b.id)));
+                this.selectBox(null);
             },
             markReview() {
                 this.save(
                     this.current.boxes.map((box) => {
-                        if (box.id !== this.selectedId) return box;
+                        if (!this.selection.includes(box.id) || this.locked(box, 'key')) return box;
                         if (box.origin === 'human' && !box.detectedText?.trim())
                             return { ...box, review: false, manualOcr: 'paddle' };
-                        return { ...box, review: true };
+                        return { ...box, review: true, selectedReview: true };
                     })
                 );
+                this.editorMessage = 'Selected regions queued for review.';
             },
-            changePolygon(polygon) {
+            previewPolygon(box, drag = this.drag) {
+                if (drag?.offsets) {
+                    const offset = drag.offsets.get(box.id);
+                    return offset === undefined
+                        ? box.polygon
+                        : drag.polygon.slice(offset, offset + 4);
+                }
+                return box.id === drag?.id ? drag.polygon : box.polygon;
+            },
+            commitDrag(drag) {
                 try {
-                    const normalized = imagePolygon(
-                        polygon,
-                        this.current.width,
-                        this.current.height
-                    );
-                    this.save(
-                        this.current.boxes.map((box) =>
-                            box.id === this.selectedId
-                                ? { ...box, polygon: normalized, lock: 'geometry' }
-                                : box
+                    const { boxes, width, height } = this.current;
+                    const next = boxes.map((box) => {
+                        const points = this.previewPolygon(box, drag);
+                        if (
+                            points === box.polygon ||
+                            points.every(
+                                ([x, y], i) => x === box.polygon[i][0] && y === box.polygon[i][1]
+                            )
                         )
-                    );
+                            return box;
+                        return { ...box, polygon: imagePolygon(points, width, height) };
+                    });
+                    if (next.some((box, i) => box !== boxes[i])) this.save(next);
+                    else this.draw();
                     this.editorMessage = '';
                 } catch (error) {
                     this.editorMessage = error.message;
@@ -1385,7 +1855,7 @@ function imageTranslationPanel(cacheView) {
                                 ? {
                                       ...region,
                                       translation,
-                                      lock: 'geometry',
+                                      lock: region.lock ?? (region.isLocked ? 'full' : 'geometry'),
                                       ...(hasText && region.isUnreadable
                                           ? { isUnreadable: false }
                                           : {}),
@@ -1401,26 +1871,23 @@ function imageTranslationPanel(cacheView) {
                     this.translationSaveError = error.message;
                 }
             },
-            rotateBox(direction) {
-                const polygon = this.selectedBox.polygon;
-                const cx = polygon.reduce((sum, [x]) => sum + x, 0) / 4;
-                const cy = polygon.reduce((sum, [, y]) => sum + y, 0) / 4;
-                const angle = (direction * Math.PI) / 12;
-                this.changePolygon(
-                    polygon.map(([x, y]) => [
-                        cx + (x - cx) * Math.cos(angle) - (y - cy) * Math.sin(angle),
-                        cy + (x - cx) * Math.sin(angle) + (y - cy) * Math.cos(angle),
-                    ])
-                );
-            },
             observePreview(element) {
                 if (element === this.previewViewport) return;
                 this.previewObserver?.disconnect();
                 this.previewViewport = element;
+                this.measurePreview = null;
                 if (!element) return;
                 const measure = () => {
-                    if (element.clientWidth) this.previewWidth = element.clientWidth;
+                    if (element.clientWidth && this.current) {
+                        this.previewWidth = Math.min(
+                            this.current.width,
+                            Math.max(1, element.clientWidth - 16),
+                            (Math.max(1, element.clientHeight - 84) * this.current.width) /
+                                this.current.height
+                        );
+                    }
                 };
+                this.measurePreview = measure;
                 measure();
                 const Observer = element.ownerDocument.defaultView.ResizeObserver;
                 if (Observer) {
@@ -1436,27 +1903,45 @@ function imageTranslationPanel(cacheView) {
             zoomPreview(factor, anchor = [0.5, 0.5]) {
                 if (this.drag || this.panDrag) return;
                 const next = Math.min(16, Math.max(0.25, this.imageZoom * factor));
-                this.imagePan = constrainImagePan(
-                    this.imagePan.map(
-                        (offset, axis) =>
-                            anchor[axis] - (anchor[axis] - offset) * (next / this.imageZoom)
-                    ),
-                    next
+                const pan = this.imagePan.map(
+                    (offset, axis) =>
+                        anchor[axis] - (anchor[axis] - offset) * (next / this.imageZoom)
                 );
+                this.imagePan =
+                    next > 1
+                        ? pan.map((n) => Math.max(0.1 - next, Math.min(0.9, n)))
+                        : constrainImagePan(pan, next);
                 this.imageZoom = next;
             },
-            wheelZoom(event) {
-                if (!event.deltaY) return;
-                const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
-                this.zoomPreview(event.deltaY < 0 ? 1.25 : 0.8, [
-                    (event.clientX - left) / width,
-                    (event.clientY - top) / height,
-                ]);
+            limitPan(pan, zoom = this.imageZoom) {
+                return pan.map((n) => Math.max(0.1 - zoom, Math.min(0.9, n)));
             },
-            beginPan(event) {
-                if (this.imageZoom <= 1) return;
-                this.panDrag = { x: event.clientX, y: event.clientY, pan: this.imagePan };
-                event.currentTarget.setPointerCapture(event.pointerId);
+            wheelZoom(event) {
+                if (this.drag || this.panDrag) return;
+                const { width, height } = this.$refs.preview.getBoundingClientRect();
+                if (!event.ctrlKey) {
+                    const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1;
+                    this.imagePan = this.limitPan([
+                        this.imagePan[0] -
+                            ((event.deltaX || (event.shiftKey ? event.deltaY : 0)) *
+                                scale *
+                                this.imageZoom) /
+                                width,
+                        this.imagePan[1] -
+                            ((event.shiftKey ? 0 : event.deltaY) * scale * this.imageZoom) / height,
+                    ]);
+                    return;
+                }
+                if (!event.deltaY) return;
+                const p = this.pointer(event);
+                this.zoomPreview(
+                    event.deltaY < 0 ? 1.25 : 0.8,
+                    p.map(
+                        (n, i) =>
+                            this.imagePan[i] +
+                            (n * this.imageZoom) / (i ? this.current.height : this.current.width)
+                    )
+                );
             },
             pointer(event) {
                 const canvas = this.$refs.preview;
@@ -1466,106 +1951,155 @@ function imageTranslationPanel(cacheView) {
                     ((event.clientY - rect.top) * canvas.height) / rect.height,
                 ];
             },
+            leaveImage() {
+                this.hoverId = null;
+                this.hoverCursor = '';
+            },
+            hit(point) {
+                const handle = this.handles.length
+                    ? editorHandle(this.activePolygon, point, this.unit)
+                    : null;
+                const box = handle
+                    ? this.selectedBox
+                    : pickImageRegion(
+                          this.$refs.preview.getContext('2d'),
+                          this.current.boxes,
+                          this.selectedBox,
+                          ...point
+                      );
+                return { box, handle };
+            },
+            bounded([x, y]) {
+                return [
+                    Math.max(0, Math.min(x, this.current.width)),
+                    Math.max(0, Math.min(y, this.current.height)),
+                ];
+            },
             beginDrag(event) {
-                if (event.button !== 0 || !this.current) return;
-                if (event.shiftKey || this.imageBusy || this.viewMode !== 'numbers') {
-                    this.beginPan(event);
-                    return;
-                }
-                const [x, y] = this.pointer(event);
-                if (this.polygonPoints) {
-                    this.polygonPoints.push([x, y]);
-                    if (this.polygonPoints.length === 4) {
-                        const points = this.polygonPoints;
-                        this.polygonPoints = null;
-                        this.addBox('polygon', points);
+                if (event.button !== 0 || !this.current || this.drag || this.panDrag) return;
+                event.currentTarget.ownerDocument.activeElement?.blur();
+                if (this.tool === 'h' || this.imageBusy) {
+                    this.panDrag = { x: event.clientX, y: event.clientY, pan: this.imagePan };
+                } else {
+                    const start = this.pointer(event);
+                    if (this.tool === 'p' || this.tool === 'k') {
+                        if (this.bounded(start).some((n, i) => n !== start[i])) return;
+                        if (this.tool === 'p') {
+                            const points = [...(this.polygonPoints || []), start];
+                            if (points.length === 4) {
+                                this.polygonPoints = null;
+                                this.addBox('polygon', points);
+                            } else this.polygonPoints = points;
+                            return;
+                        }
+                        this.drag = {
+                            draft: 'rectangle',
+                            start,
+                            polygon: rectangleBetween(start, start),
+                        };
                     } else {
-                        this.draw();
+                        const { box, handle } = this.hit(start);
+                        const inGroup = box && this.group.includes(box.id);
+                        if (!inGroup) this.selectBox(box?.id ?? null);
+                        if (box) {
+                            this.$refs.regionList
+                                ?.querySelector('[data-region="' + box.id + '"]')
+                                ?.scrollIntoView({ block: 'nearest' });
+                            const members = inGroup
+                                ? this.current.boxes.filter((b) => this.group.includes(b.id))
+                                : [box];
+                            if (members.some((b) => this.locked(b, 'geometry'))) {
+                                if (inGroup)
+                                    this.editorMessage =
+                                        'Unlock geometry for all selected regions to move them together.';
+                                return;
+                            }
+                            const original = inGroup
+                                ? members.flatMap((b) => b.polygon)
+                                : box.polygon;
+                            this.drag = {
+                                id: box.id,
+                                start,
+                                original,
+                                polygon: original,
+                                offsets: inGroup
+                                    ? new Map(members.map((b, i) => [b.id, i * 4]))
+                                    : null,
+                                ...handle,
+                            };
+                        } else
+                            this.drag = {
+                                draft: 'selection',
+                                start,
+                                polygon: rectangleBetween(start, start),
+                            };
                     }
-                    return;
                 }
-                const threshold =
-                    (this.current.width / this.$refs.preview.getBoundingClientRect().width) * 10;
-                const vertex =
-                    this.selectedBox?.polygon.findIndex(
-                        ([px, py]) => Math.hypot(x - px, y - py) <= threshold
-                    ) ?? -1;
-                const box =
-                    vertex >= 0
-                        ? this.selectedBox
-                        : pickImageRegion(
-                              this.$refs.preview.getContext('2d'),
-                              this.current.boxes,
-                              this.selectedBox,
-                              x,
-                              y
-                          );
-                if (!box) {
-                    this.beginPan(event);
-                    return;
-                }
-                if (box.id !== this.selectedId) this.selectBox(box.id);
-                this.drag = {
-                    id: box.id,
-                    vertex,
-                    start: [x, y],
-                    original: box.polygon,
-                    polygon: box.polygon,
-                };
                 event.currentTarget.setPointerCapture(event.pointerId);
             },
             moveDrag(event) {
+                if (!this.current) return;
                 if (this.panDrag) {
                     const { x, y, pan } = this.panDrag;
-                    const { width, height } = this.previewViewport.getBoundingClientRect();
-                    this.imagePan = constrainImagePan(
-                        [
-                            pan[0] + (event.clientX - x) / width,
-                            pan[1] + (event.clientY - y) / height,
-                        ],
-                        this.imageZoom
-                    );
+                    const { width, height } = this.$refs.preview.getBoundingClientRect();
+                    this.imagePan = this.limitPan([
+                        pan[0] + ((event.clientX - x) * this.imageZoom) / width,
+                        pan[1] + ((event.clientY - y) * this.imageZoom) / height,
+                    ]);
                     return;
                 }
-                if (!this.drag) return;
-                const [x, y] = this.pointer(event);
-                const { original, vertex, start } = this.drag;
-                const { width, height } = this.current;
-                if (vertex >= 0 && this.selectedBox.shape === 'rectangle') {
-                    this.drag.polygon = resizeImageRectangle(
-                        original,
-                        vertex,
-                        [x, y],
-                        width,
-                        height
-                    );
-                } else if (vertex >= 0) {
-                    this.drag.polygon = original.map((point, index) =>
-                        index === vertex
-                            ? [Math.min(width, Math.max(0, x)), Math.min(height, Math.max(0, y))]
-                            : point
-                    );
-                } else {
-                    const xs = original.map(([px]) => px);
-                    const ys = original.map(([, py]) => py);
-                    const dx = Math.max(
-                        -Math.min(...xs),
-                        Math.min(width - Math.max(...xs), x - start[0])
-                    );
-                    const dy = Math.max(
-                        -Math.min(...ys),
-                        Math.min(height - Math.max(...ys), y - start[1])
-                    );
-                    this.drag.polygon = original.map(([px, py]) => [px + dx, py + dy]);
+                const point = this.pointer(event);
+                if (!this.drag) {
+                    if (this.tool !== 'v' || this.imageBusy) return;
+                    const { box, handle } = this.hit(point);
+                    this.hoverId = box?.id;
+                    this.hoverCursor =
+                        handle?.cursor ||
+                        (box && this.locked(box, 'geometry') ? 'pointer' : box ? 'move' : '');
+                    return;
                 }
+                const { original, vertex, start, draft } = this.drag;
+                if (draft) {
+                    this.drag.polygon = rectangleBetween(start, this.bounded(point));
+                    return;
+                }
+                const { width, height } = this.current;
+                if (vertex >= 0)
+                    this.drag.polygon =
+                        this.selectedBox.shape === 'rectangle'
+                            ? resizeImageRectangle(original, vertex, point, width, height)
+                            : original.map((p, i) => (i === vertex ? this.bounded(point) : p));
+                else this.drag.polygon = transformRegion(this.drag, point, width, height);
                 this.draw();
             },
-            endDrag() {
+            endDrag(event) {
                 this.panDrag = null;
                 if (!this.drag) return;
-                const { original, polygon } = this.drag;
+                if (event) this.moveDrag(event);
+                const drag = this.drag;
+                const { original, polygon, draft, start } = drag;
                 this.drag = null;
-                if (original !== polygon) this.changePolygon(polygon);
+                if (draft) {
+                    const [[l, t], , [r, b]] = polygon;
+                    if (l === r || t === b) return;
+                    if (draft === 'rectangle') this.addBox('rectangle', polygon);
+                    else
+                        this.selectMany(
+                            this.current.boxes
+                                .filter((box) =>
+                                    box.polygon.every(
+                                        ([x, y]) => x >= l && x <= r && y >= t && y <= b
+                                    )
+                                )
+                                .map((box) => box.id)
+                        );
+                } else if (
+                    event &&
+                    this.pointer(event).some((n, i) => Math.abs(n - start[i]) > this.unit * 0.5)
+                )
+                    this.commitDrag(drag);
+                else if (drag.offsets) this.selectBox(drag.id);
+                else if (original !== polygon) this.draw();
             },
             cancelDrag() {
                 this.panDrag = null;

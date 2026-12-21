@@ -504,7 +504,8 @@ export class TagManager {
         let result = text;
         for (const entry of this.tagEntries) {
             if (
-                entry.translationMode !== 'rubyBase' ||
+                (entry.translationMode !== 'rubyBase' &&
+                    entry.translationMode !== 'rubyBaseFirst') ||
                 entry.type !== TAG_TYPE.WITH_CUSTOM_PARAMETER ||
                 entry.style === TAG_STYLE.XML ||
                 entry.bracket !== '['
@@ -512,8 +513,19 @@ export class TagManager {
                 continue;
             for (let depth = 0; depth < 16; depth++) {
                 const next = this.replaceEscapeStyleCustomTags(result, entry, (value, token) => {
-                    const comma = value.lastIndexOf(',');
-                    return comma < 0 ? token : value.slice(0, comma);
+                    const comma =
+                        entry.translationMode === 'rubyBaseFirst'
+                            ? value.indexOf(',')
+                            : value.lastIndexOf(',');
+                    if (comma >= 0) return value.slice(0, comma);
+                    if (entry.translationMode === 'rubyBaseFirst') {
+                        const alternate =
+                            /^(\p{Script=Han}+)\/[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.exec(
+                                value
+                            );
+                        if (alternate) return alternate[1];
+                    }
+                    return token;
                 }).text;
                 if (next === result) break;
                 result = next;

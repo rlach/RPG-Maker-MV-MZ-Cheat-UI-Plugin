@@ -3,6 +3,10 @@ import { YepQuestJournalTranslator } from '../cheat-engine/www/cheat/translate-e
 import { YepPartySystemTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/YepPartySystemTranslator.js';
 import { AltMenuScreenCustomTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/AltMenuScreenCustomTranslator.js';
 import { AddPartyLoserTranslator } from '../cheat-engine/www/cheat/translate-engines/plugins/translators/AddPartyLoserTranslator.js';
+import {
+    applyTranslationsToCommands,
+    collectUntranslatedCommands,
+} from '../cheat-engine/www/cheat/js/CommandTranslationManager.js';
 afterEach(() => vi.unstubAllGlobals());
 function fixture(extra = {}) {
     const plugins = [
@@ -153,6 +157,57 @@ it('translates map quest titles and objective text at the custom conversion boun
     const p = new Window_MapActiveQuest();
     expect(p.drawTextEx('猫魔族の退治')).toBe('Defeat the Cat Tribe');
     expect(p.drawQuestTextEx('□ パブの主人に報告する')).toBe('□ Report to the pub owner');
+});
+
+it('keeps changing quest counters and translated type headings out of generic command harvesting', () => {
+    class QuestCommandWindow extends Base {
+        addCommand(name, symbol, enabled, ext) {
+            this._list.push({ name, symbol, enabled, ext });
+        }
+        addQuestCommand() {}
+    }
+    const format = '\\i[192]進行中 (%1)';
+    class Window_QuestCategories extends QuestCommandWindow {
+        settings() {
+            return format;
+        }
+        makeCommandList() {
+            this._list = [];
+            this.addCommand(
+                this.settings('Available Text').replace('%1', this.count),
+                'category',
+                true,
+                'available'
+            );
+        }
+    }
+    class Window_QuestList extends QuestCommandWindow {
+        makeCommandList() {
+            this._list = [];
+            this.addCommand(`- \\C[6]Villager Request (${this.count})`, 'type', true, '村人依頼');
+        }
+    }
+    fixture({ Window_Base: Base, Window_QuestCategories, Window_QuestList });
+    const translator = new YepQuestJournalTranslator();
+    const r = runtime(translator);
+    r.getCanonicalSystemCommandName = (text) => text;
+    r.translationCache.set('command:' + format, '\\i[192]In Progress (%1)');
+    expect(translator.enablePluginTranslation()).toBe(true);
+
+    const categories = new Window_QuestCategories();
+    const quests = new Window_QuestList();
+    for (const count of [1, 2, '1,002']) {
+        for (const window of [categories, quests]) {
+            window.count = count;
+            window.makeCommandList();
+            applyTranslationsToCommands(window._list, r);
+            expect(collectUntranslatedCommands(window._list, r)).toEqual([]);
+        }
+        expect(categories._list[0].name).toBe(`\\i[192]In Progress (${count})`);
+        expect(quests._list[0].name).toBe(`- \\C[6]Villager Request (${count})`);
+        expect(quests._list[0].ext).toBe('村人依頼');
+    }
+    expect(r.trackCacheKeyUsage.mock.calls).toEqual(Array(3).fill(['command:' + format]));
 });
 it('translates party bitmap-only empty slots and headings while preserving native terms', async () => {
     class Window_PartySelect extends Base {

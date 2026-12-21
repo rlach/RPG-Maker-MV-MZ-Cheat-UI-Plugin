@@ -4,7 +4,11 @@ import {
     extractJavaScriptTextCatalog,
     readJavaScriptLiteralData,
 } from './translators/JavaScriptTextCatalog.js';
-import { parseJsonSafely, walkNestedJsonLike } from './translators/TranslatorHelpers.js';
+import {
+    parseJsonSafely,
+    walkNestedJsonLike,
+    createPositionalFormatCatalogEntry,
+} from './translators/TranslatorHelpers.js';
 
 export class VisuMenuCatalogTranslator extends SourceTextCatalogTranslator {
     getSourcePluginNames() {
@@ -31,7 +35,10 @@ export class VisuMenuCatalogTranslator extends SourceTextCatalogTranslator {
                     this.normalizeLabelPrefixes && field.endsWith(':str')
                         ? value.replace(/^(?:\\[CI]\[\d+\])+/gi, '')
                         : value;
-                this.entries.set(visible, { text: visible });
+                if (this.formatMessages && /%\d+/.test(visible)) {
+                    const entry = createPositionalFormatCatalogEntry(visible);
+                    this.entries.set(entry.text, entry);
+                } else this.entries.set(visible, { text: visible });
                 if (visible.includes('\n'))
                     for (const text of visible.split('\n'))
                         if (this.isUsableText(text)) this.entries.set(text, { text });
@@ -54,6 +61,7 @@ export class VisuMenuCatalogTranslator extends SourceTextCatalogTranslator {
         )
             return false;
         getCatalogDrawingContext().catalogs.add(this);
+        getCatalogDrawingContext().menuLabels = true;
         const translator = this;
         for (const name of ['drawText', 'drawTextEx', 'textWidth', 'textSizeEx']) {
             if (typeof prototype[name] !== 'function') continue;

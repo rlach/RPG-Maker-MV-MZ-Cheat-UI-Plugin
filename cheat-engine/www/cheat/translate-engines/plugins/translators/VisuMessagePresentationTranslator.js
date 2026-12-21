@@ -20,6 +20,16 @@ export class VisuMessagePresentationTranslator extends DisplayVariableCatalogTra
     collectCommandTexts(list = []) {
         super.collectCommandTexts(list);
         for (const command of list) {
+            if ([108, 408].includes(command.code) && /<Random>/i.test(command.parameters[0])) {
+                for (const part of command.parameters[0].split(/<Random>/i)[1].split('|')) {
+                    const text = part
+                        .replace(/^(?:\\CommonEvent\[\d+\])+/i, '')
+                        .trim()
+                        .replace(/<br>/gi, '\n');
+                    if (this.isUsableText(text))
+                        this.entries.set(text, { text, cacheType: 'message' });
+                }
+            }
             const [plugin, name, , args] = command.parameters || [];
             if (
                 command.code !== 357 ||
@@ -40,6 +50,27 @@ export class VisuMessagePresentationTranslator extends DisplayVariableCatalogTra
             }
         }
     }
+    resolveRandomMessage(text, runtime) {
+        if (
+            typeof text === 'string' &&
+            /<br>/i.test(text) &&
+            this.isRuntimeTranslationActive(runtime)
+        ) {
+            const match =
+                /^((?:\\(?:\w+\[[^\]]*\]|>)|<(?:Hide Buttons|Fast)>)*)([\s\S]+?)((?:\\[<^!])*)$/iu.exec(
+                    text
+                );
+            if (match) {
+                const body = match[2].replace(/<br>/gi, '\n');
+                if (this.entries.get(body)?.cacheType === 'message') {
+                    const translated = this.resolveRuntimeMessageTranslation(body, runtime);
+                    if (translated !== body)
+                        return match[1] + translated.replace(/\n/g, '<BR>') + match[3];
+                }
+            }
+        }
+        return text;
+    }
     async collectAdditionalTexts() {
         await this.collectVariableTexts();
     }
@@ -49,6 +80,7 @@ export class VisuMessagePresentationTranslator extends DisplayVariableCatalogTra
         const original = prototype.convertEscapeCharacters;
         const translator = this;
         prototype.convertEscapeCharacters = function (...args) {
+            args[0] = translator.resolveRandomMessage(args[0], translator.getRuntime());
             return translator.resolveEscapeConvertedText(
                 original.apply(this, args),
                 translator.getRuntime()

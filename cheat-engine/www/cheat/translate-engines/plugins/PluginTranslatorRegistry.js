@@ -1,5 +1,6 @@
 import { HitozumaClickerTranslator } from './translators/HitozumaClickerTranslator.js';
 import { NightmareUiTranslator } from './translators/NightmareUiTranslator.js';
+import { RubiRiruTranslator } from './translators/RubiRiruTranslator.js';
 import { RubyTextTranslator } from './translators/RubyTextTranslator.js';
 import { ManoEnemyHelpWindowTranslator } from './translators/ManoEnemyHelpWindowTranslator.js';
 import { KaniUiTranslator } from './translators/KaniUiTranslator.js';
@@ -26,6 +27,7 @@ import { FscFarmGuideTranslator } from './translators/FscFarmGuideTranslator.js'
 import { OtakuAdvTranslator } from './translators/OtakuAdvTranslator.js';
 import { VisuTutorialPanelTranslator } from './translators/VisuTutorialPanelTranslator.js';
 import { VisuCommonEventMenuTranslator } from './translators/VisuCommonEventMenuTranslator.js';
+import { PandaConvertDataNameTranslator } from './translators/PandaConvertDataNameTranslator.js';
 import { SvrUiTranslator } from './translators/SvrUiTranslator.js';
 import {
     CustomHpTextTranslator,
@@ -210,6 +212,7 @@ import { CultivatorUiTranslator } from './translators/CultivatorUiTranslator.js'
 import { YknrMessageKeyWordTranslator } from './translators/YknrMessageKeyWordTranslator.js';
 import { SttlaSynthesisTranslator } from './translators/SttlaSynthesisTranslator.js';
 import { NoreRogueUiTranslator } from './translators/NoreRogueUiTranslator.js';
+import { NoreSpriteSheetTranslator } from './translators/NoreSpriteSheetTranslator.js';
 import { NoreClickerUiTranslator } from './translators/NoreClickerUiTranslator.js';
 import { TMLogWindowTranslator } from './translators/TMLogWindowTranslator.js';
 import { TMCardTranslator } from './translators/TMCardTranslator.js';
@@ -256,6 +259,9 @@ import { KOriginalMenuScreenTranslator } from './translators/KOriginalMenuScreen
 import { EventSelectorTranslator } from './translators/EventSelectorTranslator.js';
 import { KmsMapActiveMessageTranslator } from './translators/KmsMapActiveMessageTranslator.js';
 import { KmsQuickNotificationTranslator } from './translators/KmsQuickNotificationTranslator.js';
+import { QuestTrackerTranslator } from './translators/QuestTrackerTranslator.js';
+import { TitleSkillDictionaryTranslator } from './translators/TitleSkillDictionaryTranslator.js';
+import { MyStatusTranslator } from './translators/MyStatusTranslator.js';
 import { KisekiTranslator } from './translators/KisekiTranslator.js';
 import { KzPictureChoicesTranslator } from './translators/KzPictureChoicesTranslator.js';
 import { KekeVariableActorCommandTranslator } from './translators/KekeVariableActorCommandTranslator.js';
@@ -308,6 +314,7 @@ import { RecollectionModeMZTranslator } from './translators/RecollectionModeMZTr
 import { EquipSceneExtensionTranslator } from './translators/EquipScene_ExtensionTranslator.js';
 import { SceneCustomMenuTranslator } from './translators/SceneCustomMenuTranslator.js';
 import { FastTravelSystemTranslator } from './translators/FastTravelSystemTranslator.js';
+import { Rj01440064ProfileTranslator } from './translators/Rj01440064ProfileTranslator.js';
 import { SeedPresserUITranslator } from './translators/SeedPresserUITranslator.js';
 import { GraphicalDesignModeTranslator } from './translators/GraphicalDesignModeTranslator.js';
 import { RJ01716681UITranslator } from './translators/RJ01716681UITranslator.js';
@@ -362,6 +369,7 @@ import { SaiScenefileTranslator } from './translators/SaiScenefileTranslator.js'
 import { YepGabWindowTranslator } from './translators/YepGabWindowTranslator.js';
 import { SoRGabWindowTranslator } from './translators/SoRGabWindowTranslator.js';
 import { VisuVisualTextWindowsTranslator } from './translators/VisuVisualTextWindowsTranslator.js';
+import { VisuShopBustStyleTranslator } from './translators/VisuShopBustStyleTranslator.js';
 import { VisuSideChatterTranslator } from './translators/VisuSideChatterTranslator.js';
 import { XoMgrSentenceTranslator } from './translators/XoMgrSentenceTranslator.js';
 import { CustomSaveLoadTranslator } from './translators/CustomSaveLoadTranslator.js';
@@ -483,6 +491,7 @@ class PluginTranslatorRegistry {
             YepBattleAniSpeedOptTranslator,
             HitozumaClickerTranslator,
             NightmareUiTranslator,
+            RubiRiruTranslator,
             RubyTextTranslator,
             ManoEnemyHelpWindowTranslator,
             KaniUiTranslator,
@@ -521,6 +530,7 @@ class PluginTranslatorRegistry {
             YknrMessageKeyWordTranslator,
             SttlaSynthesisTranslator,
             NoreRogueUiTranslator,
+            NoreSpriteSheetTranslator,
             NoreClickerUiTranslator,
             TMLogWindowTranslator,
             TMCardTranslator,
@@ -649,6 +659,7 @@ class PluginTranslatorRegistry {
             VisuTutorialPanelTranslator,
             VisuCommonEventMenuTranslator,
             VisuMessagePresentationTranslator,
+            PandaConvertDataNameTranslator,
             SvrUiTranslator,
             EvilcatUiTranslator,
 
@@ -669,6 +680,9 @@ class PluginTranslatorRegistry {
             SaveFileExtrasTranslator,
             KmsMapActiveMessageTranslator,
             KmsQuickNotificationTranslator,
+            QuestTrackerTranslator,
+            TitleSkillDictionaryTranslator,
+            MyStatusTranslator,
             KisekiTranslator,
             KzPictureChoicesTranslator,
             KekeVariableActorCommandTranslator,
@@ -753,6 +767,7 @@ class PluginTranslatorRegistry {
             SaveLoadConfirmTranslator,
             SceneCustomMenuTranslator,
             FastTravelSystemTranslator,
+            Rj01440064ProfileTranslator,
             SeedPresserUITranslator,
             GraphicalDesignModeTranslator,
             RJ01716681UITranslator,
@@ -801,6 +816,7 @@ class PluginTranslatorRegistry {
             VisuVisualTextWindowsTranslator,
             VisuProximityMessagesTranslator,
             VisuEventLabelsTranslator,
+            VisuShopBustStyleTranslator,
             VisuSideChatterTranslator,
             XoMgrSentenceTranslator,
             CustomSaveLoadTranslator,

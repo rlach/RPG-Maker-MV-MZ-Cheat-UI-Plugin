@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('../../../../../../../cheat-engine/www/cheat/js/translation-runtime/ObjectTranslationModalMethods.js', () => ({
+    loadMapDataById: vi.fn(),
+}));
+
 import {
     FtkrOriginalSceneWindowTranslator,
     extractOswCommandTexts,

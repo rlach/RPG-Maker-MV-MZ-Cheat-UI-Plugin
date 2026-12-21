@@ -12,7 +12,9 @@ export function buildPaddleRegions(
     minScore,
     previous = []
 ) {
-    const locked = previous.filter((box) => imageRegionLock(box) !== 'none');
+    const locked = previous.filter(
+        (box) => imageRegionLock(box) !== 'none' || box.lockedText !== undefined
+    );
     let nextId = previous.reduce((max, box) => Math.max(max, box.id), 0) + 1;
     const detected = polygons.flatMap((points, index) => {
         if (!Number.isFinite(scores[index]) || scores[index] < minScore) return [];
@@ -47,7 +49,19 @@ export function buildPaddleRegions(
                 Math.min(Math.max(...a), Math.max(...b)) - Math.max(Math.min(...a), Math.min(...b));
             return common >= span * 0.65 && common >= (Math.max(...b) - Math.min(...b)) * 0.65;
         });
-    return [...locked, ...detected.filter((box) => !locked.some((other) => overlap(box, other)))];
+    const protectedBoxes = locked.map((box) => {
+        if (
+            box.geometryLocked !== false &&
+            !(box.lockedText !== undefined && imageRegionLock(box) === 'none')
+        )
+            return box;
+        const match = detected.find((candidate) => overlap(box, candidate));
+        return match ? { ...box, polygon: match.polygon } : box;
+    });
+    return [
+        ...protectedBoxes,
+        ...detected.filter((box) => !protectedBoxes.some((other) => overlap(box, other))),
+    ];
 }
 
 export function applyImageOcrCorrections(
@@ -71,6 +85,8 @@ export function applyImageOcrCorrections(
         const detectedText =
             typeof correction === 'string' ? correction.trim() : box.detectedText?.trim();
         if (
+            !box.geometryLocked &&
+            box.lockedText === undefined &&
             detectedText &&
             /^\p{Nd}+(?:\s+\p{Nd}+)*$/u.test(detectedText) &&
             (confidenceLock || (removeNumberOnly && lock === 'none'))
@@ -78,6 +94,7 @@ export function applyImageOcrCorrections(
             return [];
         if (
             lock === 'none' &&
+            box.lockedText === undefined &&
             !confidenceLock &&
             (correction === null || (!detectedText && !box.translation?.trim()))
         )
@@ -98,6 +115,23 @@ export function applyImageOcrCorrections(
                     (correction === undefined && Boolean(box.isUnreadable)),
             },
         ];
+    });
+}
+
+export function applyImageOcrDecisions(boxes, delta, options) {
+    const keep = new Set(delta.keep);
+    const corrections = {
+        ...Object.fromEntries(delta.remove.map((id) => [id, null])),
+        ...Object.fromEntries(delta.correct.map(({ id, text }) => [id, text])),
+    };
+    for (const box of boxes) {
+        if (!keep.has(box.id)) continue;
+        if (!box.detectedText?.trim()) corrections[box.id] = null;
+        else if (box.isUnreadable) corrections[box.id] = box.detectedText;
+    }
+    return applyImageOcrCorrections(boxes, corrections, {
+        ...options,
+        unreadableIds: new Set(delta.unreadable),
     });
 }
 

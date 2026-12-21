@@ -9,7 +9,10 @@ import {
 import { createTranslationBatchManager } from '../../translate-engines/batch-manager/TranslationBatchManagerFactory.js';
 import { DATA_CONTAINER_TRANSLATION_DEFINITIONS } from '../../translate-engines/translation-phases/DataContainerDefinitions.js';
 import { runCacheMigrationsIfNeeded } from './TranslateCacheMigrations.js';
-import { detectTranslationSuspicions } from '../../translate-engines/ai-engine/TranslationSuspicions.js';
+import {
+    detectLeakedMessageKey,
+    detectTranslationSuspicions,
+} from '../../translate-engines/ai-engine/TranslationSuspicions.js';
 
 const normalizeCommandDisplayText = (text) =>
     String(text || '')
@@ -427,14 +430,13 @@ export const translateOnTheFlyCoreMethods = {
     getTranslationSuspicions(key) {
         const translation = this.translationCache.get(key);
         const store = this.getTranslationSuspicionStore();
-        return key.startsWith('images:')
-            ? store.get(key, translation, () =>
-                  this.detectImageTranslationSuspicions(
-                      this.parseCompositeCacheKey(key),
-                      translation
-                  )
-              )
-            : store.get(key, translation);
+        const reasons = store.get(key, translation, () => null);
+        if (reasons?.length === 0 || reasons?.some(({ id }) => id === 'json-parts')) return reasons;
+        const source = this.parseCompositeCacheKey(key);
+        if (!reasons && key.startsWith('images:'))
+            return this.detectImageTranslationSuspicions(source, translation);
+        const leakedKey = detectLeakedMessageKey(source?.textKey, translation);
+        return leakedKey ? [...(reasons || []), leakedKey] : reasons || [];
     },
 
     detectImageTranslationSuspicions(parsed, translation) {
@@ -454,7 +456,7 @@ export const translateOnTheFlyCoreMethods = {
         const store = this.getTranslationSuspicionStore();
         for (const key of keys) {
             const value = this.translationCache.get(key);
-            store.set(key, [], value, key.startsWith('images:') && typeof value === 'string');
+            store.set(key, [], value, typeof value === 'string');
         }
         store.save();
         this.notifyCacheRuntime('suspicions-updated', null, { keys });

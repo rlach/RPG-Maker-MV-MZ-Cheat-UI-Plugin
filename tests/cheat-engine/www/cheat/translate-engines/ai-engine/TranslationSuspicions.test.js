@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslationRuntime.js', () => ({ ensureTranslationRuntime: vi.fn() }));
+vi.mock('../../../../../../cheat-engine/www/cheat/translate-engines/batch-manager/TranslationBatchManagerFactory.js', () => ({ createTranslationBatchManager: vi.fn() }));
 import { mkdtempSync, rmSync } from 'node:fs';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,6 +101,16 @@ it('excludes real formatting and name tags from bracket detection', () => {
     expect(detectTranslationSuspicions('原文', '\\{Hello\\} \\N[1] \\C[2]text', manager())).toEqual(
         []
     );
+});
+
+it('allows trailing lol after terminal punctuation without masking unfinished dialogue', () => {
+    const source = '\\NW[ユイナ]（三千円くらいくれるかなｗ？）';
+    const tags = manager();
+    const output = '\\NW[Yuina] (Can I have about three thousand yen? lol)';
+    expect(isCutOffTranslation(source, output, tags)).toBe(false);
+    expect(isCutOffTranslation(source, output.replace('lol', 'LOL'), tags)).toBe(false);
+    expect(isCutOffTranslation(source, output.replace('?', ''), tags)).toBe(true);
+    expect(isCutOffTranslation(source, output.replace('lol', 'I was'), tags)).toBe(true);
 });
 
 it.each(['終わり。', '終わり！', '終わり？', '終わり……', '「終わり。」'])(
@@ -292,6 +305,7 @@ it('does not attach stale suspicions to a different persisted translation', () =
 });
 
 it('preserves suspicions when harvesting a placeholder over an existing translation', async () => {
+    vi.stubGlobal('window', globalThis);
     const { translateOnTheFlyCoreMethods } =
         await import('../../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslateOnTheFlyCoreMethods.js');
     const store = new TranslationSuspicionStore({ existsSync: () => false }, '/unused');
@@ -330,6 +344,33 @@ it('accepts unchanged recipe brackets and detects an added closing brace', () =>
             (reason) => reason.id
         )
     ).toContain('json-parts');
+});
+
+it('flags leaked keys in existing cache rows and respects acceptance', async () => {
+    vi.stubGlobal('window', globalThis);
+    const { translateOnTheFlyCoreMethods } =
+        await import('../../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslateOnTheFlyCoreMethods.js');
+    let saved;
+    const fs = {
+        existsSync: () => saved !== undefined,
+        readFileSync: () => saved,
+        writeFileSync: (_file, value) => (saved = value),
+        renameSync() {},
+    };
+    const key = 'message:ja-en-original';
+    const value = "It's showing (lol)'m42':'Another line";
+    const runtime = {
+        ...translateOnTheFlyCoreMethods,
+        translationCache: new Map([[key, value]]),
+        translationSuspicionStore: new TranslationSuspicionStore(fs, '/unused'),
+        notifyCacheRuntime() {},
+    };
+    expect(runtime.getTranslationSuspicions(key).map(({ id }) => id)).toEqual(['json-parts']);
+    runtime.acceptTranslationSuspicions([key]);
+    runtime.translationSuspicionStore = new TranslationSuspicionStore(fs, '/unused');
+    expect(runtime.getTranslationSuspicions(key)).toEqual([]);
+    runtime.translationCache.set(key, "Ugh.'m46");
+    expect(runtime.getTranslationSuspicions(key).map(({ id }) => id)).toEqual(['json-parts']);
 });
 
 it.each(['{', '}', '[', ']'])('permits the original count or fewer occurrences of %s', (part) => {
@@ -497,6 +538,27 @@ it('accepts a single filtered suspicion and ignores an empty result', async () =
     panel.getEntriesMatchingFilter.mockReturnValue([]);
     Panel.methods.confirmAcceptMatchingSuspicions.call(panel);
     expect(show).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['原文', "It's showing (lol)'m42':'Another line", 'm42'],
+    ['原文', "Listless Man\n'...Ugh.'m46", 'm46'],
+    ['原文', 'First line”m43”:“Second line', 'm43'],
+    ['原文', "'...G-gotta stop...!';p12km", 'p12km'],
+    ['原文', 'First line "p12km":"Second line"', 'p12km'],
+    ['原文', 'First line "st12m1":"Second line"', 'st12m1'],
+    ['原文', 'First line "mp2n":"Second line"', 'mp2n'],
+    ['原文', 'The model is p12km or “p12km”.', null],
+    ['原文', 'Use model m42 or “m46”.', null],
+    ['原文', "It's the m42 model.", null],
+    ["'m42': 設定", '"m42": setting', null],
+    ["'m42': 設定", "'m42': setting; 'm42': duplicate", 'm42'],
+])('detects leaked response keys in %s → %s', (source, output, key) => {
+    const reason = detectTranslationSuspicions(source, output, manager()).find(
+        ({ id }) => id === 'json-parts'
+    );
+    if (key) expect(reason?.message).toContain(key);
+    else expect(reason).toBeUndefined();
 });
 
 it.each([

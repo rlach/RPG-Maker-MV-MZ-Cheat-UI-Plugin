@@ -10,6 +10,11 @@ from time import perf_counter
 
 os.environ.setdefault("PADDLE_PDX_CACHE_HOME", str(Path(sys.executable).parents[2] / "cache"))
 
+model_cache = Path(os.environ["PADDLE_PDX_CACHE_HOME"]) / "official_models"
+recognition_name = "PP-OCRv6_medium_rec"
+if all((model_cache / name / "inference.pdiparams").is_file() for name in (sys.argv[1], recognition_name)):
+    os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
+
 with contextlib.redirect_stdout(sys.stderr):
     import numpy as np
     from PIL import Image
@@ -26,7 +31,7 @@ with contextlib.redirect_stdout(sys.stderr):
     print(json.dumps({"event": "loading", "device": device}), file=sys.__stdout__, flush=True)
     model = TextDetection(model_name=sys.argv[1], device=device, enable_mkldnn=False,
                           limit_type="max", limit_side_len=1920 if device.startswith("gpu") else 960, box_thresh=min_score)
-    recognition = TextRecognition(model_name="PP-OCRv6_medium_rec", device=device, enable_mkldnn=False)
+    recognition = TextRecognition(model_name=recognition_name, device=device, enable_mkldnn=False)
     crop_by_polys = CropByPolys(det_box_type="quad")
 
 print(json.dumps({"event": "ready", "device": device}), flush=True)

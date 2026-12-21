@@ -2,6 +2,7 @@ import { DisplaySourceCatalog } from '../DisplaySourceCatalog.js';
 import { hookCatalogWindowNames } from '../ScopedCatalogDrawing.js';
 import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 import { parseJsonSafely, readOriginalPluginParameters } from './TranslatorHelpers.js';
+import { markPluginManagedCommand } from '../../../js/CommandTranslationManager.js';
 
 const COMMAND_CACHE_TYPE = 'command';
 const QUEST_ENTRY_KEY_REGEX = /^Quest\s+\d+$/i;
@@ -15,6 +16,9 @@ const CATEGORY_WINDOW_FIELD_CONFIGS = [
     { key: 'All Text', cacheType: COMMAND_CACHE_TYPE },
     { key: 'Cancel Text', cacheType: COMMAND_CACHE_TYPE },
 ];
+const CATEGORY_COUNT_FIELDS = new Set(
+    CATEGORY_WINDOW_FIELD_CONFIGS.map(({ key }) => key).filter((key) => key !== 'Cancel Text')
+);
 
 const LIST_WINDOW_FIELD_CONFIGS = [
     { key: 'Type Order', cacheType: COMMAND_CACHE_TYPE, array: true },
@@ -397,8 +401,14 @@ export class YepQuestJournalTranslator extends ExternBaseTranslator {
                 continue;
             }
 
-            if (this.displayCatalog.templates.some((entry) => entry.pattern.test(command.name))) {
-                command.name = this.displayCatalog.resolveText(command.name, runtime, 0, false);
+            if (command.symbol === 'category' || command.symbol === 'type') {
+                markPluginManagedCommand(command);
+                if (
+                    command.symbol === 'type' &&
+                    this.displayCatalog.templates.some((entry) => entry.pattern.test(command.name))
+                ) {
+                    command.name = this.displayCatalog.resolveText(command.name, runtime, 0, false);
+                }
                 continue;
             }
             command.name = this.resolveCachedText(runtime, command.name, [
@@ -417,6 +427,19 @@ export class YepQuestJournalTranslator extends ExternBaseTranslator {
             return;
         }
 
+        const prototype = klass.prototype;
+        const addCommand = prototype.addCommand;
+        if (typeof addCommand === 'function') {
+            prototype.addCommand = function (name, symbol, ...args) {
+                const index = this._list.length;
+                const result = addCommand.call(this, name, symbol, ...args);
+                if (symbol === 'category' || symbol === 'type') {
+                    markPluginManagedCommand(this._list[index]);
+                }
+                return result;
+            };
+        }
+
         const translateCommandListEntries = this.translateCommandListEntries.bind(this);
         const original = klass.prototype.makeCommandList;
         klass.prototype.makeCommandList = function () {
@@ -426,6 +449,19 @@ export class YepQuestJournalTranslator extends ExternBaseTranslator {
         };
 
         klass.prototype[guardKey] = true;
+    }
+
+    installCategorySettingsHook() {
+        const prototype = window.Window_QuestCategories?.prototype;
+        const settings = prototype?.settings;
+        if (typeof settings !== 'function') return;
+        const translator = this;
+        prototype.settings = function (key) {
+            const text = settings.call(this, key);
+            if (!CATEGORY_COUNT_FIELDS.has(key)) return text;
+            const runtime = translator.getRuntime();
+            return translator.resolveCachedText(runtime, text, [COMMAND_CACHE_TYPE]);
+        };
     }
 
     installQuestTitleHook() {
@@ -656,6 +692,7 @@ export class YepQuestJournalTranslator extends ExternBaseTranslator {
             window.Window_QuestList,
             '__CHEAT_YEP_QUEST_JOURNAL_LIST_COMMAND_LIST_HOOKED__'
         );
+        this.installCategorySettingsHook();
         this.installQuestTitleHook();
         this.installQuestDataHooks();
         this.installMenuCommandHook();

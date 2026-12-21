@@ -135,17 +135,23 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
 
         if (
             !window.Window_Base?.prototype ||
-            typeof Window_Base.prototype.drawItemName !== 'function'
+            typeof window.Window_Base.prototype.drawItemName !== 'function'
         ) {
             return false;
         }
 
-        if (typeof window.PluginManagerEx?.convertEscapeCharacters === 'function') {
+        const manager = window.DynamicDatabaseManager;
+        if (window.PluginManagerEx || this.findPluginEntry('PluginCommonBase')?.status) {
+            if (
+                typeof window.PluginManagerEx?.convertEscapeCharacters !== 'function' ||
+                typeof manager?._makePropertyString !== 'function'
+            )
+                return false;
             // DynamicDatabase removes set, which causes ItemNameEscape and other plugins to fail.
-            DynamicDatabaseManager._makePropertyString = function (parent, key, child) {
+            manager._makePropertyString = function (parent, key, child) {
                 Object.defineProperty(parent, key, {
                     get: function () {
-                        return PluginManagerEx.convertEscapeCharacters(child);
+                        return window.PluginManagerEx.convertEscapeCharacters(child);
                     },
                     set: function (value) {
                         parent['_' + key] = value;
@@ -155,8 +161,8 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
         }
 
         const translator = this;
-        const originalDrawItemName = Window_Base.prototype.drawItemName;
-        Window_Base.prototype.drawItemName = function (item) {
+        const originalDrawItemName = window.Window_Base.prototype.drawItemName;
+        window.Window_Base.prototype.drawItemName = function (item) {
             try {
                 const runtime = translator.getRuntime();
                 const translatedName = translator.resolveDatabaseFieldTranslation(
@@ -183,11 +189,11 @@ export class DynamicDatabaseTranslator extends BasePluginTranslator {
 
         if (
             window.Window_Help &&
-            Window_Help.prototype &&
-            typeof Window_Help.prototype.setItem === 'function'
+            window.Window_Help.prototype &&
+            typeof window.Window_Help.prototype.setItem === 'function'
         ) {
-            const originalHelpSetItem = Window_Help.prototype.setItem;
-            Window_Help.prototype.setItem = function (item) {
+            const originalHelpSetItem = window.Window_Help.prototype.setItem;
+            window.Window_Help.prototype.setItem = function (item) {
                 try {
                     const runtime = translator.getRuntime();
                     const translatedDescription = translator.resolveDatabaseFieldTranslation(

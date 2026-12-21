@@ -1,4 +1,4 @@
-import { addMissingOcrRegions, applyImageOcrCorrections, buildPaddleRegions, imageCorrectionSchema, parseImageCorrection } from '../../../../../cheat-engine/www/cheat/js/ImageOcrReview.js';
+import { addMissingOcrRegions, applyImageOcrCorrections, applyImageOcrDecisions, buildPaddleRegions, imageCorrectionSchema, parseImageCorrection } from '../../../../../cheat-engine/www/cheat/js/ImageOcrReview.js';
 import { describe, expect, it } from 'vitest';
 import {
     imagePolygon,
@@ -8,6 +8,7 @@ import {
     pickImageRegion,
     resizeImageRectangle,
     paintTranslatedImageRegions,
+    spineSectionRotation,
 } from '../../../../../cheat-engine/www/cheat/js/ImageTranslationGeometry.js';
 
 const polygon = [
@@ -138,6 +139,100 @@ it('outlines translated glyphs without painting or clearing the region backgroun
     const tilted = wide.map(([x, y]) => [x * Math.cos(slope) - y * Math.sin(slope), x * Math.sin(slope) + y * Math.cos(slope)]);
     paintTranslatedImageRegions(context, [{ polygon: tilted, detectedText: 'original', translation: sentence }]);
     expect(angles.at(-1)).toBeCloseTo(slope);
+
+    const verticalButton = [[1808, 604], [1886, 604], [1886, 852], [1808, 852]];
+    paintTranslatedImageRegions(context, [
+        {
+            polygon: verticalButton,
+            spineSection: '1798,497,467,112,90',
+            detectedText: 'アイテム',
+            translation: 'Item',
+        },
+    ]);
+    expect(angles.at(-1)).toBeCloseTo(-Math.PI / 2);
+
+    const horizontalAt180 = [[0, 0], [300, 0], [300, 60], [0, 60]];
+    paintTranslatedImageRegions(context, [
+        {
+            polygon: horizontalAt180,
+            spineSection: '0,0,300,60,180',
+            detectedText: 'アイテム',
+            translation: 'Item',
+        },
+    ]);
+    expect(angles.at(-1)).toBeCloseTo(-Math.PI);
+
+    paintTranslatedImageRegions(context, [
+        {
+            polygon: verticalButton,
+            spineSection: '1798,497,467,112,270',
+            detectedText: 'アイテム',
+            translation: 'Item',
+        },
+    ]);
+    expect(angles.at(-1)).toBeCloseTo((-3 * Math.PI) / 2);
+
+    const cx = 100;
+    const cy = 100;
+    const slanted90 = wide.map(([x, y]) => {
+        const dx = x - 150;
+        const dy = y - 30;
+        const ux = dx * Math.cos(slope) - dy * Math.sin(slope);
+        const uy = dx * Math.sin(slope) + dy * Math.cos(slope);
+        return [cx + uy, cy - ux];
+    });
+    paintTranslatedImageRegions(context, [
+        {
+            polygon: slanted90,
+            spineRotation: 90,
+            detectedText: 'アイテム',
+            translation: 'Item',
+        },
+    ]);
+    expect(angles.at(-1)).toBeCloseTo(slope - Math.PI / 2);
+
+    const nearSquare = [[0, 0], [100, 0], [100, 100], [0, 100]];
+    paintTranslatedImageRegions(context, [
+        {
+            polygon: nearSquare,
+            spineRotation: 90,
+            detectedText: '攻',
+            translation: 'Attack',
+        },
+    ]);
+    expect(angles.at(-1)).toBeCloseTo(-Math.PI / 2);
+
+    expect(spineSectionRotation({ spineSection: '1798,497,467,112,90' })).toBe(90);
+    expect(
+        spineSectionRotation(
+            { polygon: verticalButton },
+            { '1798,497,467,112,90': { complete: true } }
+        )
+    ).toBe(90);
+    expect(
+        spineSectionRotation(
+            { polygon: [[10, 10], [20, 10], [20, 20], [10, 20]] },
+            { '1798,497,467,112,90': { complete: true } }
+        )
+    ).toBe(0);
+    // Extending outside a rotated section still matches that section by overlap.
+    expect(
+        spineSectionRotation(
+            { polygon: [[1750, 490], [1920, 490], [1920, 990], [1750, 990]] },
+            { '1798,497,467,112,90': { complete: true } }
+        )
+    ).toBe(90);
+    // Straddling two sections picks the one with the largest overlap area.
+    expect(
+        spineSectionRotation(
+            { polygon: [[1790, 490], [1920, 490], [1920, 900], [1790, 900]] },
+            {
+                '1790,490,40,40,0': { complete: true },
+                '1798,497,467,112,90': { complete: true },
+            }
+        )
+    ).toBe(90);
+    expect(spineSectionRotation({ polygon: nearSquare })).toBe(0);
 });
 
 describe('matching image text to region IDs', () => {
@@ -209,6 +304,40 @@ it('applies corrections by fixed ID while enforcing each lock and removing prote
     expect(result[2].isUnreadable).toBe(true);
     expect(result[3]).toMatchObject({ lock: 'none', isUnreadable: true });
     expect(() => applyImageOcrCorrections(boxes, { 999: 'bad ID' }, options)).toThrow('Invalid OCR correction');
+});
+
+it('normalizes empty keep decisions without losing the other OCR corrections', () => {
+    const boxes = [
+        { id: 1, lock: 'none', detectedText: '', isUnreadable: true, translation: 'old' },
+        { id: 2, lock: 'geometry', detectedText: ' ' },
+        { id: 3, lock: 'none', detectedText: '', confidence: 0.95 },
+        { id: 4, lock: 'none', detectedText: 'Menu', isUnreadable: true },
+        { id: 5, lock: 'none', detectedText: 'typo' },
+        { id: 6, lock: 'none', detectedText: 'art' },
+        { id: 7, lock: 'full', detectedText: 'locked' },
+        { id: 8, lock: 'none', detectedText: 'guess' },
+        { id: 9, lock: 'none', detectedText: '', lockedText: 'manual' },
+    ];
+    const delta = parseImageCorrection(JSON.stringify({
+        type: 'mixed',
+        r1: { action: 'keep', text: '' },
+        r2: { action: 'keep', text: '' },
+        r3: { action: 'keep', text: '' },
+        r4: { action: 'keep', text: '' },
+        r5: { action: 'correct', text: 'fixed' },
+        r6: { action: 'remove', text: '' },
+        r8: { action: 'unreadable', text: '' },
+        r9: { action: 'keep', text: '' },
+    }), [1, 2, 3, 4, 5, 6, 8, 9], false);
+    const result = applyImageOcrDecisions(boxes, delta, { lockedThreshold: 0.9, removeNumberOnly: false });
+    expect(result.map(({ id }) => id)).toEqual([2, 3, 4, 5, 7, 8, 9]);
+    expect(result[0]).toMatchObject({ lock: 'geometry', detectedText: '', isUnreadable: true });
+    expect(result[1]).toMatchObject({ confidence: 0.95, isUnreadable: true });
+    expect(result[2]).toMatchObject({ detectedText: 'Menu', isUnreadable: false });
+    expect(result[3]).toMatchObject({ detectedText: 'fixed', origin: 'llm', isUnreadable: false });
+    expect(result[4]).toMatchObject({ lock: 'full', detectedText: 'locked' });
+    expect(result[5]).toMatchObject({ detectedText: 'guess', isUnreadable: true });
+    expect(result[6]).toMatchObject({ lockedText: 'manual', isUnreadable: true });
 });
 
 it('adds missed OCR regions only in free space or where a region was removed', () => {

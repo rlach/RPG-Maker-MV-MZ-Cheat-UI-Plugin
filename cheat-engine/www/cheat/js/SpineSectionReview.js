@@ -1,9 +1,24 @@
+import { ensureRootWindowStateValue } from './RootWindowState.js';
 import { rectangleOverlaps } from './ImageOcrReview.js';
 
 export function spineSectionOverlapsDetection({ x, y, width, height, rotation }, polygons) {
     const turned = rotation % 180 !== 0;
     const bounds = [x, y, x + (turned ? height : width), y + (turned ? width : height)];
     return polygons.some((polygon) => rectangleOverlaps(polygon, bounds));
+}
+
+export function addAtlasSection(page, name, x, y, width, height, rotation) {
+    if (
+        ![x, y, width, height].every(Number.isSafeInteger) ||
+        x < 0 ||
+        y < 0 ||
+        width < 1 ||
+        height < 1 ||
+        ![0, 90, 180, 270].includes(rotation)
+    )
+        return;
+    const id = [x, y, width, height, rotation].join(',');
+    if (!page.sections.has(id)) page.sections.set(id, { id, name, x, y, width, height, rotation });
 }
 
 export function parseSpineAtlas(text, directory) {
@@ -17,18 +32,7 @@ export function parseSpineAtlas(text, directory) {
             ...(section.size || []),
         ];
         const rotation = section.rotation;
-        if (
-            ![x, y, width, height].every(Number.isSafeInteger) ||
-            x < 0 ||
-            y < 0 ||
-            width < 1 ||
-            height < 1 ||
-            ![0, 90, 180, 270].includes(rotation)
-        )
-            return;
-        const id = [x, y, width, height, rotation].join(',');
-        if (!page.sections.has(id))
-            page.sections.set(id, { id, name: section.name, x, y, width, height, rotation });
+        addAtlasSection(page, section.name, x, y, width, height, rotation);
     };
     for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
         const line = raw.trim();
@@ -40,8 +44,8 @@ export function parseSpineAtlas(text, directory) {
         const colon = line.indexOf(':');
         if (colon < 0) {
             finish();
-            if (!page && /^[^/\\:]+\.png$/i.test(line)) {
-                page = { key: directory + '/' + line.slice(0, -4), sections: new Map() };
+            if (!page && /^[^/\\:]+\.(?:png|webp)$/i.test(line)) {
+                page = { key: atlasPageKey(directory, line), sections: new Map() };
                 pages.push(page);
                 section = null;
             } else if (page) section = { name: line, rotation: 0 };
@@ -59,24 +63,44 @@ export function parseSpineAtlas(text, directory) {
     return pages;
 }
 
+export function atlasPageKey(directory, file) {
+    return (
+        (directory === '.' || !directory ? '' : directory + '/') +
+        file.replace(/\.(png|webp)$/i, '')
+    );
+}
+
+function atlasReaders() {
+    return ensureRootWindowStateValue('__CHEAT_ATLAS_READERS__', () => new Map());
+}
+export function registerAtlasReader(extension, parser) {
+    atlasReaders().set(extension, parser);
+}
+
 export function discoverSpineAtlases(fs, path, root, candidateKeys) {
     const directories = new Set();
     for (const key of candidateKeys) {
         const directory = path.dirname(key).replace(/\\/g, '/');
-        if (directory === 'spines' || directory.startsWith('spines/')) directories.add(directory);
+        if (root && !/^(?:[a-z]:|[/\\])/i.test(key) && !directory.split('/').includes('..'))
+            directories.add(directory);
     }
     const atlases = [];
     for (const directory of directories) {
         const folder = path.join(root, directory);
         if (!fs.existsSync(folder)) continue;
         for (const file of fs.readdirSync(folder)) {
-            if (!file.endsWith('.atlas')) continue;
-            const pages = parseSpineAtlas(
-                fs.readFileSync(path.join(folder, file), 'utf8'),
-                directory
-            );
-            if (pages.some(({ key }) => candidateKeys.has(key)))
-                atlases.push({ name: file.slice(0, -6), pages });
+            const parse = /\.atlas$/i.test(file)
+                ? parseSpineAtlas
+                : typeof window !== 'undefined' &&
+                  atlasReaders().get(file.slice(file.lastIndexOf('.')).toLowerCase());
+            if (!parse) continue;
+            try {
+                const pages = parse(fs.readFileSync(path.join(folder, file), 'utf8'), directory);
+                if (pages.some(({ key }) => candidateKeys.has(key)))
+                    atlases.push({ name: file.replace(/\.[^.]+$/, ''), pages });
+            } catch (error) {
+                console.warn('[ImageTranslation] Cannot read atlas metadata', file, error);
+            }
         }
     }
     return atlases;

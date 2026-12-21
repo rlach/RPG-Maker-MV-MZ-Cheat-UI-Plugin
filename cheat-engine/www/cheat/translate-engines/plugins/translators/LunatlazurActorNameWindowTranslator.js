@@ -21,6 +21,7 @@ import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
 const ACTOR_NAME_CACHE_TYPE = 'actor_name';
 const NAME_TAG_REGEX = /\\N<([^>]+)>/gi;
+const ACTOR_REFERENCE_NAME = /^\\N\[(\d+)\]$/i;
 
 const LUNATLAZUR_ACTOR_NAME_WINDOW_PLUGIN_TAGS = [
     {
@@ -156,9 +157,12 @@ export class LunatlazurActorNameWindowTranslator extends ExternBaseTranslator {
                 const runtime = getRuntime();
                 if (runtime && isUsableText(text) && isRuntimeTranslationActive(runtime)) {
                     const source = resolveNameSource(text, runtime);
-                    nextText = resolveRuntimeTranslation(source, runtime, ACTOR_NAME_CACHE_TYPE, {
-                        missValue: text,
-                    });
+                    const actorReference = ACTOR_REFERENCE_NAME.exec(source);
+                    nextText = actorReference
+                        ? this.actorName(Number(actorReference[1]))
+                        : resolveRuntimeTranslation(source, runtime, ACTOR_NAME_CACHE_TYPE, {
+                              missValue: text,
+                          });
                 }
             } catch (error) {
                 console.warn(
@@ -217,7 +221,7 @@ export class LunatlazurActorNameWindowTranslator extends ExternBaseTranslator {
             let match;
             while ((match = NAME_TAG_REGEX.exec(text)) !== null) {
                 const name = String(match[1] || '').trim();
-                if (!name) {
+                if (!name || ACTOR_REFERENCE_NAME.test(name)) {
                     continue;
                 }
 

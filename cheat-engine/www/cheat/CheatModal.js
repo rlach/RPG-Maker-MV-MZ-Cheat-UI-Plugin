@@ -63,29 +63,40 @@ export default {
         class="fill-height ma-0 pa-0">
         <div
             :style="'width: ' + navWidth + 'px;'"
-            class="cheat-navigation fill-height pa-2 overflow-y-auto hide-scrollbar">
-            <div v-if="showCloseButton" class="d-flex justify-end">
-                <v-btn icon size="32" variant="text" aria-label="Close cheat overlay" title="Close cheat overlay"
+            class="cheat-navigation fill-height pa-2 d-flex flex-column overflow-hidden">
+            <div class="d-flex align-center" style="flex:none"
+                :class="compactNav ? 'flex-column' : 'flex-row-reverse justify-space-between'">
+                <v-btn v-if="showCloseButton" icon size="32" variant="text" aria-label="Close cheat overlay" title="Close cheat overlay"
                     @pointerdown.stop @mousedown.stop @touchstart.stop @click.stop.prevent="$emit('close')">
                     <v-icon size="20">mdi-close</v-icon>
                 </v-btn>
+                <v-btn size="32" variant="text" :icon="compactNav?'mdi-chevron-double-right':'mdi-chevron-double-left'"
+                    :class="!showCloseButton && !compactNav ? 'me-auto' : ''"
+                    :title="compactNav?'Expand navigation':'Collapse navigation'" @click="compactNav=!compactNav"/>
             </div>
-            <v-treeview
-                v-model:activated="navTreeModel"
-                transition
-                return-object
-                open-all density="compact" color="primary" selected-color="primary"
-                :items="navTreeItems"
-                activatable
-                item-value="name"
-                item-title="name"
-                open-on-click
-                @update:activated="onNavTreeUpdate">
-                <template v-slot:title="{item}">
-                    <v-icon :icon="item.icon" size="small" class="mx-0 px-0 align-self-center"></v-icon>
-                    <span class="text-subtitle-2">{{item.name}}</span>
-                </template>
-            </v-treeview>
+            <div class="overflow-y-auto hide-scrollbar" style="min-height:0;flex:1">
+                <div v-if="compactNav" class="d-flex flex-column align-center">
+                    <v-btn v-for="item in componentNameToNavItem" :key="item.component" :icon="item.icon"
+                        :active="currentComponentName===item.component" :title="item.name" :aria-label="item.name"
+                        variant="text" size="32" style="flex:none" @click="onNavTreeUpdate([item])"/>
+                </div>
+                <v-treeview v-else
+                    v-model:activated="navTreeModel"
+                    transition
+                    return-object
+                    open-all density="compact" color="primary" selected-color="primary"
+                    :items="navTreeItems"
+                    activatable
+                    item-value="name"
+                    item-title="name"
+                    open-on-click
+                    @update:activated="onNavTreeUpdate">
+                    <template v-slot:title="{item}">
+                        <v-icon :icon="item.icon" size="small" class="mx-0 px-0 align-self-center"></v-icon>
+                        <span class="text-subtitle-2">{{item.name}}</span>
+                    </template>
+                </v-treeview>
+            </div>
         </div>
         <v-divider vertical></v-divider>
         <div
@@ -114,7 +125,7 @@ export default {
     data() {
         const { width, height } = CHEAT_WINDOW_MANAGER.getOverlaySize();
         return {
-            navWidth: 200,
+            compactNav: false,
 
             navTreeModel: undefined,
             imageRequest: null,
@@ -267,6 +278,9 @@ export default {
     },
 
     computed: {
+        navWidth() {
+            return this.compactNav ? 50 : 200;
+        },
         panelRequests() {
             if (this.currentComponentName === 'image-cache-panel')
                 return { imageRequest: this.imageRequest };

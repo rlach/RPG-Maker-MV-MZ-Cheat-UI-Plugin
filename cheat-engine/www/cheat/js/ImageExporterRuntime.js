@@ -74,12 +74,15 @@ export class ImageDecodeError extends Error {}
 export function isSupportedImageFileName(fileName) {
     const lowerName = String(fileName || '').toLowerCase();
     return (
-        lowerName.endsWith('.png') || lowerName.endsWith('.png_') || lowerName.endsWith('.rpgmvp')
+        lowerName.endsWith('.webp') ||
+        lowerName.endsWith('.png') ||
+        lowerName.endsWith('.png_') ||
+        lowerName.endsWith('.rpgmvp')
     );
 }
 
 export function toLogicalRelativePath(relativeFilePath) {
-    return toPosixPath(relativeFilePath).replace(/(\.png_|\.rpgmvp|\.png)$/i, '');
+    return toPosixPath(relativeFilePath).replace(/(\.png_|\.rpgmvp|\.webp|\.png)$/i, '');
 }
 
 function toLogicalRelativeDirectory(relativeLogicalPath) {
@@ -203,7 +206,32 @@ class ImageExporterRuntime {
             .join('/');
     }
 
+    sourceUrl(logicalPath, root = this.getImageRootAbsolutePath(), displayPath) {
+        const nodeRequire = this.getNodeRequire();
+        const source =
+            root &&
+            this.resolveExistingImageSource(nodeRequire('fs'), nodeRequire('path'), root, {
+                logicalRelativePath: logicalPath,
+                displayPath,
+            });
+        const ext = source && /\.webp$/i.test(source.filePath) ? '.webp' : '.png';
+        return 'img/' + this.encodeRelativeLogicalPath(logicalPath) + ext;
+    }
+
     loadBitmapByUrl(url) {
+        if (/\.webp$/i.test(url) || /^data:image\/webp;/i.test(url)) {
+            return new Promise((resolve, reject) => {
+                const image = new Image();
+                image.onload = () =>
+                    resolve({
+                        _image: image,
+                        width: image.naturalWidth,
+                        height: image.naturalHeight,
+                    });
+                image.onerror = () => reject(new ImageDecodeError('Cannot decode WebP: ' + url));
+                image.src = url;
+            });
+        }
         return new Promise((resolve, reject) => {
             const BitmapApi =
                 typeof globalThis !== 'undefined' ? Reflect.get(globalThis, 'Bitmap') : null;
@@ -215,7 +243,10 @@ class ImageExporterRuntime {
             let settled = false;
             let pollTimer;
             let timeoutTimer;
-            const bitmap = BitmapApi.load(url);
+            const bitmap = (BitmapApi._translateOriginalLoad || BitmapApi.load).call(
+                BitmapApi,
+                url
+            );
             const settle = (kind, value) => {
                 if (settled) {
                     return;
@@ -303,6 +334,14 @@ class ImageExporterRuntime {
             return null;
         }
 
+        const webp = logicalRelativePath + '.webp';
+        const webpPath = path.join(sourceRoot, webp);
+        if (
+            (/\.webp$/i.test(entry.displayPath) ||
+                !fs.existsSync(path.join(sourceRoot, logicalRelativePath + '.png'))) &&
+            fs.existsSync(webpPath)
+        )
+            return { kind: 'plain', filePath: webpPath, targetRelativePath: webp };
         const plainPngPath = path.join(sourceRoot, `${logicalRelativePath}.png`);
         if (fs.existsSync(plainPngPath)) {
             return {
@@ -422,7 +461,9 @@ class ImageExporterRuntime {
 
     hasCachedImage(cacheRoot, logicalPath) {
         const file = this.getCacheImagePath(cacheRoot, logicalPath);
-        return !!file && this.getNodeRequire()('fs').existsSync(file);
+        if (!file) return false;
+        const fs = this.getNodeRequire()('fs');
+        return fs.existsSync(file) || fs.existsSync(file.slice(0, -4) + '.webp');
     }
 
     async sendImageToCache(cacheRoot, logicalPath, png) {
@@ -447,7 +488,7 @@ class ImageExporterRuntime {
         try {
             for (const { key, copies } of paths) {
                 for (const path of copies) {
-                    for (const extension of ['.png', '.rpgmvp', '.png_']) {
+                    for (const extension of ['.png', '.webp', '.rpgmvp', '.png_']) {
                         try {
                             fs.unlinkSync(path.slice(0, -4) + extension);
                         } catch (error) {
@@ -475,18 +516,20 @@ class ImageExporterRuntime {
     }
 
     writeCachePng(cacheRoot, logicalPath, png, skipExisting) {
-        const target = this.getCacheImagePath(cacheRoot, logicalPath);
+        let target = this.getCacheImagePath(cacheRoot, logicalPath);
         if (!target) throw new Error('Invalid image cache path');
+        if (png?.length >= 12 && png.toString('ascii', 8, 12) === 'WEBP')
+            target = target.slice(0, -4) + '.webp';
         const nodeRequire = this.getNodeRequire();
         const fs = nodeRequire('fs');
         fs.mkdirSync(nodeRequire('path').dirname(target), { recursive: true });
         fs.writeFileSync(target, png, skipExisting ? { flag: 'wx' } : undefined);
     }
 
-    async writeCacheImage(cacheRoot, logicalPath, skipExisting) {
+    async writeCacheImage(cacheRoot, logicalPath, skipExisting, sourceRoot, displayPath) {
         if (!this.getCacheImagePath(cacheRoot, logicalPath))
             throw new Error('Invalid image cache path');
-        const logicalUrl = 'img/' + this.encodeRelativeLogicalPath(logicalPath) + '.png';
+        const logicalUrl = this.sourceUrl(logicalPath, sourceRoot, displayPath);
         const bitmap = await this.loadBitmapByUrl(logicalUrl);
         try {
             this.writeCachePng(
@@ -514,7 +557,6 @@ class ImageExporterRuntime {
         }
 
         const fs = nodeRequire('fs');
-        const path = nodeRequire('path');
         const normalizedSelectedFolders = normalizeSelectedFolders(selectedFolders);
 
         if (!sourceRoot || !fs.existsSync(sourceRoot)) {
@@ -543,9 +585,7 @@ class ImageExporterRuntime {
             normalizedSelectedFolders,
             selectedFiles
         ).filter(
-            (item) =>
-                !skipExisting ||
-                !fs.existsSync(path.join(cacheRoot, `${item.logicalRelativePath}.png`))
+            (item) => !skipExisting || !this.hasCachedImage(cacheRoot, item.logicalRelativePath)
         );
 
         patchImageExporterState(
@@ -575,7 +615,13 @@ class ImageExporterRuntime {
 
             for (const item of exportPlan) {
                 try {
-                    await this.writeCacheImage(cacheRoot, item.logicalRelativePath, skipExisting);
+                    await this.writeCacheImage(
+                        cacheRoot,
+                        item.logicalRelativePath,
+                        skipExisting,
+                        sourceRoot,
+                        item.relativeFilePath
+                    );
                     processedCount += 1;
                 } catch (error) {
                     if (skipExisting && error.code === 'EEXIST') continue;

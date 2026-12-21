@@ -23,15 +23,25 @@ export function installActorNameConditionTranslation(runtime) {
         const actor = window.$gameActors?.actor(params[1]);
         const name = actor?.name();
         if (typeof name !== 'string' || name === params[3]) return original.apply(this, args);
-        const key = current.getCacheKey(params[3], 'speaker');
-        if (!current.hasUsableCacheValue(key)) return original.apply(this, args);
-        const translated = current.translationCache.get(key);
-        if (typeof translated !== 'string') return original.apply(this, args);
-        const normalized =
-            current.normalizeSpeakerNameCase?.(translated.trim()) ?? translated.trim();
-        // Only adapt a proven translation of this exact branch token. Manual
-        // renames and unrelated actors must retain their native branch result.
-        if (name !== translated && name !== normalized) return original.apply(this, args);
+        let matched = false;
+        for (const type of ['speaker', 'command', 'skillType']) {
+            const key = current.getCacheKey(params[3], type);
+            if (!current.hasUsableCacheValue(key)) continue;
+            const translated = current.translationCache.get(key);
+            if (typeof translated !== 'string') continue;
+            const trimmed = translated.trim();
+            const normalized =
+                type === 'speaker'
+                    ? (current.normalizeSpeakerNameCase?.(trimmed) ?? trimmed)
+                    : trimmed;
+            // Only adapt a proven translation of this exact branch token. Manual
+            // renames and unrelated actors must retain their native branch result.
+            if (name === translated || name === trimmed || name === normalized) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) return original.apply(this, args);
         const replacement = [...params];
         replacement[3] = name;
         if (explicitParams) return original.call(this, replacement, ...args.slice(1));

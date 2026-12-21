@@ -1,4 +1,5 @@
 import { TAG_TYPE } from './constants.js';
+import { COMPACT_JSON_KEY_PATTERN } from './CompactJsonKeys.js';
 
 function stripTranslationTags(value, tagManager) {
     let text = String(value || '');
@@ -38,15 +39,49 @@ const withoutClosingQuotes = (text) => text.trim().replace(/[\s"'”’」』）
 
 export function isCutOffTranslation(original, translated, tagManager) {
     const source = stripTranslationTags(original, tagManager);
-    const output = stripTranslationTags(translated, tagManager);
+    const output = withoutClosingQuotes(stripTranslationTags(translated, tagManager));
     const ending = /[.!?。！？…⋯]$/u;
     return (
         ending.test(withoutClosingQuotes(source)) &&
-        /[\p{L}\p{N}]$/u.test(withoutClosingQuotes(output))
+        /[\p{L}\p{N}]$/u.test(output) &&
+        !ending.test(output.replace(/\s+lol$/iu, ''))
     );
 }
 
 const CJK_LANGUAGES = new Set(['ja', 'ko', 'zh']);
+
+const RESPONSE_QUOTE = `['"‘’“”]`;
+const LEAKED_RESPONSE_KEYS = new RegExp(
+    String.raw`${RESPONSE_QUOTE}(?:\s*[,;]\s*)?(${COMPACT_JSON_KEY_PATTERN})(?:${RESPONSE_QUOTE}\s*:|\s*$)`,
+    'g'
+);
+
+function findLeakedMessageKey(source, output) {
+    const outputKeys = [...output.matchAll(LEAKED_RESPONSE_KEYS)];
+    if (!outputKeys.length) return null;
+    const sourceCounts = new Map();
+    for (const [, key] of source.matchAll(LEAKED_RESPONSE_KEYS)) {
+        sourceCounts.set(key, (sourceCounts.get(key) ?? 0) + 1);
+    }
+    for (const [, key] of outputKeys) {
+        const remaining = sourceCounts.get(key) ?? 0;
+        if (!remaining) return key;
+        sourceCounts.set(key, remaining - 1);
+    }
+    return null;
+}
+
+export function detectLeakedMessageKey(source, output) {
+    if (typeof source !== 'string' || typeof output !== 'string') return null;
+    const key = findLeakedMessageKey(source, output);
+    return key
+        ? {
+              id: 'json-parts',
+              label: 'JSON parts',
+              message: `The translation contains an embedded response key: ${key}.`,
+          }
+        : null;
+}
 
 function normalizeBaseLanguage(lang) {
     return String(lang || '')
@@ -116,10 +151,13 @@ export function detectTranslationSuspicions(original, translated, tagManager, op
     const [sourceJsonParts, outputJsonParts] = [source, output].map((text) =>
         text.replace(/[【［]/g, '[').replace(/[】］]/g, ']')
     );
-    const hasExtraJsonParts = ['{', '}', '[', ']'].some(
+    const hasExtraBrackets = ['{', '}', '[', ']'].some(
         (part) => outputJsonParts.split(part).length > sourceJsonParts.split(part).length
     );
-    if (hasExtraJsonParts) {
+    const leakedMessageKey = detectLeakedMessageKey(source, output);
+    if (leakedMessageKey) {
+        reasons.push(leakedMessageKey);
+    } else if (hasExtraBrackets) {
         reasons.push({
             id: 'json-parts',
             label: 'JSON parts',

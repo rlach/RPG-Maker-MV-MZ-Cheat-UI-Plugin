@@ -122,10 +122,6 @@ const defaultShortcutSettings = {
         shortcut: 'ctrl \\',
     },
 
-    dumpCurrentScreenWithImages: {
-        shortcut: 'ctrl alt \\',
-    },
-
     openDevTool: {
         shortcut: 'f12',
     },
@@ -418,15 +414,7 @@ const shortcutConfig = {
         name: 'Dump current screen',
         desc: 'Save currently rendered images and texts to www/cheat-settings/dumps',
         enterAction() {
-            ensureScreenDumpRuntime().dumpCurrentScreen({ exportImages: false });
-        },
-    },
-
-    dumpCurrentScreenWithImages: {
-        name: 'Dump current screen with images',
-        desc: 'Save currently rendered images and texts and export images to a dump subfolder',
-        enterAction() {
-            ensureScreenDumpRuntime().dumpCurrentScreen({ exportImages: true });
+            ensureScreenDumpRuntime().dumpCurrentScreen();
         },
     },
 

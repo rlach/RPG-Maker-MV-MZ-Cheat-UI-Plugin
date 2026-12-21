@@ -5,7 +5,7 @@
 
 import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
-const PARAM_FIELDS = ['labelAName', 'labelAFooter', 'labelBName', 'labelBFooter'];
+const PARAM_FIELDS = Array.from('ABCDEFG', (id) => [`label${id}Name`, `label${id}Footer`]).flat();
 
 export class TMSaveDataLabelTranslator extends ExternBaseTranslator {
     getPluginName() {
@@ -40,17 +40,55 @@ export class TMSaveDataLabelTranslator extends ExternBaseTranslator {
         });
     }
 
+    translateLabelValue(runtime, value) {
+        return typeof value === 'string'
+            ? this.resolveRuntimeTranslation(
+                  value,
+                  runtime,
+                  ['variable_value', 'plugin_tm_solo_menu', this.getCacheType()],
+                  { requireRuntimeTranslationActive: true, harvestMissing: false }
+              )
+            : value;
+    }
+
+    hookAutoLabel(prototype) {
+        const drawAutoLabel = prototype.drawAutoLabel;
+        const translator = this;
+        prototype.drawAutoLabel = function (x, y, config, labelData) {
+            const runtime = translator.getRuntime();
+            if (!labelData || !config || !translator.isRuntimeTranslationActive(runtime))
+                return drawAutoLabel.call(this, x, y, config, labelData);
+            return drawAutoLabel.call(
+                this,
+                x,
+                y,
+                { ...config, footer: translator.translateObservedText(runtime, config.footer) },
+                {
+                    ...labelData,
+                    convertedName: translator.translateObservedText(
+                        runtime,
+                        labelData.convertedName
+                    ),
+                    value: translator.translateLabelValue(runtime, labelData.value),
+                }
+            );
+        };
+    }
+
     enablePluginTranslation() {
         const savefileListProto = window.Window_SavefileList?.prototype;
         if (!savefileListProto) {
             return false;
         }
 
-        if (typeof savefileListProto.drawSaveDataLabel !== 'function') {
-            return false;
+        if (savefileListProto.__CHEAT_TM_SAVE_DATA_LABEL_TRANSLATOR_HOOKED__) {
+            return true;
         }
 
-        if (savefileListProto.__CHEAT_TM_SAVE_DATA_LABEL_TRANSLATOR_HOOKED__) {
+        if (typeof savefileListProto.drawSaveDataLabel !== 'function') {
+            if (typeof savefileListProto.drawAutoLabel !== 'function') return false;
+            this.hookAutoLabel(savefileListProto);
+            savefileListProto.__CHEAT_TM_SAVE_DATA_LABEL_TRANSLATOR_HOOKED__ = true;
             return true;
         }
 
@@ -70,19 +108,7 @@ export class TMSaveDataLabelTranslator extends ExternBaseTranslator {
                 const runtime = getRuntime();
                 const sourceName = label.name;
                 const sourceFooter = label.footer;
-                const translatedValue =
-                    typeof label.value === 'string'
-                        ? thisTranslator.resolveRuntimeTranslation(
-                              label.value,
-                              runtime,
-                              [
-                                  'variable_value',
-                                  'plugin_tm_solo_menu',
-                                  thisTranslator.getCacheType(),
-                              ],
-                              { requireRuntimeTranslationActive: true, harvestMissing: false }
-                          )
-                        : label.value;
+                const translatedValue = thisTranslator.translateLabelValue(runtime, label.value);
 
                 trackObservedText(runtime, sourceName);
                 trackObservedText(runtime, sourceFooter);

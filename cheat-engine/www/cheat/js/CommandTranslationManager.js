@@ -1,6 +1,15 @@
 import { shouldApplyHook } from './HookGuardHelper.js';
 
 const COMMAND_HOOK_NAME = 'CHEAT_COMMAND_TRANSLATION_HOOK';
+const pluginManagedCommands = new WeakSet();
+
+export function markPluginManagedCommand(entry) {
+    if (entry) pluginManagedCommands.add(entry);
+}
+
+export function isPluginManagedCommand(entry) {
+    return pluginManagedCommands.has(entry);
+}
 
 /**
  * Returns whether any translation mode is active on the runtime
@@ -25,7 +34,7 @@ export function isTranslationActive(runtime, { includeBackground = true } = {}) 
  * @param {object} runtime - The translation runtime (TranslationRuntime instance)
  */
 function resolveCommandCacheInfo(entry, runtime) {
-    if (!entry || entry.symbol === 'choice') {
+    if (!entry || entry.symbol === 'choice' || isPluginManagedCommand(entry)) {
         return null;
     }
 

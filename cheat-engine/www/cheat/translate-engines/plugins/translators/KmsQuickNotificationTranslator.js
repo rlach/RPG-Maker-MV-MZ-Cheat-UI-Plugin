@@ -1,4 +1,4 @@
-import { defineHookFlag, visitRuntimeEventLists } from './TranslatorHelpers.js';
+import { defineHookFlag, readOriginalPluginEventLists } from './TranslatorHelpers.js';
 import { extractMessageEntryAt } from '../../../js/EventCommandTraversal.js';
 import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
 
@@ -13,8 +13,8 @@ import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
  *   `QuickNotification register`, which causes the next Show Text command
  *   (`command101` + following 401 lines) to be diverted into the plugin's
  *   notification queue instead of the normal message window.
- * - Scans map events, common events, and troop event pages by mirroring that
- *   register-then-next-message flow exactly.
+ * - Scans map, common, and troop events for direct notifications and the
+ *   first Show Text reachable on each conditional path after registration.
  * - Runtime translation hooks `Game_Temp.registerQuickNotification`, which is
  *   the narrow queue insertion point that still receives the original text.
  */
@@ -37,22 +37,12 @@ function normalizeQuickNotificationSourceText(text) {
     return lines.join('\n');
 }
 
-function splitMvPluginCommandLine(commandLine) {
-    const normalized = String(commandLine || '').trim();
-    if (!normalized) {
-        return [];
-    }
-
-    return normalized.split(' ').filter((part) => part !== '');
-}
-
-function isRegisterCommand(commandLine) {
-    const parts = splitMvPluginCommandLine(commandLine);
-    if (parts.length < 2) {
-        return false;
-    }
-
-    return parts[0] === PLUGIN_COMMAND_NAME && parts[1] === PLUGIN_COMMAND_REGISTER;
+function notificationParts(text) {
+    const lines = normalizeQuickNotificationSourceText(text).split('\n');
+    const separateRewards = lines.every(
+        (line) => !line.trim() || /^\s*\\C\[\d+\]\s*【.+】\s*\\C\[0\]\s*$/i.test(line)
+    );
+    return separateRewards ? lines : [lines.join('\n')];
 }
 
 export class KmsQuickNotificationTranslator extends ExternBaseTranslator {
@@ -97,27 +87,33 @@ export class KmsQuickNotificationTranslator extends ExternBaseTranslator {
                 const runtime = getRuntime();
 
                 if (runtime && isUsableText(sourceText)) {
-                    const cacheKey = runtime.getCacheKey(sourceText, cacheType);
-                    runtime.trackCacheKeyUsage(cacheKey);
+                    const active = isRuntimeTranslationActive(runtime);
+                    const parts = notificationParts(sourceText);
+                    const translations = parts.map((part) => {
+                        if (!isUsableText(part)) return part;
+                        runtime.trackCacheKeyUsage(runtime.getCacheKey(part, cacheType));
+                        return active
+                            ? resolveRuntimeTranslation(part, runtime, cacheType, {
+                                  trackUsage: false,
+                              })
+                            : part;
+                    });
+                    let translatedText = translations.join('\n');
+                    if (
+                        active &&
+                        parts.length > 1 &&
+                        parts.some(
+                            (part, index) => isUsableText(part) && part === translations[index]
+                        )
+                    ) {
+                        translatedText = resolveRuntimeTranslation(sourceText, runtime, cacheType, {
+                            trackUsage: false,
+                            missValue: translatedText,
+                        });
+                    }
 
-                    if (isRuntimeTranslationActive(runtime)) {
-                        const translatedText = resolveRuntimeTranslation(
-                            sourceText,
-                            runtime,
-                            cacheType,
-                            {
-                                requireRuntimeTranslationActive: true,
-                                missValue: sourceText,
-                                harvestMissing: false,
-                            }
-                        );
-
-                        if (translatedText !== sourceText && isUsableText(translatedText)) {
-                            nextNotification = {
-                                ...notification,
-                                text: translatedText,
-                            };
-                        }
+                    if (translatedText !== sourceText && isUsableText(translatedText)) {
+                        nextNotification = { ...notification, text: translatedText };
                     }
                 }
             } catch (error) {
@@ -137,10 +133,9 @@ export class KmsQuickNotificationTranslator extends ExternBaseTranslator {
 
     async buildScanEntries() {
         const entries = [];
-        await visitRuntimeEventLists(
-            (list, meta) => this.collectNotificationEntriesFromList(list, meta, entries),
-            { includeTroops: true, logPrefix: 'KmsQuickNotificationTranslator' }
-        );
+        for (const list of await readOriginalPluginEventLists()) {
+            this.collectNotificationEntriesFromList(list, {}, entries);
+        }
         return entries;
     }
 
@@ -149,47 +144,47 @@ export class KmsQuickNotificationTranslator extends ExternBaseTranslator {
             return;
         }
 
-        let isRegistrationPending = false;
+        const starts = [];
+        const unregister = new Set();
+        const add = (text, cmdIdx) => {
+            for (const part of notificationParts(text)) {
+                if (this.isUsableText(part))
+                    output.push({ text: part, source: { ...baseMeta, cmdIdx } });
+            }
+        };
+        for (const [index, command] of list.entries()) {
+            if (Number(command?.code) !== 356) continue;
+            const [name, action, face, faceIndex, ...rest] = String(
+                command.parameters?.[0] || ''
+            ).split(' ');
+            if (name !== PLUGIN_COMMAND_NAME) continue;
+            if (action === PLUGIN_COMMAND_REGISTER) starts.push(index + 1);
+            if (action === 'unregister') unregister.add(index);
+            if (action === 'show' && face && faceIndex !== undefined) {
+                const text = (isNaN(faceIndex) ? [faceIndex, ...rest] : rest).join(' ');
+                add(text.replace(/\\n|<br>/gi, '\n'), index);
+            }
+        }
 
-        let cmdIdx = 0;
-        while (cmdIdx < list.length) {
-            const cmd = list[cmdIdx];
-            if (!cmd) {
-                cmdIdx += 1;
+        const visited = new Set();
+        while (starts.length) {
+            const index = starts.pop();
+            const command = list[index];
+            if (!command || visited.has(index) || unregister.has(index)) continue;
+            visited.add(index);
+            const code = Number(command.code);
+            if (code === 101) {
+                add(extractMessageEntryAt(list, index)?.text || '', index);
                 continue;
             }
-
-            if (Number(cmd.code) === 356) {
-                const commandLine = String(cmd.parameters?.[0] || '');
-                if (isRegisterCommand(commandLine)) {
-                    isRegistrationPending = true;
-                }
-                cmdIdx += 1;
-                continue;
+            if (code === 115) continue;
+            if (code === 111 || code === 411) {
+                let next = index + 1;
+                while (list[next]?.indent > command.indent) next++;
+                if (list[next]) starts.push(next + 1);
+                if (code === 411) continue;
             }
-
-            if (!isRegistrationPending || Number(cmd.code) !== 101) {
-                cmdIdx += 1;
-                continue;
-            }
-
-            const messageEntry = extractMessageEntryAt(list, cmdIdx);
-            isRegistrationPending = false;
-            const sourceText = normalizeQuickNotificationSourceText(messageEntry?.text || '');
-            if (!this.isUsableText(sourceText)) {
-                cmdIdx += 1;
-                continue;
-            }
-
-            output.push({
-                text: sourceText,
-                source: {
-                    ...baseMeta,
-                    cmdIdx,
-                },
-            });
-
-            cmdIdx = messageEntry.nextIndex;
+            starts.push(index + 1);
         }
     }
 }

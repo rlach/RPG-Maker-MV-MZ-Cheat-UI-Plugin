@@ -60,8 +60,19 @@ export class QuestSystemTranslator extends SourceTextCatalogTranslator {
     getCacheType() {
         return 'plugin_quest_system';
     }
-    shouldScanEventData() {
-        return false;
+    collectMapTexts() {}
+    collectCommandTexts(list = []) {
+        for (const { code, parameters } of list || []) {
+            if (code !== 357) continue;
+            const [plugin, command, , args] = parameters;
+            if (plugin?.split('/').pop() !== this.getPluginName() || !args) continue;
+            const entries = [];
+            const scope = { command, variableId: args.VariableId };
+            if (command === 'ChangeDetail')
+                this.appendQuestDetailEntries(args, scope, undefined, entries);
+            if (command === 'ChangeRewards') this.appendRewardEntries(args.Rewards, scope, entries);
+            for (const entry of entries) this.entries.set(entry.text, entry);
+        }
     }
     collectSourceCatalog() {
         return { entries: [] };

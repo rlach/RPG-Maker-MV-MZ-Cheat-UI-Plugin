@@ -21,7 +21,32 @@ export class AutoSkillDescriptionTranslator extends SourceTextCatalogTranslator 
     shouldScanEventData() {
         return false;
     }
+    metadataReady() {
+        const manager = window.DataManager;
+        if (
+            typeof manager?.extractMetadata !== 'function' ||
+            typeof window.RYBA_CreateSkillDescriptionForCommand !== 'function'
+        )
+            return false;
+        if (
+            !manager.loadExtendedNotesRawData &&
+            !this.findPluginEntry('SoR_DataNoteExtension_MZ')?.status
+        )
+            return true;
+        const notes = manager._tmpEXNote;
+        if (typeof notes?.get !== 'function') return false;
+        return !manager.ExtendedNoteFiles?.some((file) => {
+            const domain = /^(Skills|States|Items)\d+/.exec(file)?.[1];
+            return domain && !notes.get(domain);
+        });
+    }
+
     async collectAdditionalTexts() {
+        for (let attempt = 0; !this.metadataReady(); attempt++) {
+            if (attempt >= 300)
+                throw new Error('Timed out waiting for skill metadata initialization');
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
         const names = ['Skills', 'States', 'System', 'Items'];
         const data = await Promise.all(
             names.map(async (name) => {
@@ -58,7 +83,12 @@ export class AutoSkillDescriptionTranslator extends SourceTextCatalogTranslator 
     }
     enablePluginTranslation() {
         const prototype = window.Window_Help?.prototype;
-        if (!prototype?.setItem || !window.RYBA_CreateSkillDescriptionForCommand) return false;
+        if (
+            typeof prototype?.setItem !== 'function' ||
+            typeof window.RYBA_CreateSkillDescriptionForCommand !== 'function' ||
+            typeof window.DataManager?.extractMetadata !== 'function'
+        )
+            return false;
         if (typeof window.RYBA_GetItemDescription === 'function') {
             const originalDescription = window.RYBA_GetItemDescription;
             const owner = this;

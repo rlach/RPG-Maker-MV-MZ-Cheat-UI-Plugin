@@ -29,6 +29,9 @@ describe('ScreenDumpCollector', () => {
     });
 
     it('normalizes MV, MZ, encrypted, percent-encoded, and external image URLs', () => {
+        expect(normalizeImageResourceUrl('D:\\Games\\#1\\cheat-settings\\translate-cache\\img\\en\\pictures\\Hero.png')).toMatchObject({
+            logicalRelativePath: 'pictures/Hero',
+        });
         expect(normalizeImageResourceUrl('img/pictures/CG_01.rpgmvp')).toMatchObject({
             key: 'img/pictures/CG_01',
             displayPath: 'img/pictures/CG_01.rpgmvp',
@@ -685,9 +688,9 @@ describe('Screen dump serialization', () => {
                 const [image] = runtime.readDump(id).images;
                 expect(image.displayPath).toBe('img/' + imageName);
                 expect(image.previewUrl).toBe(
-                    exportImages ? pathToFileURL(path.join(result.exportDir, imageName)).href : ''
+                    pathToFileURL(imagePath).href
                 );
-                if (exportImages) expect(result.exportResult.exportedCount).toBe(1);
+                expect(fs.existsSync(path.join(directory, id))).toBe(false);
             } finally {
                 fs.rmSync(directory, { recursive: true, force: true });
             }

@@ -10,6 +10,7 @@ import {
     ensureImageTranslationRuntime,
     buildImageTranslationQueue,
     runImageTranslationPasses,
+    samePremultipliedPixels,
 } from '../../../../../cheat-engine/www/cheat/js/ImageTranslationRuntime.js';
 
 const requireNode = createRequire(import.meta.url);
@@ -20,6 +21,17 @@ afterEach(() => {
 });
 
 describe('image cache tree', () => {
+    it('compares exact premultiplied RGBA without tolerating visible mods', () => {
+        const original = Uint8ClampedArray.of(255, 0, 0, 0, 100, 120, 10, 128, 50, 60, 70, 255);
+        const exported = Uint8ClampedArray.of(0, 0, 0, 0, 99, 119, 9, 128, 50, 60, 70, 255);
+        expect(samePremultipliedPixels(original, exported)).toBe(true);
+        for (const [index, value] of [[4, 97], [7, 127], [8, 51], [3, 1]]) {
+            const mod = exported.slice();
+            mod[index] = value;
+            expect(samePremultipliedPixels(original, mod)).toBe(false);
+        }
+        expect(samePremultipliedPixels(original, exported.slice(0, 4))).toBe(false);
+    });
     it('sends only unique reviewed or accepted regions to the Images mass translation phase', () => {
         cache = mkdtempSync(join(tmpdir(), 'rpg-image-phase-'));
         vi.stubGlobal('require', requireNode);
@@ -34,16 +46,16 @@ describe('image cache tree', () => {
         const store = worker.store(runtime);
         const box = (detectedText, extra = {}) => ({ detectedText, ...extra });
         worker.saveRecord(store, 'pictures/reviewed', {
-            cached: true,
+            inCache: true,
             boxes: [box('shared'), box('done'), box('skip', { isUnreadable: true })],
         });
         worker.saveRecord(store, 'pictures/accepted', worker.withAcceptance({
-            cached: true, imageReviewStage: 'detect', boxes: [box('shared'), box('accepted', { review: true })],
+            inCache: true, imageReviewStage: 'detect', boxes: [box('shared'), box('accepted', { review: true })],
         }, true));
         worker.saveRecord(store, 'pictures/pending', {
-            cached: true, imageReviewStage: 'llm', boxes: [box('pending')],
+            inCache: true, imageReviewStage: 'llm', boxes: [box('pending')],
         });
-        worker.saveRecord(store, 'pictures/deleted', { cached: false, boxes: [box('deleted')] });
+        worker.saveRecord(store, 'pictures/deleted', { inCache: false, boxes: [box('deleted')] });
         const phase = new Images();
         expect(phase.countAmountSync({ runtime })).toMatchObject({ total: 3, left: 2 });
         expect(phase.collectUntranslated({ runtime }).map(({ cacheKey }) => cacheKey))
@@ -55,7 +67,7 @@ describe('image cache tree', () => {
         expect(store.entries.get('pictures/accepted').imageReviewStage).toBeUndefined();
     });
 
-    it('keeps manually added images when cleanup leaves no regions and removes automatic copies', () => {
+    it('keeps manually added registrations when cleanup leaves no regions without deleting physical mods', () => {
         cache = mkdtempSync(join(tmpdir(), 'rpg-image-review-'));
         vi.stubGlobal('require', requireNode);
         vi.stubGlobal('window', { require: requireNode });
@@ -67,12 +79,12 @@ describe('image cache tree', () => {
             const file = join(cache, 'img/en', key + '.png');
             mkdirSync(dirname(file), { recursive: true });
             writeFileSync(file, '');
-            const previous = { cached: true, manuallyAdded, boxes: [{ detectedText: 'rejected' }] };
+            const previous = { inCache: true, manuallyAdded, boxes: [{ detectedText: 'rejected' }] };
             const confidenceStats = { samples: [{ score: 0.6, outcome: 'rejected' }] };
             worker.saveRecord(store, key, previous);
             worker.commitImageReview(store, key, previous, { manuallyAdded, boxes: [], confidenceStats });
-            expect(existsSync(file)).toBe(manuallyAdded);
-            expect(store.entries.get(key)).toMatchObject({ cached: manuallyAdded, confidenceStats });
+            expect(existsSync(file)).toBe(true);
+            expect(store.entries.get(key)).toMatchObject({ inCache: manuallyAdded, confidenceStats });
         }
     });
 
@@ -106,8 +118,9 @@ describe('image cache tree', () => {
         });
 
         expect(worker.listCachedImages(store)).toEqual([key]);
+        expect(existsSync(worker.pngPath(store, key))).toBe(false);
         expect(store.entries.get(key)).toMatchObject({
-            cached: true, imageReviewStage: 'llm', boxes: [{ detectedText: 'Menu' }],
+            inCache: true, imageReviewStage: 'llm', boxes: [{ detectedText: 'Menu' }],
         });
         expect(engine.requestChatCompletion).not.toHaveBeenCalled();
         expect(worker.collectImageTranslationItems(store)).toEqual([]);
@@ -132,6 +145,9 @@ describe('image cache tree', () => {
         const store = worker.store(runtime);
         expect(worker.listCachedImages(store)).toEqual([key]);
         expect(worker.cachedImageKey(store, 'titles2/Command_1')).toBe(key);
+        expect(worker.cachedImageKey(store, null)).toBeNull();
+        expect(worker.recordImageKey(store, null)).toBeNull();
+        worker.saveSettings(store, { ...store.settings, overlayModifiedImages: true });
         const resolve = vi.spyOn(worker, 'resolveImageTranslation').mockReturnValue('Continue');
         try {
             expect(worker.findReplacement(runtime, 'img/titles2/', 'Command_1')?.key).toBe(key);
@@ -172,27 +188,26 @@ describe('image cache tree', () => {
         expect(worker.preview(store, 'pictures/new')).toBe(
             'data:image/png;base64,' + png.toString('base64')
         );
-        await worker.cacheImage(store, 'pictures/new', png);
-        expect(worker.pngPath(store, 'pictures/new')).toBe(join(cache, 'img/en/pictures/new.png'));
-        await worker.cacheImage(store, 'pictures/new', Buffer.from('do not overwrite'));
-        expect(worker.preview(store, 'pictures/new')).toBe(
-            'data:image/png;base64,' + png.toString('base64')
-        );
-        unlinkSync(join(cache, 'img/en/pictures/new.png'));
         unlinkSync(join(cache, 'en/pictures/new.png'));
-        expect(() => worker.preview(store, 'pictures/new')).toThrow(
-            'Cached image is missing: pictures/new'
-        );
+        expect(worker.listCachedImages(store)).toContain('pictures/new');
+        const newFile = join(cache, 'img/en/pictures/export-only.png');
+        writeFileSync(newFile, png);
+        expect(worker.listCachedImages(store)).not.toContain('pictures/export-only');
+        vi.stubGlobal('window', { require: requireNode });
+        const restarted = ensureImageTranslationRuntime();
+        const restored = restarted.store({ targetLang: 'en', getSplitCacheDirectoryPath: () => cache });
+        expect(restarted.listCachedImages(restored)).toEqual(['pictures/menu', 'pictures/new', 'system/bd_ether/hud_bg']);
+        expect(restored.settings.cacheVersion).toBe(2);
     });
 });
 
 describe('image translation queue', () => {
     it('includes exported cache images outside selected folders and retries marked images', () => {
         const entries = new Map([
-            ['special/done', { cached: true, boxes: [] }],
-            ['special/review', { cached: true, boxes: [{ review: true }] }],
-            ['special/exported-later', { cached: false, boxes: [] }],
-            ['pictures/no-text', { cached: false, boxes: [] }],
+            ['special/done', { inCache: true, boxes: [] }],
+            ['special/review', { inCache: true, boxes: [{ review: true }] }],
+            ['special/exported-later', { inCache: false, boxes: [] }],
+            ['pictures/no-text', { inCache: false, boxes: [] }],
         ]);
         const cached = ['special/new', 'special/done', 'special/review', 'special/exported-later'];
         const sources = ['pictures/menu', 'special/new', 'special/excluded', 'pictures/no-text'];
@@ -291,15 +306,14 @@ describe('whole-image cache actions', () => {
         const store = worker.store(runtime);
         const keys = ['pictures/menu', 'pictures/sub/extra', 'pictures2/menu'];
         for (const [index, key] of keys.entries()) {
-            await worker.cacheImage(store, key, Buffer.from('cached fixture'));
             worker.saveRecord(store, key, {
-                cached: true,
+                inCache: true,
                 boxes: [{ detectedText: index === 1 ? 'unused' : 'shared' }],
             });
         }
         worker.deleteCachedImages(store, keys.slice(0, 2));
         expect(worker.listCachedImages(store)).toEqual([keys[2]]);
-        expect(store.entries.get(keys[0])).toMatchObject({ cached: false, boxes: [] });
+        expect(store.entries.get(keys[0])).toMatchObject({ inCache: false, boxes: [] });
         expect(runtime.deleteCacheValue).toHaveBeenCalledExactlyOnceWith(
             'images:ja-en-unused',
             { persist: true }
@@ -315,21 +329,21 @@ describe('whole-image cache actions', () => {
         const store = worker.store(runtime);
         const previouslyScanned = 'pictures/scanned';
         const fresh = 'pictures/fresh';
-        worker.saveRecord(store, previouslyScanned, { cached: false, boxes: [] });
-        const exportImage = vi.spyOn(worker, 'cacheImage').mockResolvedValue();
-        vi.spyOn(worker, 'readCachedImage').mockReturnValue(Buffer.alloc(24));
+        worker.saveRecord(store, previouslyScanned, { inCache: false, boxes: [] });
+        const decode = vi.spyOn(worker, 'decodeImage');
         await worker.sendDumpImageToCache(runtime, previouslyScanned);
         await worker.sendDumpImageToCache(runtime, fresh);
-        expect(exportImage).toHaveBeenCalledTimes(2);
-        expect(store.entries.get(previouslyScanned)).toMatchObject({ imageReviewStage: 'detect' });
+        expect(decode).not.toHaveBeenCalled();
+        expect(existsSync(worker.pngPath(store, fresh))).toBe(false);
+        expect(store.entries.get(previouslyScanned)).toMatchObject({ inCache: true, provisional: true });
         expect(store.entries.get(fresh)).toMatchObject({
-            cached: true,
+            inCache: true,
             manuallyAdded: true,
-            imageReviewStage: 'detect',
+            provisional: true,
         });
     });
 
-    it('deletes cached copies and regions while keeping the source image marked complete', () => {
+    it('unregisters images and regions while keeping the source image marked complete', () => {
         cache = mkdtempSync(join(tmpdir(), 'rpg-image-actions-'));
         const runtime = { targetLang: 'en', getSplitCacheDirectoryPath: () => cache };
         const copies = [
@@ -357,7 +371,7 @@ describe('whole-image cache actions', () => {
             ],
             isLocked: true,
         };
-        worker.setImageAccepted(store, 'pictures/menu', { cached: true, boxes: [box] }, true);
+        worker.setImageAccepted(store, 'pictures/menu', { inCache: true, boxes: [box] }, true);
         vi.stubGlobal('window', { require: requireNode });
         worker = ensureImageTranslationRuntime();
         store = worker.store(runtime);
@@ -381,7 +395,7 @@ describe('whole-image cache actions', () => {
         worker = ensureImageTranslationRuntime();
         store = worker.store(runtime);
         expect(store.entries.get('pictures/menu')).toMatchObject({
-            cached: false, boxes: [], confidenceStats: { removedByOrigin: { unknown: 1 } },
+            inCache: false, boxes: [], confidenceStats: { removedByOrigin: { unknown: 1 } },
         });
         expect(
             buildImageTranslationQueue(['pictures/menu'], [], ['pictures'], store.entries)
@@ -402,7 +416,7 @@ describe('editing images during translation', () => {
         worker.activeBatch = { store: english, pending };
         worker.updateStatus({ running: true });
 
-        const edit = { cached: true, boxes: [{ id: 1, lock: 'geometry' }] };
+        const edit = { inCache: true, boxes: [{ id: 1, lock: 'geometry' }] };
         expect(() => worker.saveImageEdits(english, 'pictures/queued', edit)).toThrow(
             'active translation queue'
         );
@@ -506,8 +520,8 @@ it.each(['mixed', 'image-only'])('resumes cleanup without Paddle for %s images',
     const worker = ensureImageTranslationRuntime();
     const polygon = [[1, 1], [41, 1], [41, 21], [1, 21]];
     worker.store(runtime).entries.set('pictures/menu', {
-        cached: true, imageReviewStage: 'llm',
-        manuallyAdded: true, baseFromCache: true,
+        inCache: true, imageReviewStage: 'llm',
+        manuallyAdded: true, forceImageReview: true, modReviewed: true,
         boxes: [
             { id: 1, polygon, detectedText: 'Manu', isUnreadable: true },
             ...Array.from({ length: 24 }, (_, index) => ({ id: index + 2, polygon, detectedText: 'Noise' })),
@@ -534,9 +548,9 @@ it.each(['mixed', 'image-only'])('resumes cleanup without Paddle for %s images',
         expect(lastRequest.messages[1].content[0].text).not.toMatch(/\badd\b|missing words|xMin/);
         expect(runtime.engine.translateImageRegions).not.toHaveBeenCalled();
         if (type === 'image-only') {
-            expect(existsSync(imagePath)).toBe(false);
+            expect(existsSync(imagePath)).toBe(true);
             expect(worker.store(runtime).entries.get('pictures/menu')).toMatchObject({
-                cached: false,
+                inCache: true,
                 boxes: [],
             });
             expect(runtime.batchManager.runBatchedTranslation).not.toHaveBeenCalled();
@@ -601,7 +615,7 @@ it('keeps shared image translations current without publishing stale values from
     const store = worker.store(runtime);
     const key = 'pictures/menu';
     const record = {
-        cached: true,
+        inCache: true,
         boxes: [
             { id: 1, detectedText: 'menu', translation: 'Talk' },
             { id: 2, detectedText: 'close', translation: 'Close' },
@@ -638,7 +652,7 @@ it('keeps shared image translations current without publishing stale values from
     expect(worker.resolveImageTranslation(store, record.boxes[0])).toBe('');
 });
 
-it('clears image files, processing records and translation buckets for all languages', async () => {
+it('clears image registrations and translation buckets for all languages, preserving mods unless requested', async () => {
     cache = mkdtempSync(join(tmpdir(), 'rpg-image-reset-'));
     vi.stubGlobal('require', requireNode);
     vi.stubGlobal('window', { require: requireNode });
@@ -674,7 +688,7 @@ it('clears image files, processing records and translation buckets for all langu
     runtime.loadSplitCacheFromDisk();
     const worker = ensureImageTranslationRuntime();
     const store = worker.store(runtime);
-    expect(store.entries.size).toBe(1);
+    expect(store.entries.size).toBe(2);
     try {
         await expect(worker.clearImageCache(runtime)).rejects.toThrow('Stop active translation');
         expect(existsSync(join(splitCache, 'img/en/pictures/menu.png'))).toBe(true);
@@ -684,11 +698,15 @@ it('clears image files, processing records and translation buckets for all langu
         expect(store.entries.size).toBe(0);
         expect(store.settings.minScore).toBe(0.65);
         worker.saveSettings(store, { ...store.settings, python: 'local-python.exe' });
-        expect(JSON.parse(readFileSync(join(cache, 'image-translation.en.json'), 'utf8')))
+        expect(JSON.parse(readFileSync(join(store.dir, 'settings.json'), 'utf8')))
             .toMatchObject({ python: 'local-python.exe', minScore: 0.65 });
-        expect(existsSync(join(store.dir, 'settings.json'))).toBe(false);
+        expect(existsSync(join(store.dir, 'settings.json'))).toBe(true);
         expect([...runtime.translationCache]).toEqual([['dialogue:ja-en-Hello', 'Hi']]);
         expect(runtime.lastSeenByCacheKey.size).toBe(0);
+        expect(existsSync(join(splitCache, 'img/en/pictures/menu.png'))).toBe(true);
+        expect(existsSync(join(splitCache, 'img/pl/pictures/menu.png'))).toBe(true);
+        expect(worker.listCachedImages(worker.store(runtime, 'pl'))).toEqual([]);
+        await worker.clearImageCache(runtime, { deleteFiles: true });
         expect(Object.keys(files).filter((file) => existsSync(join(splitCache, file)))).toEqual([
             '../image-translation.en.json',
             'dialogue.ja-en.cache.json',
@@ -697,7 +715,7 @@ it('clears image files, processing records and translation buckets for all langu
     } finally {
         clearTimeout(runtime.flushTimer);
     }
-});
+}, 30000);
 
 it('checks new and existing image translations and remembers accepted warnings', async () => {
     cache = mkdtempSync(join(tmpdir(), 'rpg-image-suspicions-'));
@@ -792,7 +810,7 @@ it('resumes manually drawn and pasted regions using only their individual crops'
         { id: 2, polygon: rectangle(20, 8, 24, 10), origin: 'human', lock: 'geometry', manualOcr: 'paddle' },
         { id: 3, polygon: rectangle(8, 20, 20, 10), origin: 'human', lock: 'geometry', detectedText: 'Typed key', manualOcr: 'done' },
     ];
-    worker.saveImageEdits(store, key, { cached: true, boxes });
+    worker.saveImageEdits(store, key, { inCache: true, boxes });
     expect(buildImageTranslationQueue([], [key], [], store.entries)).toEqual([key]);
     const detect = vi.fn().mockResolvedValueOnce({ texts: ['First', 'Second'] }).mockResolvedValueOnce({ texts: [''] });
     worker.paddle = { detect };
@@ -820,4 +838,229 @@ it('resumes manually drawn and pasted regions using only their individual crops'
     expect(buildImageTranslationQueue([], [key], [], store.entries)).toEqual([]);
     const result = await runtime.batchManager.runBatchedTranslation.mock.results[0].value;
     expect(result.successes.map(({ value }) => value)).toEqual(['First\nSecond', 'LLM text', 'Typed key']);
+});
+
+it('rotates manual region OCR crops using the largest overlapping Spine atlas section', async () => {
+    cache = mkdtempSync(join(tmpdir(), 'rpg-image-spine-manual-'));
+    const key = 'spines/menu';
+    const imagePath = join(cache, 'img/en', key + '.png');
+    mkdirSync(dirname(imagePath), { recursive: true });
+    const data = Buffer.alloc(24);
+    data.writeUInt32BE(64, 16);
+    data.writeUInt32BE(64, 20);
+    writeFileSync(imagePath, data);
+    const setTransform = vi.fn();
+    const backgrounds = [];
+    vi.stubGlobal('require', requireNode);
+    vi.stubGlobal('window', {
+        require: requireNode,
+        document: {
+            createElement: () => ({
+                getContext: () => ({
+                    fillRect(...bounds) { backgrounds.push(bounds); },
+                    setTransform,
+                    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, drawImage() {},
+                }),
+                toDataURL() {
+                    return 'data:image/png;base64,' + Buffer.from(this.width + 'x' + this.height).toString('base64');
+                },
+            }),
+        },
+        Image: class {
+            set src(_value) { this.onload(); }
+        },
+    });
+    const translationCache = new Map();
+    const runtime = {
+        sourceLang: 'ja',
+        targetLang: 'en',
+        getSplitCacheDirectoryPath: () => cache,
+        getCacheKey: (value, type) => type + ':' + value,
+        translationCache,
+        setCacheValue: (k, v) => translationCache.set(k, v),
+        engine: {
+            requestChatCompletion: vi.fn().mockResolvedValue({ text: '{"text":"アイテム"}' }),
+        },
+    };
+    const worker = ensureImageTranslationRuntime();
+    const rect = [[10, 10], [22, 10], [22, 50], [10, 50]];
+    expect(await worker.recognizeRegion(runtime.engine, {}, rect, 90)).toBe('アイテム');
+    expect(setTransform).toHaveBeenCalledWith(0, 1, -1, 0, 40, 0);
+    expect(backgrounds[0]).toEqual([0, 0, 40, 12]);
+    const [singleReq] = runtime.engine.requestChatCompletion.mock.calls[0];
+    expect(singleReq.messages[0].content[1].image_url.url)
+        .toBe('data:image/png;base64,' + Buffer.from('40x12').toString('base64'));
+
+    setTransform.mockClear();
+    backgrounds.length = 0;
+    const store = worker.store(runtime);
+    const spineSections = {
+        '0,0,12,12,0': { complete: true },
+        '12,12,38,14,90': { complete: true },
+    };
+    worker.saveImageEdits(store, key, {
+        inCache: true,
+        spineSections,
+        boxes: [{ id: 1, polygon: rect, origin: 'human', lock: 'geometry', manualOcr: 'llm' }],
+    });
+    await worker.processManualRegions(store, key, 'translate', runtime.engine, new AbortController().signal);
+    expect(setTransform).toHaveBeenCalledWith(0, 1, -1, 0, 40, 0);
+    expect(backgrounds[0]).toEqual([0, 0, 40, 12]);
+    expect(store.entries.get(key).boxes[0].detectedText).toBe('アイテム');
+});
+
+
+it('keeps one compatible Paddle worker warm, evicts it on changes, exit, stop and idle timeout', async () => {
+    vi.useFakeTimers();
+    try {
+        const { PassThrough } = await import('node:stream');
+        const { EventEmitter } = await import('node:events');
+        const spawn = vi.fn(() => {
+            const child = Object.assign(new EventEmitter(), {
+                stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(),
+                exitCode: null, kill: vi.fn(),
+            });
+            child.stdout.write(JSON.stringify({event:'ready', device:'gpu:0'})+'\n');
+            return child;
+        });
+        vi.stubGlobal('window', {
+            setTimeout, clearTimeout,
+            __CheatImageExporterRuntime: {getImageRootAbsolutePath:()=>join(process.cwd(),'cheat-engine','www','img')},
+            require: name=>name==='child_process'?{spawn}:requireNode(name),
+        });
+        const runtime=ensureImageTranslationRuntime();
+        const config={python:'python',model:'medium',device:'auto',minScore:0.65};
+        const start=async ()=>{
+            runtime.takePaddle(config,vi.fn());
+            await runtime.paddle.ready;
+            return spawn.mock.results[spawn.mock.results.length-1].value;
+        };
+        const first=await start();
+        runtime.parkPaddle();
+        vi.advanceTimersByTime(299999);
+        expect(await start()).toBe(first);
+        vi.advanceTimersByTime(5000);
+        expect(first.kill).not.toHaveBeenCalled();
+        runtime.parkPaddle();
+        config.minScore=0.8;
+        const second=await start();
+        expect(first.kill).toHaveBeenCalledOnce();
+        runtime.parkPaddle();
+        second.emit('close',1);
+        const third=await start();
+        expect(third).not.toBe(second);
+        runtime.parkPaddle();
+        vi.advanceTimersByTime(300000);
+        expect(third.kill).toHaveBeenCalledOnce();
+        const last=await start();
+        runtime.parkPaddle();
+        runtime.stop();
+        expect(last.kill).toHaveBeenCalledOnce();
+        expect(runtime.idlePaddle).toBeNull();
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+it('persists swipe decisions separately from OCR and acceptance, and drops them on deletion', () => {
+    cache = mkdtempSync(join(tmpdir(), 'rpg-image-swipes-'));
+    const runtime = { targetLang: 'en', getSplitCacheDirectoryPath: () => cache };
+    const key = 'pictures/example';
+    const file = join(cache, 'img/en/pictures/example.png');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, 'example');
+    vi.stubGlobal('require', requireNode);
+    const restart = () => {
+        vi.stubGlobal('window', { require: requireNode });
+        const worker = ensureImageTranslationRuntime();
+        const store = worker.store(runtime);
+        worker.listCachedImages(store);
+        return { worker, store };
+    };
+    const first = restart();
+    first.worker.swipeImage(first.store, key, 'correct');
+    expect(first.store.entries.get(key).inCache).toBe(true);
+    expect(restart().store.swipes.get(key)).toBe('correct');
+    first.worker.swipeImage(first.store, key, 'incorrect');
+    const { worker, store } = restart();
+    expect(store.swipes.get(key)).toBe('incorrect');
+    expect(worker.store({ ...runtime, targetLang: 'pl' }).swipes.size).toBe(0);
+    expect(existsSync(file)).toBe(true);
+    worker.deleteCachedImage(store, key);
+    expect(restart().store.swipes.size).toBe(0);
+});
+
+it('counts pending files once per folder including multi-region atlases and cached reviews', async () => {
+    cache = mkdtempSync(join(tmpdir(), 'pending-image-counts-'));
+    vi.stubGlobal('require', requireNode);
+    vi.stubGlobal('window', { require: requireNode });
+    const { ensureImageExporterRuntime } = await import('../../../../../cheat-engine/www/cheat/js/ImageExporterRuntime.js');
+    const exporter = ensureImageExporterRuntime();
+    exporter.getImageRootAbsolutePath = () => join(cache, 'img');
+    const worker = ensureImageTranslationRuntime();
+    const store = worker.store({ targetLang: 'en', getSplitCacheDirectoryPath: () => join(cache, 'cache') });
+    const add = (file, content = '') => {
+        const path = join(cache, file);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, content);
+    };
+    add('img/menu.webp');
+    add('img/pictures/nested/new.png_');
+    add('img/pictures/done.png');
+    add('img/pictures/sheet.webp');
+    add('img/pictures/sheet.atlas', 'sheet.webp\nfirst\nbounds: 0,0,10,10\nsecond\nbounds: 10,0,10,10');
+    add('img/system/review.png');
+    add('cache/img/en/system/review.png');
+    add('cache/img/en/system/accepted.png');
+    store.entries.set('pictures/done', { inCache: false, boxes: [] });
+    store.entries.set('system/accepted', { inCache: true, accepted: true, boxes: [] });
+    store.entries.set('system/review', { inCache: true, forceImageReview: true, boxes: [{ review: true }] });
+    const folders = ['', 'pictures', 'system'];
+    const counts = worker.pendingImageCounts(store, folders);
+    expect(Object.fromEntries(counts.byFolder)).toEqual({ '': 1, pictures: 2, system: 1 });
+    expect(counts.alwaysIncluded).toBe(1);
+    expect(Object.fromEntries(counts.selectable)).toEqual({ '': 1, pictures: 2 });
+    expect(worker.imagePlan(store, []).queue).toEqual(['system/review']);
+    store.entries.set('pictures/sheet', { accepted: true, inCache: true, boxes: [] });
+    expect(worker.pendingImageCounts(store, folders).byFolder.get('pictures')).toBe(1);
+});
+
+
+it('keeps legacy metadata and translations when redundant copies are removed and never registers newly exported files', async () => {
+    cache = mkdtempSync(join(tmpdir(), 'image-registry-migration-'));
+    const base = join(cache, 'translate-cache');
+    const key = 'pictures/menu';
+    const put = (file, value) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, value); };
+    const original = Buffer.from('original');
+    put(join(base, 'image-translation/en/records', key + '.json'), JSON.stringify({ cached: true, baseFromCache: false, accepted: true, boxes: [{ detectedText: 'Menu' }] }));
+    put(join(base, 'img/en', key + '.png'), original);
+    put(join(base, 'img/en/pictures/mod.png'), 'modified');
+    vi.stubGlobal('require', requireNode);
+    vi.stubGlobal('window', { require: requireNode });
+    const runtime = { targetLang: 'en', getSplitCacheDirectoryPath: () => base, translationCache: new Map([['images:Menu', 'Options']]), getCacheKey: (value, type) => type + ':' + value };
+    const worker = ensureImageTranslationRuntime();
+    const store = worker.store(runtime);
+    expect(store.entries.get(key)).toMatchObject({ inCache: true, accepted: true, boxes: [{ detectedText: 'Menu' }] });
+    expect(worker.findReplacement(runtime, 'img/pictures/', 'menu')).toBeNull();
+    worker.saveSettings(store, { ...store.settings, overlayModifiedImages: true });
+    expect(worker.findReplacement(runtime, 'img/pictures/', 'menu')?.key).toBe(key);
+    worker.saveSettings(store, { ...store.settings, overlayModifiedImages: false });
+    vi.spyOn(worker, 'readOriginalImage').mockReturnValue(original);
+    vi.spyOn(worker, 'sameImagePixels').mockResolvedValue(false);
+    expect(await worker.removeRedundantImages(store)).toEqual({ removed: 1, skipped: 0 });
+    expect(worker.listCachedImages(store)).toEqual([key, 'pictures/mod']);
+    expect(worker.findReplacement(runtime, 'img/pictures/', 'menu')?.key).toBe(key);
+    expect(worker.preview(store, key)).toBe('data:image/png;base64,' + original.toString('base64'));
+    expect(runtime.translationCache.get('images:Menu')).toBe('Options');
+    expect(existsSync(join(base, 'img/en/pictures/mod.png'))).toBe(true);
+    expect(existsSync(join(base, 'img/en', key + '.png'))).toBe(false);
+});
+
+it('skips modified images even when registered, except for explicit review or manual regions', () => {
+    const entries = new Map([
+        ['pictures/mod', { inCache: true, provisional: true, boxes: [] }],
+        ['pictures/review', { inCache: true, forceImageReview: true, imageReviewStage: 'detect', boxes: [] }],
+        ['pictures/manual', { inCache: true, boxes: [{ origin: 'human', manualOcr: 'paddle' }] }],
+    ]);
+    expect(buildImageTranslationQueue(['pictures/unregistered', ...entries.keys()], [...entries.keys()], ['pictures'], entries, () => true)).toEqual(['pictures/review', 'pictures/manual']);
 });

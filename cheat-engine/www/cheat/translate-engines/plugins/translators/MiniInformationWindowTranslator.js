@@ -20,6 +20,7 @@ import { ExternBaseTranslator } from '../ExternBaseTranslator.js';
  *   tracking even when they cannot be precomputed from static database data.
  */
 
+/** MiniInformationWindowMZ v1.05 uses the same scene and makeContents hooks. */
 const PLUGIN_NAME = 'MiniInformationWindow';
 const CACHE_TYPE = 'plugin_mini_information_window';
 
@@ -104,6 +105,10 @@ function buildColorCodes(paramColor) {
 export class MiniInformationWindowTranslator extends ExternBaseTranslator {
     getPluginName() {
         return PLUGIN_NAME;
+    }
+
+    getPluginAliases() {
+        return [PLUGIN_NAME, 'MiniInformationWindowMZ'];
     }
 
     getPluginLabel() {
@@ -253,11 +258,13 @@ export class MiniInformationWindowTranslator extends ExternBaseTranslator {
     }
 
     getPluginSettings() {
-        const pluginManagerParameters = globalThis.PluginManager?.parameters?.(
-            this.getPluginName()
-        );
-        const pluginEntry = this.findPluginEntry(this.getPluginName());
-        const parameters = pluginManagerParameters || pluginEntry?.parameters || {};
+        const name =
+            this.getPluginAliases().find((alias) => this.findPluginEntry(alias)?.status) ||
+            PLUGIN_NAME;
+        const parameters =
+            globalThis.PluginManager?.parameters?.(name) ||
+            this.findPluginEntry(name)?.parameters ||
+            {};
         return this.parsePluginSettings(parameters);
     }
 

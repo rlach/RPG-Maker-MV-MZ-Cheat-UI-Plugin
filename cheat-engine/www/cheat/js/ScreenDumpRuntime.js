@@ -453,8 +453,8 @@ class ScreenDumpRuntime {
                             ) &&
                         fs.existsSync(path.join(base, candidate))
                 );
-            let previewUrl = exported ? pathToFileURL(path.join(base, exported)).href : '';
-            if (!previewUrl && replacementUrl) {
+            let previewUrl = '';
+            if (image.logicalRelativePath) {
                 try {
                     const source = exporter.resolveExistingImageSource(
                         fs,
@@ -475,6 +475,7 @@ class ScreenDumpRuntime {
                     // A missing or unreadable source does not remove its entry from the dump.
                 }
             }
+            if (!previewUrl && exported) previewUrl = pathToFileURL(path.join(base, exported)).href;
             images.set(key, {
                 displayPath: image.displayPath,
                 logicalRelativePath: image.logicalRelativePath,
@@ -542,7 +543,7 @@ class ScreenDumpRuntime {
         });
     }
 
-    async dumpCurrentScreen({ exportImages = false } = {}) {
+    async dumpCurrentScreen() {
         const nodeRequire = this.getNodeRequire();
         if (!nodeRequire) {
             Alert.error('Screen dump requires NW.js filesystem access.');
@@ -560,35 +561,20 @@ class ScreenDumpRuntime {
             const dumpsDir = this.getDumpsDirectory();
             fs.mkdirSync(dumpsDir, { recursive: true });
 
-            let exportDir = null;
-            let exportResult = null;
-            if (exportImages) {
-                exportDir = path.join(dumpsDir, timestamp);
-                const exporter = ensureImageExporterRuntime();
-                exportResult = await exporter.exportImageEntries(snapshot.images, exportDir);
-            }
-
             const dumpPath = path.join(dumpsDir, timestamp + '.json');
             fs.writeFileSync(dumpPath + '.tmp', JSON.stringify(snapshot, null, 2), 'utf8');
             fs.renameSync(dumpPath + '.tmp', dumpPath);
             notifyRootWindowEvent(SCREEN_DUMPS_CHANGED, { id: timestamp });
 
-            const exportSuffix = exportResult
-                ? `, exported ${exportResult.exportedCount}/${exportResult.totalCount} images` +
-                  (exportResult.failedCount > 0 ? ` (${exportResult.failedCount} failed)` : '')
-                : '';
-
             Alert.success(
-                `Screen dump saved: ${timestamp}.json (${snapshot.images.length} images, ${snapshot.totalTextLines} texts${exportSuffix})`,
+                `Screen dump saved: ${timestamp}.json (${snapshot.images.length} images, ${snapshot.totalTextLines} texts)`,
                 null,
                 3000
             );
 
             return {
                 dumpPath,
-                exportDir,
                 snapshot,
-                exportResult,
             };
         } catch (error) {
             console.error('[ScreenDumpRuntime] Failed to dump current screen', error);

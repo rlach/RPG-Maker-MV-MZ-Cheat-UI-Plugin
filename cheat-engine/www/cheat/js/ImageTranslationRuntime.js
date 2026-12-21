@@ -10,10 +10,16 @@ import { recordImageReview, recordImageRegionRemovals } from './ImageTranslation
 import { translationTaskbarFor } from './TranslationTaskbar.js';
 import { BatchSummaryReporter } from '../translate-engines/batch-manager/BatchSummaryReporter.js';
 import { StreamJsonParser } from '../translate-engines/ai-engine/StreamJsonParser.js';
-import { decodedCacheImageUrl } from './translation-runtime/TranslatedImageResource.js';
+import {
+    decodedCacheImageUrl,
+    createTranslatedImagePathResolver,
+    findTranslatedImagePath,
+    usePaintedBitmapForComposition,
+} from './translation-runtime/TranslatedImageResource.js';
 import {
     ensureImageExporterRuntime,
     ImageDecodeError,
+    onImageExporterRuntimeUpdated,
     toLogicalRelativePath,
 } from './ImageExporterRuntime.js';
 import {
@@ -25,19 +31,25 @@ import {
     imagePolygon,
     hasDistinctImageTranslation,
     paintTranslatedImageRegions,
+    spineSectionRotation,
 } from './ImageTranslationGeometry.js';
 
 import {
     addMissingOcrRegions,
     applyImageOcrCorrections,
+    applyImageOcrDecisions,
     imageCorrectionSchema,
     parseImageCorrection,
     buildPaddleRegions,
     imageRegionLock,
 } from './ImageOcrReview.js';
 
+export const IMAGE_CACHE_VERSION = 2;
 export const IMAGE_TRANSLATION_EVENT = 'cheat:image-translation';
 const node = (name) => getRootWindow().require(name);
+const MODIFIED_IMAGE_EXTENSIONS = ['.png', '.webp', '.rpgmvp', '.png_'];
+const createModifiedPathResolver = () =>
+    createTranslatedImagePathResolver({ extensions: MODIFIED_IMAGE_EXTENSIONS });
 const manualOcrStage = (box) => {
     if (box.origin !== 'human' || box.detectedText?.trim() || imageRegionLock(box) === 'full')
         return null;
@@ -59,7 +71,59 @@ function indexImageKey(index, key) {
     else if (index.get(folded) !== key) index.set(folded, null);
 }
 
-export function buildImageTranslationQueue(sourceKeys, cachedKeys, folders, entries) {
+function isWebp(bytes) {
+    return (
+        bytes.length >= 12 &&
+        bytes.toString('ascii', 0, 4) === 'RIFF' &&
+        bytes.toString('ascii', 8, 12) === 'WEBP'
+    );
+}
+function imageMime(bytes) {
+    return isWebp(bytes) ? 'image/webp' : 'image/png';
+}
+function imageDataUrl(bytes) {
+    return 'data:' + imageMime(bytes) + ';base64,' + bytes.toString('base64');
+}
+export function samePremultipliedPixels(first, second) {
+    if (first.length !== second.length) return false;
+    for (let i = 0; i < first.length; i += 4) {
+        const alpha = first[i + 3];
+        if (alpha !== second[i + 3]) return false;
+        if (alpha === 0) continue;
+        for (let channel = i; channel < i + 3; channel++) {
+            if (first[channel] === second[channel]) continue;
+            if (
+                alpha === 255 ||
+                Math.round((first[channel] * alpha) / 255) !==
+                    Math.round((second[channel] * alpha) / 255)
+            )
+                return false;
+        }
+    }
+    return true;
+}
+export function imageDimensions(bytes, key) {
+    if (bytes.length < 24) throw new ImageDecodeError('Incomplete PNG data: ' + key);
+    if (!isWebp(bytes)) return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+    const type = bytes.toString('ascii', 12, 16);
+    if (type === 'VP8X' && bytes.length >= 30)
+        return { width: 1 + bytes.readUIntLE(24, 3), height: 1 + bytes.readUIntLE(27, 3) };
+    if (type === 'VP8 ' && bytes.length >= 30)
+        return { width: bytes.readUInt16LE(26) & 16383, height: bytes.readUInt16LE(28) & 16383 };
+    if (type === 'VP8L' && bytes.length >= 25) {
+        const bits = bytes.readUInt32LE(21);
+        return { width: 1 + (bits & 16383), height: 1 + ((bits >>> 14) & 16383) };
+    }
+    throw new ImageDecodeError('Invalid WebP: ' + key);
+}
+
+export function buildImageTranslationQueue(
+    sourceKeys,
+    cachedKeys,
+    folders,
+    entries,
+    modified = () => false
+) {
     const cached = new Set(cachedKeys);
     const selected = new Set(folders);
     const candidates = new Set([
@@ -68,13 +132,15 @@ export function buildImageTranslationQueue(sourceKeys, cachedKeys, folders, entr
     ]);
     return [...candidates].filter((key) => {
         const record = entries.get(key);
+        if (modified(key) && !record?.forceImageReview && !record?.boxes.some(needsManualOcr))
+            return false;
         return (
             !record ||
             (!record.accepted &&
                 (record.provisional ||
                     !!record.imageReviewStage ||
                     record.boxes.some((box) => needsRegionReview(box) || needsManualOcr(box)))) ||
-            (!record.cached && cached.has(key))
+            (!record.inCache && cached.has(key))
         );
     });
 }
@@ -189,10 +255,11 @@ function startPaddle(python, model, device, minScore, onLoading) {
         try {
             const result = JSON.parse(line);
             if (result.event === 'loading') {
-                onLoading(result.device);
+                onLoading?.(result.device);
                 return;
             }
             if (result.event === 'ready') {
+                onLoading = null;
                 startup?.resolve(result.device);
                 startup = null;
                 return;
@@ -210,6 +277,9 @@ function startPaddle(python, model, device, minScore, onLoading) {
     });
     return {
         ready,
+        get alive() {
+            return !failure && !child.killed && child.exitCode === null;
+        },
         detect(png, polygons, { detectOnly = false } = {}) {
             if (failure) return Promise.reject(failure);
             return new Promise((resolve, reject) => {
@@ -238,20 +308,30 @@ const needsInitialOcr = (box) =>
     imageRegionLock(box) !== 'full' &&
     !needsManualOcr(box);
 
-function manualRegionImage(image, polygon) {
+function manualRegionImage(image, polygon, rotation = 0) {
     const xs = polygon.map(([x]) => x);
     const ys = polygon.map(([, y]) => y);
     const x = Math.floor(Math.min(...xs));
     const y = Math.floor(Math.min(...ys));
     const width = Math.max(1, Math.ceil(Math.max(...xs)) - x);
     const height = Math.max(1, Math.ceil(Math.max(...ys)) - y);
+    const angle = [90, 180, 270].includes(rotation) ? rotation : 0;
+    const turned = angle === 90 || angle === 270;
     const canvas = getRootWindow().document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = turned ? height : width;
+    canvas.height = turned ? width : height;
     try {
         const context = canvas.getContext('2d');
         context.fillStyle = OCR_BACKGROUND_COLOR;
-        context.fillRect(0, 0, width, height);
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        if (angle) {
+            const transforms = {
+                90: [0, 1, -1, 0, canvas.width, 0],
+                180: [-1, 0, 0, -1, canvas.width, canvas.height],
+                270: [0, -1, 1, 0, 0, canvas.height],
+            };
+            context.setTransform(...transforms[angle]);
+        }
         context.beginPath();
         polygon.forEach(([px, py], index) =>
             index ? context.lineTo(px - x, py - y) : context.moveTo(px - x, py - y)
@@ -337,6 +417,21 @@ async function reviewImage(
     signal,
     { removeNumberOnly, lockedThreshold, allowLlmSections = false, animationSheet = false }
 ) {
+    if (boxes.some((box) => box.selectedReview && box.review)) {
+        const pending = boxes
+            .filter((box) => box.selectedReview && box.review)
+            .map(({ selectedReview, ...box }) => box);
+        const reviewed = await reviewImage(engine, image, pending, signal, {
+            removeNumberOnly,
+            lockedThreshold,
+            allowLlmSections: false,
+            animationSheet,
+        });
+        const byId = new Map((reviewed || []).map((box) => [box.id, box]));
+        return boxes.flatMap((box) =>
+            box.selectedReview && box.review ? (byId.get(box.id) ?? []) : box
+        );
+    }
     const manual = new Map(
         boxes
             .filter((box) => box.origin === 'human' && box.manualOcr && !needsRegionReview(box))
@@ -431,22 +526,21 @@ async function reviewImage(
     );
     if (signal.aborted) return [];
     const delta = parseImageCorrection(text, ids, allowAdditions);
-    if (delta.type === 'image-only') return manual.size ? [...manual.values()] : null;
-    const verified = candidates.filter((box) => delta.keep.includes(box.id));
-    const empty = verified.find((box) => !box.detectedText?.trim());
-    if (empty) throw new Error('Empty region cannot be kept: ' + empty.id);
-    const corrections = {
-        ...Object.fromEntries(
-            verified.filter((box) => box.isUnreadable).map((box) => [box.id, box.detectedText])
-        ),
-        ...Object.fromEntries(delta.remove.map((id) => [id, null])),
-        ...Object.fromEntries(delta.correct.map(({ id, text }) => [id, text])),
-    };
-    const unreadableIds = new Set(delta.unreadable);
-    const kept = applyImageOcrCorrections(boxes, corrections, {
+    if (delta.type === 'image-only') {
+        const retained = boxes.filter(
+            (b) =>
+                manual.has(b.id) ||
+                b.geometryLocked ||
+                b.lockedText !== undefined ||
+                imageRegionLock(b) === 'full'
+        );
+        return retained.length
+            ? restoreManual(retained.map((b) => ({ ...b, review: false })))
+            : null;
+    }
+    const kept = applyImageOcrDecisions(boxes, delta, {
         removeNumberOnly,
         lockedThreshold,
-        unreadableIds,
     });
     const allowAnimationAdditions = kept.some(
         (box) => !box.isUnreadable && box.detectedText?.trim()
@@ -465,10 +559,19 @@ async function reviewImage(
 class ImageTranslationRuntime {
     stores = new Map();
     variants = new WeakMap();
+    modifiedPathResolver = createModifiedPathResolver();
     status = { running: false, message: '' };
 
-    store(runtime) {
-        const language = runtime.targetLang;
+    constructor() {
+        onImageExporterRuntimeUpdated(({ reason }) => {
+            if (['image-sent', 'image-removed', 'completed'].includes(reason)) {
+                this.variants = new WeakMap();
+                this.modifiedPathResolver = createModifiedPathResolver();
+            }
+        });
+    }
+
+    store(runtime, language = runtime.targetLang) {
         if (!/^[\w-]+$/.test(language)) throw new Error('Invalid target language');
         const base = runtime.getSplitCacheDirectoryPath();
         if (!base) throw new Error('Translation cache is unavailable');
@@ -492,14 +595,28 @@ class ImageTranslationRuntime {
             };
             if (fs.existsSync(recordsDir)) readRecords(recordsDir);
             const path = node('path');
-            const settingsPath = path.join(
+            const settingsPath = path.join(dir, 'settings.json');
+            const legacySettings = path.join(
                 path.dirname(base),
                 `image-translation.${language}.json`
             );
-            const settings = fs.existsSync(settingsPath)
-                ? JSON.parse(fs.readFileSync(settingsPath, 'utf8'))
+            const inputSettings = fs.existsSync(settingsPath) ? settingsPath : legacySettings;
+            const settings = fs.existsSync(inputSettings)
+                ? JSON.parse(fs.readFileSync(inputSettings, 'utf8'))
                 : {};
+            if (inputSettings !== settingsPath) delete settings.cacheVersion;
+            const swipeFile = path.join(dir, 'swipes.json');
+            const swipes = new Map();
+            if (fs.existsSync(swipeFile)) {
+                for (const [key, value] of Object.entries(
+                    JSON.parse(fs.readFileSync(swipeFile, 'utf8'))
+                )) {
+                    if (value === 'correct' || value === 'incorrect') swipes.set(key, value);
+                }
+            }
             this.stores.set(dir, {
+                swipeFile,
+                swipes,
                 dir,
                 recordsDir,
                 entries,
@@ -512,7 +629,49 @@ class ImageTranslationRuntime {
                 language,
             });
         }
-        return this.stores.get(dir);
+        const store = this.stores.get(dir);
+        if (store.settings.cacheVersion !== IMAGE_CACHE_VERSION) {
+            this.migrateRegistry(store);
+        }
+        return store;
+    }
+
+    migrateRegistry(store) {
+        const physical = this.listPhysicalImages(store);
+        for (const [key, record] of store.entries) {
+            const { cached, ...rest } = record;
+            delete rest.baseFromCache;
+            this.saveRecord(
+                store,
+                key,
+                {
+                    ...rest,
+                    inCache: Boolean(record.inCache || cached || physical.has(key)),
+                },
+                { notify: false }
+            );
+        }
+        for (const key of physical.keys()) {
+            const existing = this.recordImageKey(store, key);
+            if (existing) {
+                const record = store.entries.get(existing);
+                if (!record.inCache)
+                    this.saveRecord(
+                        store,
+                        existing,
+                        { ...record, inCache: true },
+                        { notify: false }
+                    );
+            } else {
+                this.saveRecord(
+                    store,
+                    key,
+                    { inCache: true, boxes: [], manuallyAdded: true, provisional: true },
+                    { notify: false }
+                );
+            }
+        }
+        this.saveSettings(store, { ...store.settings, cacheVersion: IMAGE_CACHE_VERSION }, false);
     }
 
     defaultPython(saved) {
@@ -530,18 +689,42 @@ class ImageTranslationRuntime {
     }
 
     updateStatus(status) {
+        const queueFinished = this.status.running && !status.running;
         this.status = status;
-        notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT);
+        notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { queueFinished });
     }
 
-    saveSettings(store, settings) {
+    saveSwipes(store, decisions) {
+        const fs = node('fs');
+        fs.mkdirSync(store.dir, { recursive: true });
+        const tmp = store.swipeFile + '.tmp';
+        fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(decisions)));
+        fs.renameSync(tmp, store.swipeFile);
+        store.swipes = decisions;
+        notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { swipesChanged: true });
+    }
+
+    swipeImage(store, key, decision) {
+        if (!store.entries.get(key)?.inCache || !['correct', 'incorrect'].includes(decision))
+            throw new Error('Invalid image swipe');
+        if (store.swipes.get(key) !== decision)
+            this.saveSwipes(store, new Map(store.swipes).set(key, decision));
+    }
+
+    saveSettings(store, settings, notify = true) {
         const fs = node('fs');
         fs.mkdirSync(node('path').dirname(store.settingsPath), { recursive: true });
-        fs.writeFileSync(store.settingsPath + '.tmp', JSON.stringify(settings));
+        fs.writeFileSync(
+            store.settingsPath + '.tmp',
+            JSON.stringify({ ...settings, cacheVersion: IMAGE_CACHE_VERSION })
+        );
         fs.renameSync(store.settingsPath + '.tmp', store.settingsPath);
-        store.settings = settings;
+        store.settings = { ...settings, cacheVersion: IMAGE_CACHE_VERSION };
         this.variants = new WeakMap();
-        notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT);
+        if (notify) {
+            store.runtime.notifyCacheRuntime?.('updated');
+            notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { settingsChanged: true });
+        }
     }
 
     saveRecord(store, key, record, { notify = true } = {}) {
@@ -559,7 +742,7 @@ class ImageTranslationRuntime {
         );
         fs.writeFileSync(recordPath + '.tmp', serialized);
         fs.renameSync(recordPath + '.tmp', recordPath);
-        const cacheChanged = Boolean(store.entries.get(key)?.cached) !== Boolean(record.cached);
+        const cacheChanged = Boolean(store.entries.get(key)?.inCache) !== Boolean(record.inCache);
         store.entries.set(key, JSON.parse(serialized));
         if (store.caseInsensitive) indexImageKey(store.recordKeys, key);
         if (notify) notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { cacheChanged });
@@ -598,6 +781,8 @@ class ImageTranslationRuntime {
     saveImageEdits(store, key, record, translationRegion) {
         this.assertEditable(store, key);
         const previous = store.entries.get(key);
+        if (record.provisional && record.boxes.length)
+            record = { ...record, provisional: undefined };
         if (record.accepted && record.boxes.some((box) => box.review || needsManualOcr(box)))
             record = { ...record, accepted: false };
         if (translationRegion !== undefined) {
@@ -616,37 +801,45 @@ class ImageTranslationRuntime {
     deleteCachedImages(store, keys) {
         for (const key of keys) this.assertEditable(store, key);
         const removedBoxes = [];
+        const remainingSwipes = new Map(store.swipes);
+        const atlasKeys = new Set(
+            discoverSpineAtlases(
+                node('fs'),
+                node('path'),
+                ensureImageExporterRuntime().getImageRootAbsolutePath(),
+                new Set(keys)
+            ).flatMap((atlas) => atlas.pages.map((page) => page.key))
+        );
         try {
-            ensureImageExporterRuntime().deleteCachedImages(
-                this.cachedImageRoots(store),
-                keys,
-                (key) => {
-                    const previous = store.entries.get(key);
-                    store.cachedFiles?.delete(key);
-                    this.saveRecord(
-                        store,
-                        key,
-                        {
-                            cached: false,
-                            boxes: [],
-                            ...(key.startsWith('spines/') ? { spineDeleted: true } : {}),
-                            ...(previous?.boxes?.length || previous?.confidenceStats
-                                ? { confidenceStats: recordImageRegionRemovals(previous, []) }
-                                : {}),
-                        },
-                        { notify: false }
-                    );
-                    for (const detectedText of this.imageSources(previous))
-                        removedBoxes.push({ detectedText });
-                }
-            );
+            for (const key of keys) {
+                const previous = store.entries.get(key);
+                remainingSwipes.delete(key);
+                this.saveRecord(
+                    store,
+                    key,
+                    {
+                        inCache: false,
+                        boxes: [],
+                        ...(atlasKeys.has(key) || previous?.spineSections
+                            ? { spineDeleted: true }
+                            : {}),
+                        ...(previous?.boxes?.length || previous?.confidenceStats
+                            ? { confidenceStats: recordImageRegionRemovals(previous, []) }
+                            : {}),
+                    },
+                    { notify: false }
+                );
+                for (const detectedText of this.imageSources(previous))
+                    removedBoxes.push({ detectedText });
+            }
         } finally {
+            if (remainingSwipes.size !== store.swipes.size) this.saveSwipes(store, remainingSwipes);
             this.removeUnusedImageKeys(store, { boxes: removedBoxes }, { boxes: [] });
             notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { cacheChanged: true });
         }
     }
 
-    async clearImageCache(runtime) {
+    async clearImageCache(runtime, { deleteFiles = false } = {}) {
         const exporter = ensureImageExporterRuntime();
         if (
             this.status.running ||
@@ -670,7 +863,16 @@ class ImageTranslationRuntime {
                 : [];
         const translationRoot = path.join(base, 'image-translation');
         const imageRoot = path.join(base, 'img');
-        const languageDirs = directories(translationRoot);
+        const legacyRoots = directories(base).filter(
+            (directory) =>
+                /^[a-z]{2,3}(?:[-_][a-z0-9]+)*$/i.test(path.basename(directory)) &&
+                directory !== imageRoot
+        );
+        const languages = new Set(
+            [...directories(translationRoot), ...directories(imageRoot), ...legacyRoots].map(
+                (directory) => path.basename(directory)
+            )
+        );
         const removeRecords = (directory) => {
             if (!fs.existsSync(directory) || !fs.lstatSync(directory).isDirectory()) return;
             for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -682,21 +884,28 @@ class ImageTranslationRuntime {
         };
         this.resetting = true;
         try {
-            for (const directory of languageDirs) removeRecords(path.join(directory, 'records'));
-            const imageRoots = [
-                ...directories(imageRoot),
-                ...languageDirs.map((directory) => path.join(directory, 'assets')),
-                ...directories(base).filter(
-                    (directory) =>
-                        /^[a-z]{2,3}(?:[-_][a-z0-9]+)*$/i.test(path.basename(directory)) &&
-                        directory !== imageRoot
-                ),
-            ];
-            exporter.clearCachedImageFiles(
-                imageRoots.filter(
-                    (directory) => fs.existsSync(directory) && fs.lstatSync(directory).isDirectory()
-                )
-            );
+            // Mark every existing language as migrated before clearing its registry.
+            // Otherwise a subsequent language switch would register its preserved mods again.
+            for (const language of languages) this.store(runtime, language);
+            const languageDirs = directories(translationRoot);
+            for (const directory of languageDirs) {
+                removeRecords(path.join(directory, 'records'));
+                const file = path.join(directory, 'swipes.json');
+                if (fs.existsSync(file)) fs.unlinkSync(file);
+            }
+            if (deleteFiles) {
+                const imageRoots = [
+                    ...directories(imageRoot),
+                    ...languageDirs.map((directory) => path.join(directory, 'assets')),
+                    ...legacyRoots,
+                ];
+                exporter.clearCachedImageFiles(
+                    imageRoots.filter(
+                        (directory) =>
+                            fs.existsSync(directory) && fs.lstatSync(directory).isDirectory()
+                    )
+                );
+            }
 
             for (const [key] of runtime.translationCache) {
                 if (key.startsWith('images:'))
@@ -705,11 +914,13 @@ class ImageTranslationRuntime {
             for (const store of this.stores.values()) {
                 if (store.base !== base) continue;
                 store.entries.clear();
+                store.swipes.clear();
                 store.recordKeys.clear();
-                store.cachedFiles?.clear();
+
                 delete store.editorView;
             }
             this.variants = new WeakMap();
+            this.modifiedPathResolver = createModifiedPathResolver();
             runtime.persistCache();
             while (runtime.saving) await new Promise((resolve) => setTimeout(resolve, 25));
             await runtime.flush();
@@ -736,6 +947,7 @@ class ImageTranslationRuntime {
         return {
             ...record,
             accepted,
+            forceImageReview: undefined,
             imageReviewStage: undefined,
             provisional: undefined,
             reviewSources: undefined,
@@ -749,33 +961,18 @@ class ImageTranslationRuntime {
     }
 
     acceptCachedImages(store, keys) {
-        const cached = new Set(this.listCachedImages(store));
-        const records = keys.map((key) => {
+        for (const key of keys) {
             this.assertEditable(store, key);
-            if (!cached.has(key)) throw new Error('Cached image is missing: ' + key);
-            const record = store.entries.get(key);
-            if (record?.cached) return record;
-            const png = this.readCachedImage(store, key);
-            if (png.length < 24) throw new ImageDecodeError('Incomplete PNG data: ' + key);
-            return {
-                ...record,
-                cached: true,
-                baseFromCache: true,
-                width: png.readUInt32BE(16),
-                height: png.readUInt32BE(20),
-                boxes: record?.boxes ?? [],
-            };
-        });
-        try {
-            for (const [index, key] of keys.entries()) {
-                const record = records[index];
-                const next = this.withAcceptance(record, true);
-                this.saveRecord(store, key, next, { notify: false });
-                this.removeUnusedImageKeys(store, record, next);
-            }
-        } finally {
-            notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { cacheChanged: true });
+            if (!store.entries.get(key)?.inCache)
+                throw new Error('Image is not registered: ' + key);
         }
+        for (const key of keys) {
+            const record = store.entries.get(key);
+            const next = this.withAcceptance(record, true);
+            this.saveRecord(store, key, next, { notify: false });
+            this.removeUnusedImageKeys(store, record, next);
+        }
+        notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { cacheChanged: true });
     }
 
     queueImageReview(store, key, record) {
@@ -786,80 +983,189 @@ class ImageTranslationRuntime {
             spineDeleted: false,
             spineSections: undefined,
             imageReviewStage: 'detect',
-        });
-    }
-
-    async sendDumpImageToCache(runtime, key) {
-        const store = this.store(runtime);
-        this.listCachedImages(store);
-        key = this.cachedImageKey(store, key) ?? this.recordImageKey(store, key) ?? key;
-        this.assertEditable(store, key);
-        await this.cacheImage(store, key);
-        const record = store.entries.get(key);
-        const png = this.readCachedImage(store, key);
-        if (png.length < 24) throw new ImageDecodeError('Incomplete PNG data: ' + key);
-        this.queueImageReview(store, key, {
-            ...record,
-            cached: true,
-            baseFromCache: true,
+            forceImageReview: true,
             manuallyAdded: true,
-            width: png.readUInt32BE(16),
-            height: png.readUInt32BE(20),
-            boxes: record?.boxes || [],
+            boxes: record.boxes.map(({ selectedReview, ...box }) => box),
         });
     }
 
-    listCachedImages(store) {
+    addImagesToCache(runtime, keys, language = runtime.targetLang) {
+        const store = this.store(runtime, language);
+        for (const source of new Set(keys)) {
+            const key = this.recordImageKey(store, source) ?? source;
+            this.assertEditable(store, key);
+            const record = store.entries.get(key);
+            if (record?.inCache) continue;
+            this.saveRecord(
+                store,
+                key,
+                {
+                    ...record,
+                    inCache: true,
+                    manuallyAdded: true,
+                    accepted: false,
+                    spineDeleted: false,
+                    provisional: true,
+                    boxes: record?.boxes ?? [],
+                },
+                { notify: false }
+            );
+        }
+        notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { cacheChanged: true });
+    }
+
+    sendDumpImageToCache(runtime, key) {
+        this.addImagesToCache(runtime, [key]);
+    }
+
+    listPhysicalImages(store) {
         const path = node('path');
         const exporter = ensureImageExporterRuntime();
         const files = new Map();
-        const assets = path.join(store.dir, 'assets');
         for (const root of this.cachedImageRoots(store)) {
             for (const file of exporter.collectSourceImageFiles(root)) {
-                const key = toLogicalRelativePath(file);
-                if (root === assets && store.entries.get(key)?.cached === false) continue;
-                files.set(key, path.join(root, file));
+                files.set(toLogicalRelativePath(file), path.join(root, file));
             }
         }
-        store.cachedFiles = files;
-        store.cachedKeysByCase = new Map();
-        if (store.caseInsensitive) {
-            for (const key of files.keys()) indexImageKey(store.cachedKeysByCase, key);
-        }
-        return [...files.keys()].sort();
+        return files;
+    }
+
+    listCachedImages(store) {
+        return [...store.entries]
+            .filter(([, record]) => record.inCache)
+            .map(([key]) => key)
+            .sort();
     }
 
     cachedImageKey(store, key) {
-        if (store.cachedFiles.has(key)) return key;
-        return store.cachedKeysByCase.get(key.toLowerCase()) ?? null;
+        const canonical = this.recordImageKey(store, key);
+        return store.entries.get(canonical)?.inCache ? canonical : null;
     }
 
     recordImageKey(store, key) {
+        if (typeof key !== 'string' || !key) return null;
         if (store.entries.has(key)) return key;
         return store.recordKeys.get(key.toLowerCase()) ?? null;
     }
 
-    readCachedImage(store, key) {
-        const fs = node('fs');
-        const asset = this.pngPath(store, key);
-        let file = fs.existsSync(asset) ? asset : store.cachedFiles?.get(key);
-        if (!file || !fs.existsSync(file)) {
-            this.listCachedImages(store);
-            file = store.cachedFiles.get(key);
+    modifiedImagePath(store, key, cached = false) {
+        const path = node('path');
+        const exporter = ensureImageExporterRuntime();
+        for (const root of this.cachedImageRoots(store).reverse()) {
+            const png = exporter.getCacheImagePath(root, key);
+            if (!png) return null;
+            const directory = path.dirname(png);
+            const basename = path.basename(png, '.png');
+            const file = cached
+                ? this.modifiedPathResolver(directory, basename)
+                : findTranslatedImagePath(
+                      node('fs'),
+                      path,
+                      directory,
+                      basename,
+                      MODIFIED_IMAGE_EXTENSIONS
+                  );
+            if (file) return file;
         }
-        if (!file) throw new Error('Cached image is missing: ' + key);
-        const bytes = fs.readFileSync(file);
-        if (/\.(rpgmvp|png_)$/i.test(file)) {
-            return node('buffer').Buffer.from(
-                decodedCacheImageUrl(bytes, getRootWindow()).split(',')[1],
-                'base64'
-            );
-        }
-        return bytes;
+        return null;
+    }
+
+    readImageFile(file) {
+        const bytes = node('fs').readFileSync(file);
+        return /\.(rpgmvp|png_)$/i.test(file)
+            ? node('buffer').Buffer.from(
+                  decodedCacheImageUrl(bytes, getRootWindow()).split(',')[1],
+                  'base64'
+              )
+            : bytes;
+    }
+
+    readOriginalImage(key) {
+        const exporter = ensureImageExporterRuntime();
+        const source = exporter.resolveExistingImageSource(
+            node('fs'),
+            node('path'),
+            exporter.getImageRootAbsolutePath(),
+            { logicalRelativePath: key }
+        );
+        if (!source) throw new ImageDecodeError('Original image is missing: ' + key);
+        return this.readImageFile(source.filePath);
     }
 
     preview(store, key) {
-        return 'data:image/png;base64,' + this.readCachedImage(store, key).toString('base64');
+        const mod = this.modifiedImagePath(store, key);
+        return imageDataUrl(mod ? this.readImageFile(mod) : this.readOriginalImage(key));
+    }
+
+    async readProcessingImage(store, key) {
+        const mod = this.modifiedImagePath(store, key);
+        return mod ? this.readImageFile(mod) : await this.decodeImage(key);
+    }
+
+    async removeRedundantImages(store) {
+        if (
+            this.status.running ||
+            this.resetting ||
+            ensureImageExporterRuntime().isExportInProgress()
+        )
+            throw new Error('Stop image jobs first');
+        this.resetting = true;
+        let removed = 0;
+        let skipped = 0;
+        let checked = 0;
+        try {
+            const fs = node('fs');
+            for (const root of this.cachedImageRoots(store)) {
+                for (const file of ensureImageExporterRuntime().collectSourceImageFiles(root)) {
+                    if (++checked % 20 === 0)
+                        await new Promise((resolve) => setTimeout(resolve, 0));
+                    const key = toLogicalRelativePath(file);
+                    const full = node('path').join(root, file);
+                    try {
+                        const original = this.readOriginalImage(key);
+                        const copy = this.readImageFile(full);
+                        if (!original.equals(copy) && !(await this.sameImagePixels(original, copy)))
+                            continue;
+                        // Recheck the file so a concurrent external edit cannot be lost.
+                        if (!copy.equals(this.readImageFile(full))) continue;
+                        fs.unlinkSync(full);
+                        removed++;
+                    } catch (error) {
+                        skipped++;
+                        console.warn('[ImageTranslation] Cannot compare image:', key, error);
+                    }
+                }
+            }
+            return { removed, skipped };
+        } finally {
+            this.resetting = false;
+            this.variants = new WeakMap();
+            this.modifiedPathResolver = createModifiedPathResolver();
+            notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT, { cacheChanged: true });
+            store.runtime.notifyCacheRuntime?.('updated');
+        }
+    }
+
+    async sameImagePixels(a, b) {
+        const [first, second] = await Promise.all([
+            loadImage(imageDataUrl(a)),
+            loadImage(imageDataUrl(b)),
+        ]);
+        if (
+            first.naturalWidth !== second.naturalWidth ||
+            first.naturalHeight !== second.naturalHeight
+        )
+            return false;
+        const canvas = getRootWindow().document.createElement('canvas');
+        canvas.width = first.naturalWidth;
+        canvas.height = first.naturalHeight;
+        const context = canvas.getContext('2d');
+        context.drawImage(first, 0, 0);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(second, 0, 0);
+        const other = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        return samePremultipliedPixels(pixels, other);
     }
 
     async decodeImage(key) {
@@ -875,20 +1181,12 @@ class ImageTranslationRuntime {
         );
         if (source && fs.statSync(source.filePath).size === 0)
             throw new ImageDecodeError('Image file is empty: ' + key);
-        const bitmap = await exporter.loadBitmapByUrl(
-            'img/' + exporter.encodeRelativeLogicalPath(key) + '.png'
-        );
+        const bitmap = await exporter.loadBitmapByUrl(exporter.sourceUrl(key));
         try {
             return exporter.bitmapToPngBuffer(bitmap);
         } finally {
             bitmap.destroy?.();
         }
-    }
-
-    cacheImage(store, key, png) {
-        const exporter = ensureImageExporterRuntime();
-        const root = exporter.getCacheRoot(store.base, store.language);
-        return exporter.sendImageToCache(root, key, png);
     }
 
     async readSpinePage(key) {
@@ -903,7 +1201,7 @@ class ImageTranslationRuntime {
             }
         );
         const png =
-            source?.kind === 'plain'
+            source?.kind === 'plain' && !/\.webp$/i.test(source.filePath)
                 ? fs.readFileSync(source.filePath)
                 : await this.decodeImage(key);
         if (png.length < 24 || png.readUInt32BE(16) * png.readUInt32BE(20) > 33554432)
@@ -929,20 +1227,17 @@ class ImageTranslationRuntime {
         const { key, section } = task;
         const root = getRootWindow();
         const previous = store.entries.get(key) || {
-            cached: store.cachedFiles?.has(key) || false,
-            baseFromCache: store.cachedFiles?.has(key) || false,
+            inCache: false,
             boxes: [],
         };
         if (pageCache.key !== key) {
             pageCache.key = null;
             pageCache.image = null;
             pageCache.png = null;
-            const png =
-                previous.cached || store.cachedFiles?.has(key)
-                    ? this.readCachedImage(store, key)
-                    : await this.readSpinePage(key);
+            const mod = this.modifiedImagePath(store, key);
+            const png = mod ? this.readImageFile(mod) : await this.readSpinePage(key);
             if (signal.aborted) return;
-            const url = root.URL.createObjectURL(new root.Blob([png], { type: 'image/png' }));
+            const url = root.URL.createObjectURL(new root.Blob([png], { type: imageMime(png) }));
             try {
                 pageCache.image = await loadImage(url);
             } finally {
@@ -952,7 +1247,7 @@ class ImageTranslationRuntime {
             pageCache.png = png;
         }
         if (signal.aborted) return;
-        const { image, png } = pageCache;
+        const { image } = pageCache;
         let crop;
         try {
             crop = cropSpineSection(root.document, image, section);
@@ -973,7 +1268,9 @@ class ImageTranslationRuntime {
                 );
                 if (!state?.proposals && !state?.complete && !state?.detected) {
                     const locked = activeBoxes
-                        .filter((box) => imageRegionLock(box) !== 'none')
+                        .filter(
+                            (box) => imageRegionLock(box) !== 'none' || box.lockedText !== undefined
+                        )
                         .map(toCrop);
                     boxes = buildPaddleRegions(
                         await this.paddle.detect(bytes),
@@ -1016,16 +1313,14 @@ class ImageTranslationRuntime {
                 review: phase === 'detect',
                 spineSection: section.id,
             }));
-            const retained = previous.cached || store.cachedFiles?.has(key) || mapped.length > 0;
-            if (retained && !previous.cached && !store.cachedFiles?.has(key))
-                await this.cacheImage(store, key, png);
+            const retained = previous.inCache || mapped.length > 0;
             const record = {
                 ...previous,
                 boxes: [...unaffected, ...mapped],
                 confidenceStats: update.confidenceStats,
                 width: image.naturalWidth,
                 height: image.naturalHeight,
-                cached: retained,
+                inCache: retained,
                 accepted: false,
                 imageReviewStage: undefined,
                 spineSections: {
@@ -1038,6 +1333,13 @@ class ImageTranslationRuntime {
             };
             const pending = Object.values(record.spineSections).some((state) => !state.complete);
             record.reviewSources = pending ? [...this.imageSources(previous)] : undefined;
+            if (!pending) {
+                record.modReviewed =
+                    (record.forceImageReview && Boolean(this.modifiedImagePath(store, key))) ||
+                    record.modReviewed;
+                record.forceImageReview = undefined;
+                record.provisional = undefined;
+            }
             this.saveRecord(store, key, record);
             this.removeUnusedImageKeys(store, previous, record);
         } finally {
@@ -1046,28 +1348,32 @@ class ImageTranslationRuntime {
     }
 
     commitImageReview(store, key, previous, record) {
-        const retain = Boolean(record.boxes.length || record.manuallyAdded || record.baseFromCache);
-        if (!retain && (previous?.cached || store.cachedFiles?.has(key))) {
-            ensureImageExporterRuntime().deleteCachedImages(
-                this.cachedImageRoots(store),
-                [key],
-                () => store.cachedFiles?.delete(key)
-            );
-        }
-        this.saveRecord(store, key, { ...record, cached: retain });
+        const retain = Boolean(record.boxes.length || record.manuallyAdded);
+        this.saveRecord(store, key, { ...record, inCache: retain });
         this.removeUnusedImageKeys(store, previous, record);
     }
 
+    async recognizeRegion(engine, image, polygon, rotation = 0) {
+        return await readManualRegionWithLlm(
+            engine,
+            manualRegionImage(image, polygon, rotation),
+            new AbortController().signal
+        );
+    }
     async processManualRegions(store, key, phase, engine, signal) {
         let record = store.entries.get(key);
         const needsWork = phase === 'detect' ? needsManualPaddle : needsManualLlm;
         const pending = record?.boxes.filter(needsWork);
         if (!pending?.length) return;
-        const png = this.readCachedImage(store, key);
-        const image = await loadImage('data:image/png;base64,' + png.toString('base64'));
+        const png = await this.readProcessingImage(store, key);
+        const image = await loadImage(imageDataUrl(png));
         for (const box of pending) {
             if (signal.aborted) return;
-            const crop = manualRegionImage(image, box.polygon);
+            const crop = manualRegionImage(
+                image,
+                box.polygon,
+                spineSectionRotation(box, record.spineSections)
+            );
             let detectedText;
             if (phase === 'detect') {
                 const bytes = node('buffer').Buffer.from(crop.split(',')[1], 'base64');
@@ -1103,16 +1409,13 @@ class ImageTranslationRuntime {
         { engine, signal, phase, minScore, removeNumberOnly, allowLlmSections, lockedThreshold }
     ) {
         const saved = store.entries.get(key);
-        const cached = saved?.cached || store.cachedFiles?.has(key);
-        const png = cached ? this.readCachedImage(store, key) : await this.decodeImage(key);
+        const png = await this.readProcessingImage(store, key);
         if (signal.aborted) return;
-        if (png.length < 24) throw new ImageDecodeError('Incomplete PNG data: ' + key);
-        const width = png.readUInt32BE(16);
-        const height = png.readUInt32BE(20);
-        const baseFromCache = saved?.baseFromCache ?? Boolean(cached && !saved?.provisional);
+        const { width, height } = imageDimensions(png, key);
+
         let boxes = saved?.boxes;
         if (phase === 'detect') {
-            if (!saved || saved.imageReviewStage === 'detect')
+            if (!saved || saved.provisional || saved.imageReviewStage === 'detect')
                 boxes = buildPaddleRegions(
                     await this.paddle.detect(png),
                     width,
@@ -1123,22 +1426,23 @@ class ImageTranslationRuntime {
             if (!signal.aborted && boxes.some(needsInitialOcr))
                 boxes = await recognizeUnseededRegions(this.paddle, png, boxes, minScore);
             if (signal.aborted) return;
-            if (boxes.length && !cached) await this.cacheImage(store, key, png);
-            const pending =
-                boxes.length || ((saved?.manuallyAdded || baseFromCache) && allowLlmSections);
+            const pending = boxes.length || (saved?.manuallyAdded && allowLlmSections);
             this.commitImageReview(store, key, saved, {
                 ...saved,
                 width,
                 height,
                 boxes,
-                baseFromCache,
                 provisional: undefined,
                 imageReviewStage: pending ? 'llm' : undefined,
+                forceImageReview: pending ? saved?.forceImageReview : undefined,
+                modReviewed:
+                    (saved?.forceImageReview && Boolean(this.modifiedImagePath(store, key))) ||
+                    saved?.modReviewed,
                 reviewSources: pending ? [...this.imageSources(saved)] : undefined,
             });
             return;
         }
-        const image = await loadImage('data:image/png;base64,' + png.toString('base64'));
+        const image = await loadImage(imageDataUrl(png));
         if (signal.aborted) return;
         const reviewed = await reviewImage(engine, image, boxes, signal, {
             removeNumberOnly,
@@ -1149,9 +1453,13 @@ class ImageTranslationRuntime {
         if (signal.aborted) return;
         if (reviewed === null) {
             this.commitImageReview(store, key, saved, {
+                ...saved,
                 width,
                 height,
                 ...recordImageReview(saved, boxes, []),
+                forceImageReview: undefined,
+                imageReviewStage: undefined,
+                provisional: undefined,
             });
             return;
         }
@@ -1160,6 +1468,7 @@ class ImageTranslationRuntime {
             ...recordImageReview(saved, boxes, reviewed),
             provisional: undefined,
             imageReviewStage: undefined,
+            forceImageReview: undefined,
             reviewSources: undefined,
         });
     }
@@ -1167,20 +1476,23 @@ class ImageTranslationRuntime {
     collectImageTranslationItems(store, includeTranslated = false) {
         const items = new Map();
         const { runtime } = store;
-        for (const record of store.entries.values()) {
+        for (const [key, record] of store.entries) {
             if (
-                !record.cached ||
+                !record.inCache ||
                 (!record.accepted && (record.imageReviewStage || record.provisional))
             )
                 continue;
+            const modified = this.modifiedImagePath(store, key);
             for (const box of record.boxes) {
                 if (
+                    (modified && !record.modReviewed && box.origin !== 'human') ||
                     !box.detectedText?.trim() ||
                     box.isUnreadable ||
                     (!record.accepted && box.review)
                 )
                     continue;
                 const cacheKey = this.imageCacheKey(runtime, box.detectedText);
+                if (box.lockedText !== undefined) continue;
                 if (!includeTranslated && runtime.hasUsableCacheValue(cacheKey)) continue;
                 if (!items.has(cacheKey))
                     items.set(cacheKey, {
@@ -1194,9 +1506,107 @@ class ImageTranslationRuntime {
         return [...items.values()];
     }
 
+    takePaddle({ python, model, device, minScore }, reportLoading) {
+        const key = JSON.stringify([python, model, device, minScore]);
+        const idle = this.idlePaddle;
+        if (idle?.key === key && idle.worker.alive) {
+            getRootWindow().clearTimeout(idle.timer);
+            this.idlePaddle = null;
+            this.paddle = idle.worker;
+        } else {
+            this.unloadPaddle();
+            reportLoading(device);
+            this.paddle = startPaddle(python, model, device, minScore, reportLoading);
+        }
+        this.paddleKey = key;
+    }
+
+    parkPaddle() {
+        const worker = this.paddle;
+        if (!worker) return;
+        this.paddle = null;
+        if (!worker.alive) {
+            worker.stop();
+            return;
+        }
+        const timer = getRootWindow().setTimeout(() => this.unloadPaddle(), 5 * 60 * 1000);
+        this.idlePaddle = { worker, timer, key: this.paddleKey };
+        notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT);
+    }
+
+    unloadPaddle() {
+        const idle = this.idlePaddle;
+        if (!idle) return;
+        this.idlePaddle = null;
+        getRootWindow().clearTimeout(idle.timer);
+        idle.worker.stop();
+        notifyRootWindowEvent(IMAGE_TRANSLATION_EVENT);
+    }
+
     stop() {
+        this.unloadPaddle();
         this.controller?.abort();
         this.paddle?.stop();
+    }
+
+    imagePlan(store, folders) {
+        const exporter = ensureImageExporterRuntime();
+        const sourceRoot = exporter.getImageRootAbsolutePath();
+        const sourceKeys = exporter.collectSourceImageFiles(sourceRoot).map((file) => {
+            const key = toLogicalRelativePath(file);
+            return this.recordImageKey(store, key) ?? key;
+        });
+        const cachedKeys = this.listCachedImages(store);
+        const candidates = new Set([
+            ...cachedKeys,
+            ...sourceKeys.filter((key) => folders.includes(imageTranslationFolder(key))),
+        ]);
+        const physical = new Set(
+            [...this.listPhysicalImages(store).keys()].map((key) =>
+                store.caseInsensitive ? key.toLowerCase() : key
+            )
+        );
+        const modified = (key) => physical.has(store.caseInsensitive ? key.toLowerCase() : key);
+        const atlases = discoverSpineAtlases(node('fs'), node('path'), sourceRoot, candidates);
+        const atlasTasks = buildSpineSectionTasks(atlases, store.entries, needsRegionReview);
+        for (const [taskKey, { key }] of atlasTasks) {
+            if (modified(key) && !store.entries.get(key)?.forceImageReview)
+                atlasTasks.delete(taskKey);
+        }
+        const atlasTaskKeys = new Map();
+        for (const [taskKey, { key }] of atlasTasks) {
+            if (!atlasTaskKeys.has(key)) atlasTaskKeys.set(key, []);
+            atlasTaskKeys.get(key).push(taskKey);
+        }
+        const atlasPages = new Set(atlases.flatMap(({ pages }) => pages.map(({ key }) => key)));
+        const queue = [
+            ...buildImageTranslationQueue(
+                sourceKeys,
+                cachedKeys,
+                folders,
+                store.entries,
+                modified
+            ).filter(
+                (key) => !atlasPages.has(key) || store.entries.get(key)?.boxes.some(needsManualOcr)
+            ),
+            ...atlasTasks.keys(),
+        ];
+        return { queue, atlasPages, atlasTasks, atlasTaskKeys, cachedKeys };
+    }
+
+    pendingImageCounts(store, folders) {
+        const { queue, atlasTasks, cachedKeys } = this.imagePlan(store, folders);
+        const cached = new Set(cachedKeys);
+        const byFolder = new Map();
+        const selectable = new Map();
+        let alwaysIncluded = 0;
+        for (const key of new Set(queue.map((id) => atlasTasks.get(id)?.key ?? id))) {
+            const folder = imageTranslationFolder(key);
+            byFolder.set(folder, (byFolder.get(folder) || 0) + 1);
+            if (cached.has(key)) alwaysIncluded++;
+            else selectable.set(folder, (selectable.get(folder) || 0) + 1);
+        }
+        return { byFolder, selectable, alwaysIncluded };
     }
 
     async start(
@@ -1226,7 +1636,6 @@ class ImageTranslationRuntime {
             throw new Error('Minimum detection score must be between 0 and 1');
         if (!Number.isFinite(lockedThreshold) || lockedThreshold < 0 || lockedThreshold > 1)
             throw new Error('Locked threshold must be between 0 and 1');
-        const exporter = ensureImageExporterRuntime();
         const signal = (this.controller = new AbortController()).signal;
         if (
             runtime.beginNonOtfTranslationProcess?.('image translation', {
@@ -1284,35 +1693,7 @@ class ImageTranslationRuntime {
         this.updateStatus({ running: true, message: 'Finding images…', lastFailure });
         const pageCache = {};
         try {
-            const sourceKeys = exporter
-                .collectSourceImageFiles(exporter.getImageRootAbsolutePath())
-                .map(toLogicalRelativePath);
-            const cachedKeys = this.listCachedImages(store);
-            const sourceRoot = exporter.getImageRootAbsolutePath();
-            const candidates = new Set([
-                ...cachedKeys,
-                ...sourceKeys.filter((key) => folders.includes(imageTranslationFolder(key))),
-            ]);
-            const atlases = discoverSpineAtlases(node('fs'), node('path'), sourceRoot, candidates);
-            const atlasTasks = buildSpineSectionTasks(atlases, store.entries, needsRegionReview);
-            const atlasTaskKeys = new Map();
-            for (const [taskKey, { key }] of atlasTasks) {
-                if (!atlasTaskKeys.has(key)) atlasTaskKeys.set(key, []);
-                atlasTaskKeys.get(key).push(taskKey);
-            }
-            const atlasPages = new Set(atlases.flatMap(({ pages }) => pages.map(({ key }) => key)));
-            const queue = [
-                ...buildImageTranslationQueue(
-                    sourceKeys,
-                    cachedKeys,
-                    folders,
-                    store.entries
-                ).filter(
-                    (key) =>
-                        !atlasPages.has(key) || store.entries.get(key)?.boxes.some(needsManualOcr)
-                ),
-                ...atlasTasks.keys(),
-            ];
+            const { queue, atlasPages, atlasTasks, atlasTaskKeys } = this.imagePlan(store, folders);
             this.activeBatch = { store, pending: new Set(queue), atlasTaskKeys };
             const needsDetection = (key) => {
                 const task = atlasTasks.get(key);
@@ -1332,6 +1713,7 @@ class ImageTranslationRuntime {
                     record?.boxes.some(needsManualPaddle) ||
                     (!atlasPages.has(key) &&
                         (record?.imageReviewStage === 'detect' ||
+                            record?.provisional ||
                             record?.boxes.some(needsInitialOcr) ||
                             !record))
                 );
@@ -1341,7 +1723,7 @@ class ImageTranslationRuntime {
                 const task = atlasTasks.get(key);
                 const record = store.entries.get(task?.key ?? key);
                 return task
-                    ? !record?.cached &&
+                    ? !record?.inCache &&
                           Boolean(record?.spineSections?.[task.section.id]?.proposals)
                     : Boolean(record?.provisional);
             });
@@ -1351,7 +1733,7 @@ class ImageTranslationRuntime {
                 const reportLoading = (activeDevice) => {
                     const label =
                         activeDevice === 'auto'
-                            ? 'detecting device'
+                            ? 'starting Python, auto device'
                             : paddleDeviceLabel(activeDevice);
                     const autodetected =
                         device === 'auto' && activeDevice !== 'auto' ? ' · autodetected' : '';
@@ -1360,8 +1742,7 @@ class ImageTranslationRuntime {
                         message: 'Loading model (' + label + autodetected + ')…',
                     });
                 };
-                reportLoading(device);
-                this.paddle = startPaddle(python, model, device, minScore, reportLoading);
+                this.takePaddle({ python, model, device, minScore }, reportLoading);
                 await this.paddle.ready;
             }
             let scannedPages = 0;
@@ -1389,7 +1770,8 @@ class ImageTranslationRuntime {
                 );
                 let detection;
                 try {
-                    const png = await this.readSpinePage(key);
+                    const mod = this.modifiedImagePath(store, key);
+                    const png = mod ? this.readImageFile(mod) : await this.readSpinePage(key);
                     if (signal.aborted) break;
                     detection = await this.paddle.detect(png, undefined, { detectOnly: true });
                 } catch (error) {
@@ -1406,8 +1788,7 @@ class ImageTranslationRuntime {
                     (_, index) => detection.scores[index] >= minScore
                 );
                 const record = store.entries.get(key) || {
-                    cached: store.cachedFiles?.has(key) || false,
-                    baseFromCache: store.cachedFiles?.has(key) || false,
+                    inCache: false,
                     boxes: [],
                 };
                 const spineSections = { ...record.spineSections };
@@ -1549,8 +1930,7 @@ class ImageTranslationRuntime {
                 'detect',
                 detectionQueue.filter((key) => this.activeBatch.pending.has(key))
             );
-            this.paddle?.stop();
-            this.paddle = null;
+            if (!signal.aborted) this.parkPaddle();
 
             const cleanupQueue = queue.filter((key) => {
                 const task = atlasTasks.get(key);
@@ -1558,7 +1938,7 @@ class ImageTranslationRuntime {
                 if (!record || record.accepted || needsDetection(key)) return false;
                 if (!task)
                     return (
-                        record.cached &&
+                        record.inCache &&
                         (record.boxes.some(needsManualLlm) ||
                             (!atlasPages.has(key) &&
                                 (record.provisional ||
@@ -1684,6 +2064,7 @@ class ImageTranslationRuntime {
     }
 
     resolveImageTranslation(store, box) {
+        if (box.lockedText !== undefined) return box.lockedText;
         if (box.isUnreadable || !box.detectedText) return '';
         const key = this.imageCacheKey(store.runtime, box.detectedText);
         return store.runtime.translationCache?.get(key) ?? '';
@@ -1693,6 +2074,7 @@ class ImageTranslationRuntime {
         return record.boxes.map((box) => ({
             ...box,
             translation: this.resolveImageTranslation(store, box),
+            spineRotation: spineSectionRotation(box, record.spineSections),
         }));
     }
 
@@ -1703,7 +2085,12 @@ class ImageTranslationRuntime {
         const store = this.store(runtime);
         const key = this.recordImageKey(store, toLogicalRelativePath(folder.slice(4) + filename));
         const record = store.entries.get(key);
-        return record && this.resolveImageBoxes(store, record).some(hasDistinctImageTranslation)
+        if (
+            !record?.inCache ||
+            (this.modifiedImagePath(store, key, true) && !store.settings.overlayModifiedImages)
+        )
+            return null;
+        return this.resolveImageBoxes(store, record).some(hasDistinctImageTranslation)
             ? { key, record, mode: store.settings.mode ?? 'outline', store }
             : null;
     }
@@ -1725,32 +2112,43 @@ class ImageTranslationRuntime {
         const translations = JSON.stringify(
             record.boxes.map((box) => this.resolveImageTranslation(store, box))
         );
-        if (previous?.record === record && previous.translations === translations)
+        if (
+            previous?.record === record &&
+            previous.translations === translations &&
+            previous.modified === this.modifiedImagePath(store, key, true)
+        )
             return previous.bitmap;
         const root = getRootWindow();
-        const source = record.baseFromCache
+        const modified = this.modifiedImagePath(store, key, true);
+        const source = modified
             ? this.preview(store, key)
-            : 'img/' + ensureImageExporterRuntime().encodeRelativeLogicalPath(key) + '.png';
+            : ensureImageExporterRuntime().sourceUrl(key);
         const encryptionOwner = root.Utils?.hasEncryptedImages ? root.Utils : root.Decrypter;
         const encryptionField =
             encryptionOwner === root.Utils ? '_hasEncryptedImages' : 'hasEncryptedImages';
         const encrypted = encryptionOwner?.[encryptionField];
         let bitmap;
         try {
-            if (record.baseFromCache && encrypted) encryptionOwner[encryptionField] = false;
-            bitmap = root.Bitmap.load(source);
+            if ((modified || /\.webp$/i.test(source)) && encrypted)
+                encryptionOwner[encryptionField] = false;
+            bitmap = (root.Bitmap._translateOriginalLoad || root.Bitmap.load).call(
+                root.Bitmap,
+                source
+            );
         } finally {
-            if (record.baseFromCache && encrypted) encryptionOwner[encryptionField] = encrypted;
+            if ((modified || /\.webp$/i.test(source)) && encrypted)
+                encryptionOwner[encryptionField] = encrypted;
         }
         if (smooth !== undefined) bitmap.smooth = smooth;
         bitmap.addLoadListener(() => {
             if (bitmap.width !== record.width || bitmap.height !== record.height) return;
             this.paintReplacement(bitmap.context, { record, mode, store });
+            usePaintedBitmapForComposition(root.Bitmap, bitmap);
             if (hue && bitmap.rotateHue) bitmap.rotateHue(hue);
             if (bitmap._setDirty) bitmap._setDirty();
             else bitmap.baseTexture.update();
         });
-        this.variants.set(original, { record, translations, bitmap });
+        this.variants.set(original, { record, translations, bitmap, modified });
         return bitmap;
     }
 }

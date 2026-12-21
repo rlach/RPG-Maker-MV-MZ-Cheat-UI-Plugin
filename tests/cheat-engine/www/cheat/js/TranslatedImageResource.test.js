@@ -5,9 +5,29 @@ import {
     createEncryptedImageLoader,
     createTranslatedImagePathResolver,
     findTranslatedImagePath,
+    usePaintedBitmapForComposition,
 } from '../../../../../cheat-engine/www/cheat/js/translation-runtime/TranslatedImageResource.js';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('copies painted pixels only from translated bitmaps during MV composition', () => {
+    class Bitmap {
+        bltImage(source, ...args) {
+            return [source._image, ...args];
+        }
+        blt(source, ...args) {
+            return [source.canvas, ...args];
+        }
+    }
+
+    const original = { _image: 'original', canvas: 'unrelated canvas' };
+    const replacement = { ...original, canvas: 'translated' };
+    const dest = new Bitmap();
+    usePaintedBitmapForComposition(Bitmap, replacement);
+    const args = [2, 3, 10, 11, 4, 5, 20, 22];
+    expect(dest.bltImage(original, ...args)).toEqual(['original', ...args]);
+    expect(dest.bltImage(replacement, ...args)).toEqual(['translated', ...args]);
+});
 
 describe('translated encrypted images', () => {
     it('reuses positive and negative lookups, separates languages and refreshes changed files', () => {
@@ -20,14 +40,14 @@ describe('translated encrypted images', () => {
         const resolve = createTranslatedImagePathResolver();
         expect(resolve('cache/img/en/pictures', 'hud')).toBeNull();
         for (let i = 0; i < 1000; i++) resolve('cache/img/en/pictures', 'hud');
-        expect(existsSync).toHaveBeenCalledTimes(2);
+        expect(existsSync).toHaveBeenCalledTimes(3);
         expect(require).toHaveBeenCalledTimes(2);
         const png = path.resolve('cache/img/en/pictures/hud.png');
         files.add(png);
         now = 1001;
         expect(resolve('cache/img/en/pictures', 'hud')).toBe(png);
         resolve('cache/img/en/pictures', 'hud');
-        expect(existsSync).toHaveBeenCalledTimes(3);
+        expect(existsSync).toHaveBeenCalledTimes(4);
         expect(resolve('cache/img/pl/pictures', 'hud')).toBeNull();
         files.delete(png);
         now = 2002;
